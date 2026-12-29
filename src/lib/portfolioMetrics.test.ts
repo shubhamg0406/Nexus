@@ -47,6 +47,14 @@ describe('portfolioMetrics', () => {
     expect(convertAmount(100, 'USD', 'INR', rates)).toBeCloseTo(8320, 4);
   });
 
+  it('gives no converted amount, instead of a wrong one, when a rate is missing', () => {
+    expect(convertAmount(162000, 'INR', 'CAD', null)).toBeNaN();
+    expect(convertAmount(162000, 'INR', 'CAD', { CAD: 1.37 })).toBeNaN();
+    expect(convertAmount(500, 'CAD', 'CAD', null)).toBe(500);
+    expect(convertAmount(0, 'INR', 'CAD', null)).toBe(0);
+    expect(formatCurrency(NaN, 'CAD')).toBe('—');
+  });
+
   it('treats credit card assets as debt across totals and prices', () => {
     const debtAsset = makeAsset({
       assetClass: 'Credit Card',

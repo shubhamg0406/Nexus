@@ -1,3 +1,4 @@
+import { assertUploadSize } from './uploadLimits';
 import { auth } from './firebase';
 import { assertHostedMode } from './workspaceGuard';
 
@@ -52,6 +53,7 @@ async function parseJsonResponse<T>(response: Response): Promise<T> {
 }
 
 export async function importCasPdf(file: File, password?: string) {
+  assertUploadSize(file);
   const token = await requireAuthToken();
   const form = new FormData();
   form.set('pdf_file', file, file.name || 'cas.pdf');

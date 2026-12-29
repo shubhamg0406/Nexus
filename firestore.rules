@@ -1,0 +1,76 @@
+rules_version = '2';
+
+// Paste into Firebase console > Firestore Database > Rules (see docs/security-privacy.md before publishing).
+// The server uses the Admin SDK, which these rules do not restrict.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function hasVerifiedEmail() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    // Old portfolios can lack ownerEmail; there, every member counts as an owner.
+    function ownerOf(data) {
+      return data.get('ownerEmail', '');
+    }
+
+    function isMember(data) {
+      return hasVerifiedEmail() && myEmail() in data.memberEmails;
+    }
+
+    function isOwner(data) {
+      return isMember(data) && (
+        ownerOf(data) == ''
+        || ownerOf(data).lower() == myEmail()
+        || data.get('members', []).hasAny([
+          { 'email': myEmail(), 'role': 'owner' },
+          { 'email': myEmail(), 'role': 'owner', 'uid': request.auth.uid }
+        ])
+      );
+    }
+
+    function addsOwnRole() {
+      return isOwner(request.resource.data);
+    }
+
+    // People who are not the owner can edit holdings, but not who has access or who owns the portfolio.
+    function keepsAccess() {
+      return request.resource.data.get('memberEmails', []).toSet() == resource.data.get('memberEmails', []).toSet()
+        && ownerOf(request.resource.data) == ownerOf(resource.data)
+        && request.resource.data.get('ownerUid', '') == resource.data.get('ownerUid', '')
+        && !addsOwnRole();
+    }
+
+    match /portfolios/{portfolioId} {
+      // The app checks whether its personal portfolio exists before it creates it.
+      allow get: if hasVerifiedEmail()
+        && ((resource == null && portfolioId == 'user-' + request.auth.uid)
+          || (resource != null && isMember(resource.data)));
+
+      allow list: if isMember(resource.data);
+
+      // The browser only ever creates the user's own personal portfolio.
+      allow create: if portfolioId == 'user-' + request.auth.uid
+        && isMember(request.resource.data)
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.memberEmails.size() == 1;
+
+      allow update: if isMember(resource.data)
+        && isMember(request.resource.data)
+        && (isOwner(resource.data) || keepsAccess());
+
+      // Portfolios are deleted by the server when an account is deleted.
+      allow delete: if false;
+    }
+
+    // Tokens, keys, OAuth states, links, AI history: server only.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

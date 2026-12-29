@@ -32,6 +32,7 @@ import { Button } from './ui/button';
 import { Select } from './ui/select';
 import {
   convertAmount,
+  formatPercent,
   DisplayCurrency,
   formatCurrency,
   getCurrentTotal,
@@ -733,11 +734,14 @@ export function Dashboard({ onAddAsset, onManageLimits }: { onAddAsset?: () => v
               <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Total household value</p>
               <h2 className="text-3xl font-bold tracking-tight text-slate-950 dark:text-white sm:text-4xl">{formatCurrency(heroStats.current, heroCurrency)}</h2>
               <p className="text-sm text-slate-500 dark:text-slate-400">Reported in {heroCurrency}. Native currencies remain on each holding.</p>
+              {Number.isFinite(heroStats.current) ? null : (
+                <p role="status" className="text-sm text-amber-700 dark:text-amber-400">Exchange rates have not loaded, so the total cannot be shown. Refresh prices to try again.</p>
+              )}
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <HeroMetric label="Invested" value={formatCurrency(heroStats.invested, heroCurrency)} />
               <HeroMetric label="Today's Change" value={formatCurrency(heroStats.todayChange, heroCurrency)} tone={heroStats.todayChange >= 0 ? 'positive' : 'negative'} />
-              <HeroMetric label="Returns" value={`${formatCurrency(heroStats.returns, heroCurrency)} (${heroStats.retPct >= 0 ? '+' : ''}${heroStats.retPct.toFixed(2)}%)`} tone={heroStats.returns >= 0 ? 'positive' : 'negative'} />
+              <HeroMetric label="Returns" value={`${formatCurrency(heroStats.returns, heroCurrency)} (${formatPercent(heroStats.retPct / 100)})`} tone={heroStats.returns >= 0 ? 'positive' : 'negative'} />
             </div>
           </div>
         </CardContent>

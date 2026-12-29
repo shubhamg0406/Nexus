@@ -1,22 +1,33 @@
-version: "3.9"
+# Nexus with server records in Firestore (default) or a local SQLite file.
+#   cp .env.example .env   # fill in the Firebase values
+#   docker compose up --build -d
+# For SQLite, set NEXUS_STORAGE_DRIVER=sqlite in .env. The file lives in the nexus-data volume.
+# For Postgres, see docker-compose.selfhost.yml.
 
 services:
   nexus:
     build:
       context: .
-      dockerfile: Dockerfile
-    container_name: nexus-portfolio
+      args:
+        NEXT_PUBLIC_FIREBASE_API_KEY: ${NEXT_PUBLIC_FIREBASE_API_KEY:?Fill in the Firebase values in .env}
+        NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN:-}
+        NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${NEXT_PUBLIC_FIREBASE_PROJECT_ID:-}
+        NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET:-}
+        NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID:-}
+        NEXT_PUBLIC_FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID:-}
+        NEXT_PUBLIC_FIREBASE_PORTFOLIO_ID: ${NEXT_PUBLIC_FIREBASE_PORTFOLIO_ID:-}
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+        VITE_LOGO_DEV_PUBLISHABLE_KEY: ${VITE_LOGO_DEV_PUBLISHABLE_KEY:-}
     ports:
       - "6868:6868"
     env_file:
       - .env
     environment:
-      - NODE_ENV=production
-      - PORT=6868
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:6868/api/health"]
-      interval: 30s
-      timeout: 5s
-      start_period: 10s
-      retries: 3
+      PORT: "6868"
+      SQLITE_PATH: /data/nexus.db
+    volumes:
+      - nexus-data:/data
     restart: unless-stopped
+
+volumes:
+  nexus-data:

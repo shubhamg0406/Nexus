@@ -80,4 +80,13 @@ async function bootstrap() {
   }
 }
 
+// After an update, an open page can ask for a script file that no longer exists. Load the new version, once.
+window.addEventListener('vite:preloadError', (event) => {
+  const key = 'nexus.reloadedForUpdate';
+  if (Date.now() - Number(sessionStorage.getItem(key) || 0) < 60_000) return;
+  sessionStorage.setItem(key, String(Date.now()));
+  event.preventDefault();
+  window.location.reload();
+});
+
 void bootstrap();

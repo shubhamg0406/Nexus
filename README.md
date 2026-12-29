@@ -30,7 +30,7 @@ It combines market-linked investments, manual assets, liabilities, and read-only
 | Sample Mode | Pre-populated demo portfolio — run `npm run dev:mock` and explore |
 | Upstox | Read-only connected holdings for India stocks. Quantity, price, value sourced from Upstox snapshots; metadata overridable (label, owner, category, notes, hide toggle) |
 | Splitwise | Shared expense/debt tracking as a portfolio liability line |
-| AI Assistant | Portfolio Q&A and screenshot OCR. Providers: Gemini, DeepSeek (UI), OpenAI, Anthropic (server). User API keys encrypted with AES-256-GCM at rest; env fallback `GEMINI_API_KEY` / `GOOGLE_API_KEY` / `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` |
+| AI Assistant | Portfolio Q&A and screenshot OCR. Providers: Gemini, DeepSeek (UI), OpenAI, Anthropic (server). User API keys encrypted with AES-256-GCM at rest; server keys are used only for people in `NEXUS_AI_SERVER_KEY_EMAILS` |
 | Self-Owned Firebase | Use your own Firebase project. Client config stored in localStorage; all data goes to your Firestore, not Nexus servers |
 | Hosted Mode | Managed deployment at [nexus-phi-inky.vercel.app](https://nexus-phi-inky.vercel.app) — Google sign-in, preconfigured server |
 
@@ -62,22 +62,34 @@ npm run dev
 
 ### Docker
 
-Not yet available. A Dockerfile and docker-compose.yml are planned for the launch preparation. For now, use `npm run dev` or `npm run dev:mock`.
+```bash
+make selfhost      # creates .env; fill in the Firebase values
+make up            # http://localhost:6868
+```
+
+See [Self-Host Setup](#self-host-setup) for SQLite and Postgres.
 
 ---
 
 ## Self-Host Setup
 
-The current self-hosting path uses **your own Firebase project**:
+**Firebase is always required** (the free plan is enough): it handles sign-in and holds the portfolios. SQLite or Postgres can replace Firestore only for the server's own records: broker tokens and snapshots, AI keys and history, onboarding state.
 
-1. Create a Firebase project, enable Google Authentication and Firestore.
-2. Copy `.env.example` to `.env.local` and fill in your `NEXT_PUBLIC_FIREBASE_*` values.
-3. For server-side features (Upstox, Splitwise, AI credentials, screenshot import), generate a Firebase Admin private key and set `FIREBASE_ADMIN_*` env vars.
-4. Deploy to any Node.js host (Vercel, Railway, Fly.io, etc.) or run locally.
+1. Create a Firebase project, enable Google sign-in and create a Firestore database in locked mode.
+2. Publish [`firestore.rules`](firestore.rules) in the Firebase console. See [Firestore rules](docs/security-privacy.md#firestore-rules).
+3. Copy `.env.example` to `.env` and fill in `NEXT_PUBLIC_FIREBASE_*` and `FIREBASE_ADMIN_*`.
+4. For Upstox, Splitwise or AI keys, set `CONNECTED_ACCOUNTS_ENCRYPTION_KEY` and the other values in [Provider Guides](docs/provider-guides.md).
+5. Start it with Node or Docker.
 
-See [docs/setup-modes.md](docs/setup-modes.md) and [docs/provider-guides.md](docs/provider-guides.md) for detailed env requirements.
+| Server records | Setting | Node 22 | Docker |
+|---|---|---|---|
+| Firestore (default) | nothing | `npm ci && npm run build && npm start` | `make up` |
+| SQLite | `NEXUS_STORAGE_DRIVER=sqlite`, `SQLITE_PATH` | same | `make up` |
+| Postgres | `NEXUS_STORAGE_DRIVER=postgres`, `DATABASE_URL` | same | `make up-postgres` with `POSTGRES_PASSWORD` |
 
-Docker-based self-hosting is coming in launch preparation.
+The Node paths are tested with SQLite and PostgreSQL. The Docker files have not been built yet.
+
+`NEXT_PUBLIC_*` and `VITE_*` values become part of the browser bundle, so build again after you change them. Put HTTPS in front of the server before you use it outside your own machine, and add its domain to Firebase Authentication → Authorized domains. SQLite does not work on Vercel, which has no permanent disk.
 
 ---
 
@@ -152,6 +164,7 @@ Plaid is **not implemented today**. It is under evaluation for a future BYOK-con
 - **Encrypted user AI keys.** API keys are encrypted at rest with AES-256-GCM via `src/server/security/encryption.ts`. The encryption key is a server-only env var, never the user's key.
 - **Firebase Admin token verification.** Server routes for connected accounts, Splitwise, AI credentials, and screenshot import verify Firebase ID tokens before serving requests.
 - **Self-owned mode.** In self-owned Firebase mode, all data goes to your Firestore. The app's server never sees your data. The Firebase config is stored in your browser's localStorage, never sent to Nexus servers.
+- **Privacy page** at `/privacy`: what is stored, where, and who receives it.
 - **Secrets never committed.** `.env.local` is gitignored. `.env.example` contains placeholder values only.
 
 See [docs/security-privacy.md](docs/security-privacy.md) for detailed credential handling.
@@ -164,7 +177,8 @@ See [docs/security-privacy.md](docs/security-privacy.md) for detailed credential
 npm run dev           # Development with Firebase
 npm run dev:mock      # Mock mode (no Firebase)
 npm run build
-npm run lint          # TypeScript type-check
+npm start             # Production server (after build)
+npm run typecheck
 npm run test:run      # Run tests
 ```
 
@@ -188,10 +202,8 @@ npm run test:run      # Run tests
 
 ## Roadmap
 
-- **Docker hardening** — root Dockerfile + docker-compose for one-command self-host
 - **Demo video / GIF** — replace placeholder with a real walkthrough
 - **Plaid BYOK evaluation** — connected accounts for US/CAD financial institutions
-- **Postgres / SQLite storage adapter** — first-class alternative to Firebase for self-hosters
 - **Hosted billing / waitlist** — managed tier with minimal friction to support development
 
 ---

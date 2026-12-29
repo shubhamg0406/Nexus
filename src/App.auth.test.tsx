@@ -70,6 +70,7 @@ describe('App authentication flow', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ status: 'ok' }))));
     mockGetServerWorkspaceOwnership.mockResolvedValue(null);
     mockGetOnboardingState.mockResolvedValue({ status: 'completed' });
     mockSaveServerWorkspaceOwnership.mockImplementation(async (mode: string, firebaseConfig?: unknown) => ({

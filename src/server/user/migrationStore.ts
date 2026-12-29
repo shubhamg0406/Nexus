@@ -1,3 +1,4 @@
+import { UserFacingError } from '../http/userFacingError.js';
 import { getStorageAdapter } from '../storage/index.js';
 import { MIGRATION_COLLECTION, type MigrationDocument } from './migrationTypes.js';
 
@@ -36,7 +37,7 @@ export async function startExport(uid: string, exportDetails: Omit<MigrationDocu
 export async function completeExport(uid: string): Promise<MigrationDocument> {
   const docId = getMigrationDocId(uid);
   const existing = await getStorageAdapter().getDoc<MigrationDocument>(MIGRATION_COLLECTION, docId);
-  if (!existing) throw new Error('No migration in progress');
+  if (!existing) throw new UserFacingError('No migration in progress', 409);
 
   const updated: Partial<MigrationDocument> = {
     phase: 'export_complete',
@@ -54,7 +55,7 @@ export async function recordImport(
 ): Promise<MigrationDocument> {
   const docId = getMigrationDocId(uid);
   const existing = await getStorageAdapter().getDoc<MigrationDocument>(MIGRATION_COLLECTION, docId);
-  if (!existing) throw new Error('No migration in progress');
+  if (!existing) throw new UserFacingError('No migration in progress', 409);
 
   const now = Date.now();
   const updated: Partial<MigrationDocument> = {
@@ -73,10 +74,11 @@ export async function recordImport(
 export async function completeVerification(uid: string, shasum: string): Promise<MigrationDocument> {
   const docId = getMigrationDocId(uid);
   const existing = await getStorageAdapter().getDoc<MigrationDocument>(MIGRATION_COLLECTION, docId);
-  if (!existing) throw new Error('No migration in progress');
+  if (!existing) throw new UserFacingError('No migration in progress', 409);
 
   const updated: Partial<MigrationDocument> = {
-    phase: 'verified',
+    // The hosted copy may be deleted once verified, so a mismatch must not count.
+    phase: existing.exportSnapshot?.checksum === shasum ? 'verified' : existing.phase,
     verificationShasum: shasum,
     updatedAt: Date.now(),
   };
@@ -88,7 +90,7 @@ export async function completeVerification(uid: string, shasum: string): Promise
 export async function markDataDeleted(uid: string): Promise<MigrationDocument> {
   const docId = getMigrationDocId(uid);
   const existing = await getStorageAdapter().getDoc<MigrationDocument>(MIGRATION_COLLECTION, docId);
-  if (!existing) throw new Error('No migration in progress');
+  if (!existing) throw new UserFacingError('No migration in progress', 409);
 
   const updated: Partial<MigrationDocument> = {
     phase: 'data_deleted',

@@ -1,3 +1,4 @@
+import { UserFacingError } from '../http/userFacingError.js';
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { requireFirebaseUser } from '../auth/requireFirebaseUser.js';
@@ -17,6 +18,10 @@ function safeError(error: unknown): string {
   return 'Unknown error';
 }
 
+function statusOf(error: unknown): number {
+  return error instanceof UserFacingError ? error.status : 500;
+}
+
 export function createMigrationRouter() {
   const router = Router();
 
@@ -26,7 +31,7 @@ export function createMigrationRouter() {
       const migration = await getMigrationState(user.uid);
       return res.json({ migration });
     } catch (error) {
-      return res.status(500).json({ error: safeError(error) });
+      return res.status(statusOf(error)).json({ error: safeError(error) });
     }
   });
 
@@ -54,7 +59,7 @@ export function createMigrationRouter() {
       return res.json({ ok: true, phase: doc.phase, exportSnapshot: doc.exportSnapshot } as const);
     } catch (error) {
       await recordError(user.uid, safeError(error));
-      return res.status(500).json({ error: safeError(error) });
+      return res.status(statusOf(error)).json({ error: safeError(error) });
     }
   });
 
@@ -64,7 +69,7 @@ export function createMigrationRouter() {
       const doc = await completeExport(user.uid);
       return res.json({ ok: true, phase: doc.phase });
     } catch (error) {
-      return res.status(500).json({ error: safeError(error) });
+      return res.status(statusOf(error)).json({ error: safeError(error) });
     }
   });
 
@@ -88,7 +93,7 @@ export function createMigrationRouter() {
       });
       return res.json({ ok: true, phase: doc.phase, importSnapshot: doc.importSnapshot } as const);
     } catch (error) {
-      return res.status(500).json({ error: safeError(error) });
+      return res.status(statusOf(error)).json({ error: safeError(error) });
     }
   });
 
@@ -113,7 +118,7 @@ export function createMigrationRouter() {
         },
       } as const);
     } catch (error) {
-      return res.status(500).json({ error: safeError(error) });
+      return res.status(statusOf(error)).json({ error: safeError(error) });
     }
   });
 
@@ -123,7 +128,7 @@ export function createMigrationRouter() {
       const doc = await markDataDeleted(user.uid);
       return res.json({ ok: true, phase: doc.phase });
     } catch (error) {
-      return res.status(500).json({ error: safeError(error) });
+      return res.status(statusOf(error)).json({ error: safeError(error) });
     }
   });
 
@@ -133,7 +138,7 @@ export function createMigrationRouter() {
       await resetMigration(user.uid);
       return res.json({ ok: true });
     } catch (error) {
-      return res.status(500).json({ error: safeError(error) });
+      return res.status(statusOf(error)).json({ error: safeError(error) });
     }
   });
 

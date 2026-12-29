@@ -24,7 +24,7 @@ import {
 import { db as hostedDb } from '../lib/firebase';
 import { useAuth } from './AuthContext';
 import { WorkspaceContext } from '../lib/WorkspaceContext';
-import { getFxRate } from '../lib/fx';
+import { getFxRate, readSavedRates, saveRates } from '../lib/fx';
 import { applyPriceFormula } from '../lib/priceFormula';
 import {
   buildPortfolioName,
@@ -263,7 +263,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const [portfolio, setPortfolio] = useState<PortfolioDocument>(EMPTY_PORTFOLIO);
   const [portfolios, setPortfolios] = useState<PortfolioSummary[]>([]);
   const [activePortfolioId, setActivePortfolioIdState] = useState<string | null>(null);
-  const [rates, setRates] = useState<Record<string, number> | null>(null);
+  const [rates, setRates] = useState<Record<string, number> | null>(readSavedRates);
   const [userProviderOverrides, setUserProviderOverrides] = useState<UserProviderOverrides>(DEFAULT_USER_PROVIDER_OVERRIDES);
   const [userBrokerConnections, setUserBrokerConnections] = useState<UserBrokerConnections>(DEFAULT_BROKER_CONNECTIONS);
   const [workspacePreferences, setWorkspacePreferences] = useState<WorkspacePreferences>(DEFAULT_WORKSPACE_PREFERENCES);
@@ -610,6 +610,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     const fetchedRates = await fetchExchangeRates('USD');
     if (fetchedRates) {
       setRates(fetchedRates);
+      saveRates(fetchedRates);
       return fetchedRates;
     }
     return null;

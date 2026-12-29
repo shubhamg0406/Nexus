@@ -35,6 +35,9 @@ export async function startServer() {
       next();
     });
     app.use(express.static(distPath));
+    app.use('/assets', (_req, res) => {
+      res.status(404).end();
+    });
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });

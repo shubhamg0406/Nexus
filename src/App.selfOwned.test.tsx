@@ -94,6 +94,7 @@ function createSelfOwnedStorage() {
 describe('App self-owned flow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ status: 'ok' }))));
     Object.defineProperty(window, 'localStorage', {
       value: {
         getItem: vi.fn(() => null),

@@ -21,7 +21,7 @@ const TIERS = [
       'Complete Nexus Portfolio feature set',
       'Your own Firebase project & data',
       'Self-managed updates & backups',
-      'Docker + Postgres setup in progress',
+      'Docker setup with SQLite or Postgres',
       'MIT license — no restrictions',
     ],
     cta: 'Deploy self-hosted',
@@ -304,6 +304,9 @@ export function PricingPage({ onLaunch }: PricingPageProps) {
               </a>
               <a href="/pricing" className="hover:text-slate-700">
                 Pricing
+              </a>
+              <a href="/privacy" className="hover:text-slate-700">
+                Privacy
               </a>
               <span className="text-slate-300">|</span>
               <span className="text-slate-400">MIT License</span>

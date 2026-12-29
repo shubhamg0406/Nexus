@@ -17,7 +17,7 @@ const HOW_IT_WORKS = [
 ];
 
 const PRIVACY_POINTS = [
-  'Fully open source (MIT) \u2014 inspect every line of code.',
+  'Fully open source (MIT) — inspect every line of code.',
   'Self-owned Firebase mode keeps portfolio data in your Firebase project.',
   'Integration tokens are encrypted at rest on your server.',
   'No data mining. No tracking scripts. No analytics pings.',
@@ -147,7 +147,7 @@ export function PublicHome({ authError, onLaunch, signedOut }: PublicHomeProps) 
           <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
             <h2 className="text-center text-2xl font-bold text-slate-900 sm:text-3xl">How it works</h2>
             <p className="mx-auto mt-3 max-w-xl text-center text-slate-600">
-              Import, connect, or manually enter your assets \u2014 then share them with your family in one workspace.
+              Import, connect, or manually enter your assets — then share them with your family in one workspace.
             </p>
             <div className="mt-10 grid gap-6 sm:grid-cols-3">
               {HOW_IT_WORKS.map(({ icon: Icon, title, desc }, i) => (
@@ -278,7 +278,7 @@ export function PublicHome({ authError, onLaunch, signedOut }: PublicHomeProps) 
                   <span className="text-4xl font-bold text-slate-900">$1.99</span>
                   <span className="text-sm text-slate-500">/month</span>
                 </div>
-                <p className="mt-2 text-sm text-slate-600">Cancel anytime \u2014 export and delete your data.</p>
+                <p className="mt-2 text-sm text-slate-600">Cancel anytime — export and delete your data.</p>
                 <ul className="mt-6 space-y-2.5">
                   {['Google sign-in', 'Automatic price sync', 'Family sharing', 'BYOK AI (Gemini, DeepSeek)'].map((item) => (
                     <li key={item} className="flex items-center gap-2 text-sm text-slate-700">
@@ -336,6 +336,7 @@ export function PublicHome({ authError, onLaunch, signedOut }: PublicHomeProps) 
                 GitHub
               </a>
               <a href="/docs" className="hover:text-slate-700">Docs</a>
+              <a href="/privacy" className="hover:text-slate-700">Privacy</a>
               <span className="text-slate-300">|</span>
               <span className="text-slate-400">MIT License</span>
             </div>

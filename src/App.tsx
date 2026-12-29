@@ -14,6 +14,7 @@ import { SplitwiseProvider, useSplitwise } from './store/SplitwiseContext';
 import { ConnectedAccountsProvider, useConnectedAccounts } from './store/ConnectedAccountsContext';
 import { parseInitialViewFromQuery } from './lib/appNavigation';
 import { PublicHome } from './components/PublicHome';
+import { PrivacyPage } from './components/PrivacyPage';
 import { PricingPage } from './components/PricingPage';
 import { CenteredState } from './components/CenteredState';
 import { GettingStartedChecklist } from './components/GettingStartedChecklist';
@@ -669,6 +670,8 @@ export default function App() {
       </>
     );
   }
+
+  if (window.location.pathname === '/privacy') return <PrivacyPage />;
 
   return (
     <AuthProvider>

@@ -10,3 +10,7 @@ coverage/
 *.md
 docs/
 test-results/
+.claude/
+.agents/
+data/
+services/

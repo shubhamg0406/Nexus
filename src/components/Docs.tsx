@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import firestoreRules from '../../firestore.rules?raw';
 import { Wallet, Menu, X, ChevronRight, ExternalLink, CheckCircle2, AlertTriangle, BookOpen, ArrowLeft, Wand2 } from 'lucide-react';
 
 type DocSection =
@@ -282,7 +283,7 @@ const sectionContent: Record<DocSection, { title: string; content: React.ReactNo
         </div>
 
         <div>
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-3">Firebase Auth \u2014 Google Provider</h3>
+          <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-3">Firebase Auth — Google Provider</h3>
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed mb-3">
             In Firebase Console &gt; Authentication &gt; Sign-in method, enable the Google provider.
             Add a public-facing support email for the OAuth consent screen.
@@ -296,8 +297,8 @@ const sectionContent: Record<DocSection, { title: string; content: React.ReactNo
             In Firebase Console &gt; Authentication &gt; Settings &gt; Authorized domains, add every domain that will host Nexus:
           </p>
           <Checklist items={[
-            <><Code>localhost</Code> \u2014 for local development</>,
-            <><Code>127.0.0.1</Code> \u2014 for local development via IP</>,
+            <><Code>localhost</Code> — for local development</>,
+            <><Code>127.0.0.1</Code> — for local development via IP</>,
             <>Your production domain (e.g., <Code>nexus-phi-inky.vercel.app</Code>)</>,
             'Any preview/Vercel deployment domains',
           ]} />
@@ -454,16 +455,9 @@ const sectionContent: Record<DocSection, { title: string; content: React.ReactNo
           </h3>
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed mb-3">
             In Firestore, go to the <strong>Rules</strong> tab and replace the default rules with the following.
-            This allows any signed-in Google user to read and write their own data.
+            Only a portfolio's members can open it, and only its owner can change who has access.
           </p>
-          <CodeBlock>{`rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if request.auth != null;
-    }
-  }
-}`}</CodeBlock>
+          <CodeBlock>{firestoreRules}</CodeBlock>
           <div className="rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-6 text-center text-slate-400 dark:text-slate-500 text-sm my-3">
             📸 Screenshot: Firestore → Rules tab → rules editor → Publish button
           </div>
@@ -727,19 +721,19 @@ npm run test:run # Run tests once`}</CodeBlock>
           <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-3">Connecting other services</h2>
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
             Nexus connects to a few external services to save you time. All integrations work out of the box
-            on Nexus Hosted \u2014 just connect them from Settings.
+            on Nexus Hosted — just connect them from Settings.
           </p>
         </div>
 
         <div>
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">Upstox \u2014 auto-import your Indian stocks</h3>
+          <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">Upstox — auto-import your Indian stocks</h3>
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed mb-3">
             If you have an Upstox account, Nexus can pull your current stock holdings automatically.
-            This is <strong>read-only</strong> \u2014 Nexus can see your holdings but cannot place, modify, or
+            This is <strong>read-only</strong> — Nexus can see your holdings but cannot place, modify, or
             cancel any trades.
           </p>
           <Checklist items={[
-            'Go to Settings \u2192 Integrations.',
+            'Go to Settings → Integrations.',
             'Click "Connect Upstox" and sign in to your Upstox account.',
             'Nexus imports your current holdings. Click Refresh any time to sync the latest.',
           ]} />
@@ -747,32 +741,32 @@ npm run test:run # Run tests once`}</CodeBlock>
         </div>
 
         <div>
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">Splitwise \u2014 see shared expenses alongside your portfolio</h3>
+          <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">Splitwise — see shared expenses alongside your portfolio</h3>
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed mb-3">
             Connect your Splitwise account to see your shared expense balances (what you are owed or owe)
             right alongside your portfolio. Useful for families or housemates who split costs.
           </p>
           <Checklist items={[
-            'Go to Settings \u2192 Integrations.',
+            'Go to Settings → Integrations.',
             'Click "Connect Splitwise" and approve access.',
             'Your group balances appear in the Integrations panel.',
           ]} />
-          <Tip>Like Upstox, Splitwise works out of the box on Nexus Hosted. Self-hosters need server-side configuration \u2014 see the Vercel Deployment docs.</Tip>
+          <Tip>Like Upstox, Splitwise works out of the box on Nexus Hosted. Self-hosters need server-side configuration — see the Vercel Deployment docs.</Tip>
         </div>
 
         <div>
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">Google Drive \u2014 back up your portfolio data</h3>
+          <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-2">Google Drive — back up your portfolio data</h3>
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed mb-3">
             Save a copy of your portfolio to your own Google Drive. This gives you a personal backup
             you can restore from at any time, and makes it easy to move data between devices or Nexus setups.
           </p>
           <Checklist items={[
-            'Go to Settings \u2192 Data \u2192 Google Drive Sync.',
+            'Go to Settings → Data → Google Drive Sync.',
             'Click "Connect Google Drive" and grant access.',
             'Use "Save to Drive" to backup, or "Restore from Drive" to bring data back.',
           ]} />
           <p className="text-slate-600 dark:text-slate-400 text-sm mt-2">
-            Nexus only accesses files it creates \u2014 it cannot see any other files in your Drive.
+            Nexus only accesses files it creates — it cannot see any other files in your Drive.
           </p>
         </div>
       </div>
@@ -786,7 +780,7 @@ npm run test:run # Run tests once`}</CodeBlock>
         <div>
           <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-3">How to use Nexus</h2>
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-            A walkthrough of the main things you will do in Nexus \u2014 from signing in for the first time
+            A walkthrough of the main things you will do in Nexus — from signing in for the first time
             to importing your holdings and asking the AI about your portfolio.
           </p>
         </div>
@@ -798,10 +792,10 @@ npm run test:run # Run tests once`}</CodeBlock>
           </h3>
           <Checklist items={[
             'Open Nexus and click "Sign in with Google". Use any Google account.',
-            'On your first visit, you will be asked how you want to store your data \u2014 choose "Nexus Hosted" for zero setup, or "Bring Your Own Firebase" for full data ownership.',
+            'On your first visit, you will be asked how you want to store your data — choose "Nexus Hosted" for zero setup, or "Bring Your Own Firebase" for full data ownership.',
             "That's it. Your portfolio workspace is ready.",
           ]} />
-          <Tip>If you were invited to a family portfolio, just sign in \u2014 your access is granted automatically based on your Google email.</Tip>
+          <Tip>If you were invited to a family portfolio, just sign in — your access is granted automatically based on your Google email.</Tip>
         </div>
 
         <div>
@@ -813,10 +807,10 @@ npm run test:run # Run tests once`}</CodeBlock>
             The dashboard is your bird&apos;s-eye view. It shows:
           </p>
           <ul className="list-disc list-inside space-y-1.5 text-sm text-slate-600 dark:text-slate-400 mb-3">
-            <li><strong>Total net worth</strong> \u2014 all assets minus all liabilities, in your preferred currency</li>
-            <li><strong>Allocation chart</strong> \u2014 how your money is spread across asset types (stocks, mutual funds, gold, etc.)</li>
-            <li><strong>By family member</strong> \u2014 how much each person owns</li>
-            <li><strong>By country</strong> \u2014 India vs Canada breakdown</li>
+            <li><strong>Total net worth</strong> — all assets minus all liabilities, in your preferred currency</li>
+            <li><strong>Allocation chart</strong> — how your money is spread across asset types (stocks, mutual funds, gold, etc.)</li>
+            <li><strong>By family member</strong> — how much each person owns</li>
+            <li><strong>By country</strong> — India vs Canada breakdown</li>
           </ul>
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
             Use the <strong>All / India / Canada</strong> filter at the top to focus on one geography at a time.
@@ -832,11 +826,11 @@ npm run test:run # Run tests once`}</CodeBlock>
             Click <strong>Add data</strong> in the header and fill in the form:
           </p>
           <ul className="list-disc list-inside space-y-1.5 text-sm text-slate-600 dark:text-slate-400 mb-3">
-            <li><strong>Name</strong> \u2014 whatever you want to call it (e.g., "HDFC Mid-Cap Fund")</li>
-            <li><strong>Owner</strong> \u2014 which family member holds this asset</li>
-            <li><strong>Holding type</strong> \u2014 Mutual Fund, Stock, Gold, Real Estate, etc.</li>
-            <li><strong>Quantity &amp; cost</strong> \u2014 how many units and what you paid</li>
-            <li><strong>Ticker (optional)</strong> \u2014 the exchange symbol for live prices, e.g. <Code>NSE:RELIANCE</Code> or <Code>TSX:XIU</Code>. Leave blank to enter prices manually.</li>
+            <li><strong>Name</strong> — whatever you want to call it (e.g., "HDFC Mid-Cap Fund")</li>
+            <li><strong>Owner</strong> — which family member holds this asset</li>
+            <li><strong>Holding type</strong> — Mutual Fund, Stock, Gold, Real Estate, etc.</li>
+            <li><strong>Quantity &amp; cost</strong> — how many units and what you paid</li>
+            <li><strong>Ticker (optional)</strong> — the exchange symbol for live prices, e.g. <Code>NSE:RELIANCE</Code> or <Code>TSX:XIU</Code>. Leave blank to enter prices manually.</li>
           </ul>
           <Tip>Not sure of the ticker? Leave it blank for now. You can always add it later, and Nexus will start fetching live prices from that point.</Tip>
         </div>
@@ -847,9 +841,9 @@ npm run test:run # Run tests once`}</CodeBlock>
             Inviting family members
           </h3>
           <Checklist items={[
-            'Go to Settings \u2192 Access.',
+            'Go to Settings → Access.',
             'Enter their Google email address and click Invite.',
-            'They sign in with that Google account \u2014 and your shared portfolio loads automatically.',
+            'They sign in with that Google account — and your shared portfolio loads automatically.',
           ]} />
           <p className="text-slate-600 dark:text-slate-400 text-sm mt-2">
             Each member gets their own login. Everyone sees the same data. You stay in control as the owner.
@@ -862,12 +856,12 @@ npm run test:run # Run tests once`}</CodeBlock>
             Refreshing prices
           </h3>
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed mb-2">
-            Click the <strong>refresh icon</strong> in the top bar (or go to Settings \u2192 Pricing \u2192 Refresh All Prices).
+            Click the <strong>refresh icon</strong> in the top bar (or go to Settings → Pricing → Refresh All Prices).
             Nexus fetches the latest prices for every asset that has a ticker.
           </p>
           <ul className="list-disc list-inside space-y-1 text-sm text-slate-600 dark:text-slate-400">
             <li><strong>Auto-updated:</strong> Indian stocks (NSE/BSE), Indian mutual funds (AMFI NAV), Canadian and U.S. stocks</li>
-            <li><strong>Manual:</strong> Real estate, fixed deposits, bank balances, and anything without a ticker \u2014 you update these yourself</li>
+            <li><strong>Manual:</strong> Real estate, fixed deposits, bank balances, and anything without a ticker — you update these yourself</li>
           </ul>
         </div>
 
@@ -877,11 +871,11 @@ npm run test:run # Run tests once`}</CodeBlock>
             Import from a broker screenshot
           </h3>
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed mb-2">
-            Take a screenshot of your broker app or portfolio page, then go to <strong>Settings \u2192 Data \u2192 Screenshot Import</strong>.
+            Take a screenshot of your broker app or portfolio page, then go to <strong>Settings → Data → Screenshot Import</strong>.
             Upload the image and the AI reads the holdings, quantities, and prices for you.
             Review the results and confirm which assets to add.
           </p>
-          <Tip>This requires an AI assistant key (Gemini or DeepSeek). See the AI Keys section to set one up \u2014 it takes about 2 minutes and is free.</Tip>
+          <Tip>This requires an AI assistant key (Gemini or DeepSeek). See the AI Keys section to set one up — it takes about 2 minutes and is free.</Tip>
         </div>
 
         <div>
@@ -898,7 +892,7 @@ npm run test:run # Run tests once`}</CodeBlock>
           </p>
           <Checklist items={[
             'Download your CAS PDF from CAMS or Karvy using your PAN number.',
-            'Go to Settings \u2192 Data \u2192 CAS Import.',
+            'Go to Settings → Data → CAS Import.',
             'Upload the PDF. Nexus reads all your folios, scheme names, units, and NAVs.',
             'Review and confirm the import.',
           ]} />
@@ -919,7 +913,7 @@ npm run test:run # Run tests once`}</CodeBlock>
           </ul>
           <p className="text-slate-600 dark:text-slate-400 text-sm">
             The AI sees your actual portfolio data. To enable it, add a free Gemini or DeepSeek key in{' '}
-            <strong>Settings \u2192 Advanced \u2192 AI Assistant</strong>. See the <strong>AI Keys</strong> section for how to get one.
+            <strong>Settings → Advanced → AI Assistant</strong>. See the <strong>AI Keys</strong> section for how to get one.
           </p>
         </div>
 
@@ -1030,7 +1024,7 @@ npm run test:run # Run tests once`}</CodeBlock>
               This usually means a previous Firebase setup was saved and is now misconfigured. To reset:
             </p>
             <ol className="list-decimal list-inside text-sm text-slate-600 dark:text-slate-400 space-y-1">
-              <li>Open your browser&apos;s developer console (press F12 or right-click \u2192 Inspect \u2192 Console).</li>
+              <li>Open your browser&apos;s developer console (press F12 or right-click → Inspect → Console).</li>
               <li>Type <Code>localStorage.clear()</Code> and press Enter.</li>
               <li>Reload the page. You will be back at the sign-in screen.</li>
             </ol>
@@ -1053,7 +1047,7 @@ npm run test:run # Run tests once`}</CodeBlock>
             </p>
             <ul className="list-disc list-inside text-sm text-slate-600 dark:text-slate-400 space-y-1">
               <li>Assets without a ticker (stocks, funds, gold) need a ticker to get live prices. Edit the asset and add one.</li>
-              <li>Manual assets like real estate, FDs, and bank balances always require a manual update \u2014 there is no live feed for these.</li>
+              <li>Manual assets like real estate, FDs, and bank balances always require a manual update — there is no live feed for these.</li>
               <li>If the refresh spinner spins but prices do not change, try again in a few minutes. Price sources occasionally have brief outages and Nexus retries automatically.</li>
             </ul>
           </div>
@@ -1064,7 +1058,7 @@ npm run test:run # Run tests once`}</CodeBlock>
               The AI assistant needs a key before it can work. To set one up:
             </p>
             <ol className="list-decimal list-inside text-sm text-slate-600 dark:text-slate-400 space-y-1">
-              <li>Go to Settings \u2192 Pricing \u2192 AI Assistant.</li>
+              <li>Go to Settings → Pricing → AI Assistant.</li>
               <li>Select a provider (Gemini or DeepSeek) and paste your API key.</li>
               <li>Click Save. The assistant should be available immediately.</li>
             </ol>
@@ -1076,9 +1070,9 @@ npm run test:run # Run tests once`}</CodeBlock>
           <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-950">
             <h3 className="font-semibold text-slate-900 dark:text-white mb-2">I imported data but nothing changed</h3>
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              Make sure you are importing a file exported from Nexus itself (Settings \u2192 Data \u2192 Export Data).
+              Make sure you are importing a file exported from Nexus itself (Settings → Data → Export Data).
               Nexus checks that the file is a valid Nexus export and will show an error for any other file type.
-              If you chose <strong>Merge</strong> mode and already had the same assets, duplicates are skipped \u2014
+              If you chose <strong>Merge</strong> mode and already had the same assets, duplicates are skipped —
               that is expected. Try <strong>Replace</strong> mode if you want the imported data to fully take over.
             </p>
           </div>
@@ -1089,7 +1083,7 @@ npm run test:run # Run tests once`}</CodeBlock>
               Two things to try:
             </p>
             <ul className="list-disc list-inside text-sm text-slate-600 dark:text-slate-400 space-y-1">
-              <li>Go to Settings \u2192 Integrations and click <strong>Refresh</strong> next to Upstox. The first sync can take a moment.</li>
+              <li>Go to Settings → Integrations and click <strong>Refresh</strong> next to Upstox. The first sync can take a moment.</li>
               <li>If it is still empty, disconnect and reconnect Upstox. This re-authorises the connection and often resolves stale permission issues.</li>
             </ul>
           </div>
