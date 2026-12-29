@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildPortfolioSnapshot } from './contextBuilder.js';
-import { isPortfolioMember } from './portfolioAccess.js';
+import { isPortfolioMember } from '../portfolioAccess.js';
 
 describe('buildPortfolioSnapshot', () => {
   it('summarizes totals and returns context summary', () => {

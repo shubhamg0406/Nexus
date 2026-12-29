@@ -422,6 +422,9 @@ function AuthenticatedApp() {
     setOwnershipChecked(false);
     setOwnershipCheckedUid(null);
     setOwnershipError(null);
+    setOnboardingChecked(false);
+    setOnboardingComplete(false);
+    setOnboardingError(null);
     if (!user) return;
 
     let cancelled = false;
@@ -482,8 +485,8 @@ function AuthenticatedApp() {
       })
       .catch((err) => {
         if (cancelled) return;
+        // Stay on the error screen: showing the setup wizard would let a returning user overwrite their setup.
         setOnboardingError(err instanceof Error ? err.message : 'Onboarding check failed');
-        setOnboardingChecked(true);
       });
 
     return () => { cancelled = true; };

@@ -134,4 +134,44 @@ describe('upstoxService', () => {
       ['upstox:u123:TCS:holding'],
     );
   });
+
+  it('knows that a session ends at the next 3:30 AM in India', async () => {
+    const { getUpstoxSessionEnd } = await import('./upstoxService.js');
+    const at = (iso: string) => getUpstoxSessionEnd(Date.parse(iso));
+    expect(at('2026-12-29T20:00:00+05:30')).toBe(Date.parse('2026-12-30T03:30:00+05:30'));
+    expect(at('2026-12-30T02:30:00+05:30')).toBe(Date.parse('2026-12-30T03:30:00+05:30'));
+    expect(at('2026-12-30T03:30:00+05:30')).toBe(Date.parse('2026-12-31T03:30:00+05:30'));
+  });
+
+  it('asks to reconnect, without calling Upstox, once the session has ended', async () => {
+    const { getExternalConnection } = await import('../../connections/connectionStore.js');
+    vi.mocked(getExternalConnection).mockResolvedValue({
+      id: 'uid-1:upstox', uid: 'uid-1', provider: 'upstox', status: 'connected', displayName: 'Upstox',
+      connectedAt: Date.now() - 25 * 60 * 60 * 1000, updatedAt: 0, tokenBlob: encryptJson({ accessToken: 'token' }),
+    } as never);
+
+    const { getUpstoxStatus, runUpstoxSync } = await import('./upstoxService.js');
+    expect((await getUpstoxStatus('uid-1')).status).toBe('reconnect_needed');
+    await expect(runUpstoxSync('uid-1')).rejects.toMatchObject({ status: 409 });
+  });
+
+  it.each([
+    ['reconnect_needed', 401],
+    ['connected', 503],
+  ])('records %s after a sync failure with status %i', async (expected, httpStatus) => {
+    const { getExternalConnection, updateExternalConnectionStatus } = await import('../../connections/connectionStore.js');
+    vi.mocked(getExternalConnection).mockResolvedValue({
+      id: 'uid-1:upstox', uid: 'uid-1', provider: 'upstox', status: 'connected', displayName: 'Upstox',
+      connectedAt: Date.now(), updatedAt: 0, tokenBlob: encryptJson({ accessToken: 'token' }),
+    } as never);
+    const { UpstoxApiError } = await import('./upstoxClient.js');
+    const { UpstoxAdapter } = await import('./upstoxAdapter.js');
+    vi.spyOn(UpstoxAdapter.prototype, 'fetchHoldings').mockRejectedValue(new UpstoxApiError('Failed', httpStatus));
+
+    const { runUpstoxSync } = await import('./upstoxService.js');
+    await expect(runUpstoxSync('uid-1')).rejects.toThrow();
+    expect(vi.mocked(updateExternalConnectionStatus)).toHaveBeenLastCalledWith(
+      'uid-1', 'upstox', expected, { lastError: expect.any(String) },
+    );
+  });
 });

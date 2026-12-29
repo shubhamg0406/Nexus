@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useRef } from 'react';
 import type { User } from 'firebase/auth';
 import { getRedirectResult, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut as firebaseSignOut } from 'firebase/auth';
-import { auth as hostedAuth, googleProvider as hostedGoogleProvider } from '../lib/firebase';
+import { auth as hostedAuth, isFirebaseConfigured, googleProvider as hostedGoogleProvider } from '../lib/firebase';
 import { WorkspaceContext } from '../lib/WorkspaceContext';
 
 interface AuthContextType {
@@ -52,16 +52,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     runtime: auth === hostedAuth ? 'hosted' : 'selfOwned',
     signInWithGoogle: async () => {
       setAuthError(null);
+      if (auth === hostedAuth && !isFirebaseConfigured) {
+        setAuthError('Sign-in is not set up on this server. Add the NEXT_PUBLIC_FIREBASE_* settings and rebuild.');
+        return;
+      }
       try {
         await signInWithPopup(auth, googleProvider);
       } catch (error) {
         const code = getErrorCode(error);
-        if (code === 'auth/popup-blocked' || code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-          await signInWithRedirect(auth, googleProvider);
+        // The user closed the popup or started another one: not a failure, and no reason to leave the page.
+        if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
+        if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+          try {
+            await signInWithRedirect(auth, googleProvider);
+          } catch (redirectError) {
+            setAuthError(getAuthErrorMessage(redirectError));
+          }
           return;
         }
         setAuthError(getAuthErrorMessage(error));
-        throw error;
       }
     },
     logout: async () => {
@@ -98,9 +107,6 @@ function getAuthErrorMessage(error: unknown) {
   }
   if (code === 'auth/operation-not-allowed') {
     return 'Google sign-in is not enabled in Firebase Authentication. Enable the Google provider in Firebase Console.';
-  }
-  if (code === 'auth/popup-closed-by-user') {
-    return 'The sign-in popup was closed before completing Google login.';
   }
   if (code === 'auth/popup-blocked') {
     return 'The browser blocked the Google sign-in popup.';

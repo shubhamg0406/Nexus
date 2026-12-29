@@ -9,11 +9,6 @@ function now() {
   return Date.now();
 }
 
-function omitUndefined<T extends Record<string, unknown>>(input: T) {
-  const entries = Object.entries(input).filter(([, value]) => value !== undefined);
-  return Object.fromEntries(entries) as T;
-}
-
 function makeHoldingId(connectionId: string, sourceFingerprint: string) {
   const digest = crypto.createHash('sha1').update(`${connectionId}:${sourceFingerprint}`).digest('hex');
   return `hold_${digest}`;
@@ -112,17 +107,13 @@ export async function upsertExternalAssetOverride(
   holdingId: string,
   patch: Partial<Omit<ExternalAssetOverride, 'uid' | 'holdingId' | 'updatedAt'>>,
 ) {
-  const payload = omitUndefined({
-    uid,
-    holdingId,
-    updatedAt: now(),
-    customLabel: patch.customLabel,
-    ownerOverride: patch.ownerOverride,
-    assetClassOverride: patch.assetClassOverride,
-    hidden: patch.hidden,
-    notes: patch.notes,
-  }) as ExternalAssetOverride;
+  const adapter = getStorageAdapter();
+  // Only the fields in the patch change; an emptied one is removed, which restores the synced value.
+  const payload = Object.fromEntries(
+    Object.entries({ ...patch, uid, holdingId, updatedAt: now() })
+      .map(([key, value]) => [key, value === undefined ? adapter.deleteFieldSentinel() : value]),
+  );
 
-  await getStorageAdapter().setDoc(OVERRIDES_COLLECTION, makeOverrideId(uid, holdingId), payload as unknown as Record<string, unknown>, true);
-  return payload;
+  await adapter.setDoc(OVERRIDES_COLLECTION, makeOverrideId(uid, holdingId), payload, true);
+  return getExternalAssetOverride(uid, holdingId);
 }

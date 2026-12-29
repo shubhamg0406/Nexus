@@ -240,7 +240,7 @@ const FEATURE_DETAILS: Record<string, FeatureDetail> = {
       'Option A: Set GEMINI_API_KEY in server env for a system-wide AI provider.',
       'Option B: Go to Settings → AI Provider & API Key to add your own key.',
       'User keys are encrypted and stored per-user in Firestore.',
-      'Supports Gemini (gemini-2.5-flash, gemini-2.5-pro) and DeepSeek models.',
+      'Supports Gemini, DeepSeek, OpenAI and Anthropic models.',
     ],
     needsRestart: true,
     aiSettingsLink: true,

@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from './fetchWithTimeout.js';
+
 export type PriceProvider = 'yahoo' | 'alphavantage' | 'finnhub';
 export type ResolvedPriceProvider = PriceProvider | 'massive' | 'amfi' | 'upstox' | 'gold';
 
@@ -36,15 +38,27 @@ export const DEFAULT_PRICE_PROVIDER_SETTINGS: PriceProviderSettings = {
 
 const YAHOO_COOLDOWN_MS = 5 * 60 * 1000;
 
-export async function fetchExchangeRates(base: string = 'USD') {
-  try {
-    const response = await fetch(`https://open.er-api.com/v6/latest/${base}`);
-    const data = await response.json();
-    return data.rates;
-  } catch (error) {
-    console.error('Failed to fetch exchange rates:', error);
-    return null;
+export async function fetchExchangeRates(base: string = 'USD'): Promise<Record<string, number> | null> {
+  const normalizedBase = base.trim().toUpperCase();
+  const sources = [
+    `https://open.er-api.com/v6/latest/${encodeURIComponent(normalizedBase)}`,
+    `https://api.frankfurter.dev/v1/latest?base=${encodeURIComponent(normalizedBase)}`,
+  ];
+
+  for (const source of sources) {
+    try {
+      const response = await fetchWithTimeout(source);
+      if (response.ok === false) continue;
+      const data = await response.json();
+      if (data?.result === 'error' || !data?.rates || Object.keys(data.rates).length === 0) continue;
+      return { ...data.rates, [normalizedBase]: 1 };
+    } catch (error) {
+      console.warn('Exchange rate source failed:', error);
+    }
   }
+
+  console.error('Failed to fetch exchange rates from every source.');
+  return null;
 }
 
 export async function fetchHistoricalExchangeRate(date: string, from: string, to: string) {
@@ -123,17 +137,38 @@ export async function fetchAutoMatchedPriceForAsset(
     requestUrl.searchParams.set('assetClass', asset.assetClass);
     requestUrl.searchParams.set('country', asset.country);
 
-    const response = await fetch(requestUrl.toString());
-    const data = await safeJson(response);
-    return {
+    let data: any = null;
+    let failure = 'The price service is temporarily unavailable. Please retry later.';
+    try {
+      const response = await fetchWithTimeout(requestUrl.toString(), {}, 30_000);
+      data = await safeJson(response);
+      if (!data) failure = `The price service is temporarily unavailable (${response.status}).`;
+    } catch {
+      // Reported through `failure` below.
+    }
+    const serverResult = {
       price: typeof data?.price === 'number' ? data.price : null,
       previousClose: typeof data?.previousClose === 'number' ? data.previousClose : null,
       provider: isResolvedPriceProvider(data?.provider) ? data.provider : settings.primaryProvider,
       normalizedTicker: typeof data?.normalizedTicker === 'string' ? data.normalizedTicker : ticker,
       currency: typeof data?.currency === 'string' ? data.currency : undefined,
       sourceUrl: typeof data?.sourceUrl === 'string' ? data.sourceUrl : undefined,
-      error: typeof data?.error === 'string' ? data.error : undefined,
+      error: typeof data?.error === 'string' ? data.error : data ? undefined : failure,
     } satisfies PriceFetchResult;
+
+    // The server already tried Yahoo, so only the user's own keys are left to try.
+    const ownProviders = [asset.preferredPriceProvider, settings.primaryProvider, settings.secondaryProvider]
+      .filter((provider): provider is PriceProvider => Boolean(provider) && provider !== 'yahoo')
+      .filter((provider) => isProviderConfigured(provider, settings));
+    if (
+      serverResult.price != null
+      || ownProviders.length === 0
+      || isIndianMutualFundAsset(asset.assetClass, asset.country, ticker)
+    ) {
+      return serverResult;
+    }
+    const fallback = await fetchPriceWithProviderOrder(ticker, ownProviders, settings);
+    return fallback.price != null ? fallback : serverResult;
   }
 
   const providerOrder = asset.preferredPriceProvider
@@ -238,6 +273,8 @@ export async function fetchStockPrice(
   }
 }
 
+const EXCHANGE_BY_TRAILING_CODE: Record<string, string> = { TO: 'TSE', V: 'CVE', NS: 'NSE', BO: 'BOM' };
+
 export function normalizeTickerForProvider(ticker: string, provider: PriceProvider) {
   const rawTicker = ticker.trim();
   if (!rawTicker) return '';
@@ -245,11 +282,13 @@ export function normalizeTickerForProvider(ticker: string, provider: PriceProvid
     return rawTicker;
   }
 
-  const [exchange, rawSymbol] = rawTicker.split(':');
-  const symbol = rawSymbol?.trim();
-  if (!exchange || !symbol) return rawTicker;
+  const [left, right] = rawTicker.split(':').map((part) => part.trim());
+  if (!left || !right) return rawTicker;
 
-  const upperExchange = exchange.toUpperCase();
+  // `XIC:TO` is the same listing as `TSE:XIC`.
+  const trailingExchange = EXCHANGE_BY_TRAILING_CODE[right.toUpperCase()];
+  const symbol = trailingExchange ? left : right;
+  const upperExchange = trailingExchange ?? left.toUpperCase();
   const mappingByProvider: Record<PriceProvider, Record<string, string>> = {
     yahoo: {
       NASDAQ: symbol,
@@ -311,7 +350,7 @@ export function isIndianMutualFundAsset(assetClass: string, country: string, tic
   const normalizedCountry = country.trim().toLowerCase();
   const normalizedTicker = ticker?.trim().toUpperCase() || '';
 
-  if (normalizedCountry !== 'india') return false;
+  if (normalizedCountry !== 'india' || normalizedAssetClass === 'stocks') return false;
 
   if (
     normalizedAssetClass === 'mutual fund' ||
@@ -326,7 +365,7 @@ export function isIndianMutualFundAsset(assetClass: string, country: string, tic
 
   return (
     /^\d{5,}$/.test(normalizedTicker) ||
-    normalizedTicker.startsWith('INF') ||
+    /^INF[0-9A-Z]{9}$/.test(normalizedTicker) ||
     /^OP[0-9A-Z.]+$/.test(normalizedTicker)
   );
 }
@@ -357,6 +396,8 @@ export function isCanadianAutoMatchTicker(ticker: string, country?: string) {
   return (
     trimmed.startsWith('TSE:') ||
     trimmed.startsWith('CVE:') ||
+    trimmed.endsWith(':TO') ||
+    trimmed.endsWith(':V') ||
     trimmed.endsWith('.TO') ||
     trimmed.endsWith('.V')
   );

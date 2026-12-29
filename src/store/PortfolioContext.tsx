@@ -24,6 +24,7 @@ import {
 import { db as hostedDb } from '../lib/firebase';
 import { useAuth } from './AuthContext';
 import { WorkspaceContext } from '../lib/WorkspaceContext';
+import { getFxRate } from '../lib/fx';
 import { applyPriceFormula } from '../lib/priceFormula';
 import {
   buildPortfolioName,
@@ -257,7 +258,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const workspace = React.useContext(WorkspaceContext);
   const db = workspace?.db ?? hostedDb;
-  const { upstox, saveUpstoxOverride, refreshUpstox } = useConnectedAccounts();
+  const { upstox, saveUpstoxOverride, refreshUpstox, reload: reloadUpstox } = useConnectedAccounts();
   const { status: splitwiseStatus, summary: splitwiseSummary, refresh: refreshSplitwise } = useSplitwise();
   const [portfolio, setPortfolio] = useState<PortfolioDocument>(EMPTY_PORTFOLIO);
   const [portfolios, setPortfolios] = useState<PortfolioSummary[]>([]);
@@ -288,7 +289,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   );
   const splitwiseAssets = useMemo(
     () => sharedIntegrationMembers.flatMap((member) => mapSplitwiseSummaryToAssets(
-      member.splitwise.status.status === 'connected' ? 'connected' : 'disconnected',
+      member.splitwise.summary ? 'connected' : 'disconnected',
       member.splitwise.summary,
       member.member.label,
       portfolio.primaryCurrency || 'CAD',
@@ -511,6 +512,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     return unsubscribe;
   }, [user?.email, user?.uid]);
 
+  const sharedIntegrationsPortfolioRef = React.useRef<string | null>(null);
   const refreshSharedIntegrations = React.useCallback(async () => {
     if (!user?.uid || !activePortfolioId) {
       setSharedIntegrationMembers([]);
@@ -520,8 +522,10 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     try {
       const payload = await getSharedIntegrations(activePortfolioId);
       setSharedIntegrationMembers(payload.members || []);
+      sharedIntegrationsPortfolioRef.current = activePortfolioId;
     } catch {
-      setSharedIntegrationMembers([]);
+      // Keep the last known balances: dropping them would show a wrong net worth.
+      if (sharedIntegrationsPortfolioRef.current !== activePortfolioId) setSharedIntegrationMembers([]);
     }
   }, [activePortfolioId, user?.uid]);
 
@@ -653,12 +657,12 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     });
     await refreshSharedIntegrations();
     if (provider === 'upstox' && targetUid === user?.uid) {
-      await refreshUpstox();
+      await reloadUpstox();
     }
     if (provider === 'splitwise' && targetUid === user?.uid) {
       await refreshSplitwise();
     }
-  }, [activePortfolioId, refreshSharedIntegrations, refreshSplitwise, refreshUpstox, user?.uid]);
+  }, [activePortfolioId, refreshSharedIntegrations, refreshSplitwise, reloadUpstox, user?.uid]);
 
   const refreshMemberIntegration = React.useCallback(async (
     provider: 'upstox' | 'splitwise',
@@ -1238,6 +1242,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       updateUserProviderOverrides,
       userBrokerConnections,
       updateUserBrokerConnections,
+      workspacePreferences,
+      updateWorkspacePreferences,
       addAsset,
       duplicateAsset,
       updateAsset,
@@ -1444,11 +1450,17 @@ async function refreshAssetPrices(
             : 1;
           const sourceCurrency = asset.priceSourceCurrency || normalizeCurrency(result.currency) || normalizeCurrency(asset.originalCurrency) || normalizeCurrency(asset.currency);
           const targetCurrency = asset.priceTargetCurrency || normalizeCurrency(asset.currency) || sourceCurrency;
-          const liveFxFactor = getFxConversionFactor(sourceCurrency, targetCurrency, currentRates);
-          const legacyFactor = asset.priceConversionFactor && asset.priceConversionFactor > 0 ? asset.priceConversionFactor : 1;
-          const effectiveFactor = asset.priceSourceCurrency || asset.priceTargetCurrency || asset.priceUnitConversionFactor
-            ? liveFxFactor / unitFactor
-            : legacyFactor;
+          const hasLegacyFactor = Boolean(asset.priceConversionFactor && asset.priceConversionFactor > 0);
+          const usesLegacyFactor = hasLegacyFactor
+            && !(asset.priceSourceCurrency || asset.priceTargetCurrency || asset.priceUnitConversionFactor);
+          // The quote's own currency wins unless the user chose one, so a USD quote is never stored as CAD.
+          const quotedCurrency = asset.priceSourceCurrency || result.currency || sourceCurrency;
+          const fxRate = getFxRate(quotedCurrency, targetCurrency, currentRates);
+          if (fxRate == null && (!usesLegacyFactor || asset.priceFormula)) {
+            throw new Error(`Exchange rate ${quotedCurrency}/${targetCurrency} is temporarily unavailable.`);
+          }
+          const liveFxFactor = fxRate ?? 1;
+          const effectiveFactor = usesLegacyFactor ? asset.priceConversionFactor! : liveFxFactor / unitFactor;
           const formulaResult = asset.priceFormula
             ? applyPriceFormula(asset.priceFormula, {
                 price: result.price,
@@ -1503,7 +1515,14 @@ async function refreshAssetPrices(
           : 31.1035;
         const sourceCurrency = asset.priceSourceCurrency || normalizeCurrency(quote.currency) || 'USD';
         const targetCurrency = asset.priceTargetCurrency || normalizeCurrency(asset.currency) || sourceCurrency;
-        const liveFxFactor = getFxConversionFactor(sourceCurrency, targetCurrency, currentRates);
+        const liveFxFactor = getFxRate(sourceCurrency, targetCurrency, currentRates);
+        if (liveFxFactor == null) {
+          return {
+            ...asset,
+            priceFetchStatus: asset.currentPrice != null ? 'success' : 'failed',
+            priceFetchMessage: `Exchange rate ${sourceCurrency}/${targetCurrency} is temporarily unavailable. Using the last saved price for now.`,
+          };
+        }
         const formulaResult = asset.priceFormula
           ? applyPriceFormula(asset.priceFormula, {
               price: quote.price,
@@ -1952,21 +1971,6 @@ export function getBulkRefreshRowStatus(asset: Asset): BulkRefreshRowStatus {
 function normalizeCurrency(currency?: string | null): Asset['currency'] | null {
   if (currency === 'USD' || currency === 'CAD' || currency === 'INR') return currency;
   return null;
-}
-
-function getFxConversionFactor(
-  fromCurrency: Asset['currency'],
-  toCurrency: Asset['currency'],
-  rates: Record<string, number> | null,
-) {
-  if (fromCurrency === toCurrency) return 1;
-  if (!rates) return 1;
-
-  const fromRate = fromCurrency === 'USD' ? 1 : rates[fromCurrency];
-  const toRate = toCurrency === 'USD' ? 1 : rates[toCurrency];
-  if (!fromRate || !toRate) return 1;
-
-  return toRate / fromRate;
 }
 
 async function mapWithConcurrency<T, R>(

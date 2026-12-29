@@ -8,6 +8,7 @@ describe('UpstoxAdapter', () => {
   });
 
   it('normalizes holdings and positions with deterministic fingerprints', async () => {
+    const closedToday = { trading_symbol: 'INFY', quantity: 0, average_price: 10, last_price: 12, pnl: 2 };
     const mockClient = {
       getProfile: async () => ({ user_id: 'u123', user_name: 'Trader' }),
       getHoldings: async () => ([
@@ -23,6 +24,7 @@ describe('UpstoxAdapter', () => {
         },
       ]),
       getPositions: async () => ([
+        closedToday,
         {
           trading_symbol: 'NIFTY24APR22500CE',
           quantity: 2,
@@ -59,5 +61,7 @@ describe('UpstoxAdapter', () => {
     expect(holdings[1].assetType).toBe('derivative');
     expect(holdings[1].sourceFingerprint).toBe('upstox:u123:NIFTY24APR22500CE:position');
     expect(holdings[1].positionSide).toBe('long');
+    expect(holdings[1].marketValue).toBe(2 * 105 * 50);
+    expect(holdings[1].investedValue).toBe(2 * 80 * 50);
   });
 });

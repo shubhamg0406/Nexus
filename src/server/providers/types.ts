@@ -4,6 +4,7 @@ export type ExternalConnectionStatus =
   | 'connected'
   | 'syncing'
   | 'error'
+  | 'reconnect_needed'
   | 'revoked'
   | 'disconnected';
 

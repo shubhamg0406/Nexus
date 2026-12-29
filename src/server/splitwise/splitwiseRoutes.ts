@@ -1,8 +1,9 @@
 import crypto from 'crypto';
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import { getFirebaseAdminAuth } from '../firebaseAdmin.js';
 import { requireFirebaseUser } from '../auth/requireFirebaseUser.js';
+import { assertSameBrowser, rememberOAuthLogin } from '../http/oauthBrowserBinding.js';
+import { UserFacingError } from '../http/userFacingError.js';
 import { SplitwiseApiError, SplitwiseClient } from './splitwiseClient.js';
 import {
   consumeOAuthState,
@@ -38,48 +39,47 @@ function getPopupDoneUrl(result: 'success' | 'error' | 'cancelled', reason?: str
   return `./done?${params.toString()}`;
 }
 
-async function getUidFromConnectRequest(req: Request) {
-  const queryToken = typeof req.query.idToken === 'string' ? req.query.idToken : '';
-  const authHeader = req.header('authorization') || '';
-  const bearer = authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
-  const token = queryToken || bearer;
-  if (!token) {
-    throw new Error('Unauthorized');
+/** Records the failure and answers with a message that says whether waiting or reconnecting helps. */
+async function sendSplitwiseError(res: Response, uid: string, error: unknown) {
+  if (error instanceof SplitwiseApiError) {
+    if (error.status === 401) {
+      const message = 'Splitwise session expired. Please reconnect.';
+      await markConnectionReconnectNeeded(uid, message);
+      return res.status(401).json({ error: message });
+    }
+    if (error.status === 429) {
+      res.setHeader('Retry-After', '60');
+      return res.status(429).json({ error: 'Splitwise sync is temporarily rate-limited. Please retry shortly.' });
+    }
+    const message = error.status >= 500
+      ? 'Splitwise is currently unavailable. Please try again later.'
+      : `Splitwise refused the request (${error.status}).`;
+    await markConnectionError(uid, message).catch(() => undefined);
+    return res.status(error.status >= 500 ? 503 : 502).json({ error: message });
   }
-  const decoded = await getFirebaseAdminAuth().verifyIdToken(token);
-  return decoded.uid;
+  if (error instanceof UserFacingError) {
+    return res.status(error.status).json({ error: error.message });
+  }
+  return res.status(400).json({ error: getSafeErrorReason(error) });
 }
 
 export function createSplitwiseRouter(client?: SplitwiseClient) {
   const router = Router();
   const getClient = () => client || new SplitwiseClient();
 
-  router.get('/connect', async (req: Request, res: Response) => {
+  router.get('/connect', requireFirebaseUser, async (req: Request, res: Response) => {
     try {
-      const uid = await getUidFromConnectRequest(req);
+      const { uid } = req.user!;
       const nonce = crypto.randomBytes(16).toString('hex');
       const state = createSignedState({ uid, nonce });
-      const expiresAt = Date.now() + 10 * 60 * 1000;
-
-      await saveOAuthState({
-        uid,
-        state,
-        nonce,
-        expiresAt,
-        createdAt: Date.now(),
-      });
-
       const authorizeUrl = getClient().getAuthorizeUrl(state);
-      if (req.query.format === 'json') {
-        return res.json({ authorizeUrl });
-      }
-      return res.redirect(authorizeUrl);
+      const createdAt = Date.now();
+      await saveOAuthState({ uid, state, nonce, expiresAt: createdAt + 10 * 60 * 1000, createdAt });
+
+      rememberOAuthLogin(req, res, 'splitwise', nonce);
+      return res.json({ authorizeUrl });
     } catch (error) {
-      const reason = getSafeErrorReason(error);
-      if (req.query.format === 'json') {
-        return res.status(400).json({ error: reason });
-      }
-      return res.redirect(getPopupDoneUrl('error', reason));
+      return res.status(400).json({ error: getSafeErrorReason(error) });
     }
   });
 
@@ -88,6 +88,8 @@ export function createSplitwiseRouter(client?: SplitwiseClient) {
     const code = typeof req.query.code === 'string' ? req.query.code : '';
     const oauthError = typeof req.query.error === 'string' ? req.query.error : '';
 
+    // Set once the login is known to belong to this browser: only then may a failure be recorded.
+    let uid = '';
     if (oauthError === 'access_denied') {
       return res.redirect(getPopupDoneUrl('cancelled'));
     }
@@ -98,46 +100,38 @@ export function createSplitwiseRouter(client?: SplitwiseClient) {
       }
 
       const verifiedState = verifySignedState(state);
+      assertSameBrowser(req, 'splitwise', verifiedState.nonce);
       const persistedState = await consumeOAuthState(verifiedState.uid);
 
       if (persistedState.uid !== verifiedState.uid || persistedState.state !== state) {
         throw new Error('Splitwise callback state mismatch.');
       }
+      uid = persistedState.uid;
 
       const token = await getClient().exchangeCodeForAccessToken(code);
-      await finalizeConnectionFromOAuth({
-        uid: persistedState.uid,
-        token,
-        client: getClient(),
-      });
-
-      await synchronizeSplitwiseReceivable(persistedState.uid, { client: getClient() });
+      await finalizeConnectionFromOAuth({ uid, token });
+      // The account is connected at this point; a failed first sync is recorded and retried later.
+      await synchronizeSplitwiseReceivable(uid, { client: getClient() })
+        .catch((error) => markConnectionError(uid, getSafeErrorReason(error)));
       return res.redirect(getPopupDoneUrl('success'));
     } catch (error) {
       const reason = getSafeErrorReason(error);
-      try {
-        const verifiedState = state ? verifySignedState(state) : null;
-        if (verifiedState?.uid) {
-          await markConnectionError(verifiedState.uid, reason);
-        }
-      } catch {
-        // ignored
-      }
-
+      if (uid) await markConnectionError(uid, reason).catch(() => undefined);
       return res.redirect(getPopupDoneUrl('error', reason));
     }
   });
 
   router.get('/done', (req: Request, res: Response) => {
     const result = typeof req.query.result === 'string' ? req.query.result : 'error';
-    const reason = typeof req.query.reason === 'string' ? req.query.reason : '';
+    const reason = typeof req.query.reason === 'string' ? req.query.reason.slice(0, 200) : '';
     const payloadType =
       result === 'success'
         ? 'SPLITWISE_CONNECTED'
         : result === 'cancelled'
           ? 'SPLITWISE_CANCELLED'
           : 'SPLITWISE_ERROR';
-    const payload = JSON.stringify({ type: payloadType, reason });
+    // `<` is escaped so that a reason containing `</script>` cannot end the script.
+    const payload = JSON.stringify({ type: payloadType, reason }).replace(/</g, '\\u003c');
 
     res.setHeader('content-type', 'text/html; charset=utf-8');
     return res.send(`<!doctype html>
@@ -155,7 +149,7 @@ export function createSplitwiseRouter(client?: SplitwiseClient) {
         } catch (_) {}
         try {
           if (window.opener) {
-            window.opener.postMessage(payload, '*');
+            window.opener.postMessage(payload, window.location.origin);
           }
         } catch (_) {}
         window.close();
@@ -176,7 +170,7 @@ export function createSplitwiseRouter(client?: SplitwiseClient) {
 
   router.post('/sync', requireFirebaseUser, async (req: Request, res: Response) => {
     try {
-      const synced = await synchronizeSplitwiseReceivable(req.user!.uid);
+      const synced = await synchronizeSplitwiseReceivable(req.user!.uid, { client: getClient() });
       return res.json({
         success: true,
         value: synced.value,
@@ -184,20 +178,7 @@ export function createSplitwiseRouter(client?: SplitwiseClient) {
         lastSyncedAt: synced.lastSyncedAt,
       });
     } catch (error) {
-      if (error instanceof SplitwiseApiError && error.status === 401) {
-        await markConnectionReconnectNeeded(req.user!.uid, 'Splitwise session expired. Please reconnect.');
-        return res.status(401).json({ error: 'Splitwise session expired. Please reconnect.' });
-      }
-      if (error instanceof SplitwiseApiError && error.status === 429) {
-        res.setHeader('Retry-After', '60');
-        return res.status(429).json({ error: 'Splitwise sync is temporarily rate-limited. Please retry shortly.' });
-      }
-      if (error instanceof SplitwiseApiError && error.status >= 500) {
-        await markConnectionError(req.user!.uid, 'Splitwise API is currently unavailable.');
-        return res.status(503).json({ error: 'Splitwise API is currently unavailable. Showing last known balance.' });
-      }
-
-      return res.status(400).json({ error: getSafeErrorReason(error) });
+      return sendSplitwiseError(res, req.user!.uid, error);
     }
   });
 
@@ -221,13 +202,7 @@ export function createSplitwiseRouter(client?: SplitwiseClient) {
       );
       return res.json(summary);
     } catch (error) {
-      if (error instanceof SplitwiseApiError && error.status === 401) {
-        await markConnectionReconnectNeeded(req.user!.uid, 'Splitwise session expired. Please reconnect.');
-        return res.status(401).json({ error: 'Splitwise connection was revoked. Please reconnect.' });
-      }
-      const reason = getSafeErrorReason(error);
-      await markConnectionError(req.user!.uid, reason).catch(() => undefined);
-      return res.status(400).json({ error: reason });
+      return sendSplitwiseError(res, req.user!.uid, error);
     }
   });
 

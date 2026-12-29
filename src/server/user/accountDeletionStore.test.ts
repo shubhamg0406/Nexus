@@ -20,6 +20,11 @@ function createMockAdapter(): StorageAdapter {
     async getDoc(collection: string, docId: string) {
       return (getCol(collection).get(docId) || null) as any;
     },
+    async takeDoc(collection: string, docId: string) {
+      const doc = (getCol(collection).get(docId) || null) as any;
+      getCol(collection).delete(docId);
+      return doc;
+    },
     async setDoc(collection, docId, data, merge) {
       const col = getCol(collection);
       if (merge && col.has(docId)) {
@@ -114,7 +119,10 @@ vi.mock('../storage/index.js', () => ({
   }),
 }));
 
-import { getFirebaseAdminFirestore } from '../firebaseAdmin.js';
+// Portfolios are always read from Firestore; both share one in-memory store here.
+vi.mock('../storage/firebaseAdapter.js', () => ({
+  createFirebaseAdapter: vi.fn(() => mockAdapter),
+}));
 
 describe('deleteUserData', () => {
   beforeEach(() => {
@@ -203,6 +211,52 @@ describe('deleteUserData', () => {
     const members = sharedDoc!.members as Array<Record<string, unknown>>;
     expect(members).toHaveLength(1);
     expect(members[0].email).toBe('owner@example.com');
+  });
+});
+
+describe('deleteUserData, for data other people or features depend on', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAdapter = createMockAdapter();
+  });
+
+  it('hands a shared portfolio to the remaining member when its only owner leaves', async () => {
+    await mockAdapter.setDoc('portfolios', 'household', {
+      members: [
+        { email: 'test@example.com', role: 'owner', uid: 'test-uid' },
+        { email: 'partner@example.com', role: 'partner', uid: 'partner-uid' },
+      ],
+      memberEmails: ['test@example.com', 'partner@example.com'],
+      ownerUid: 'test-uid',
+      ownerEmail: 'test@example.com',
+      assets: [{ id: 'a1' }],
+    });
+
+    const { deleteUserData } = await import('./accountDeletionStore.js');
+    await deleteUserData('test-uid', 'test@example.com');
+
+    expect(await mockAdapter.getDoc('portfolios', 'household')).toMatchObject({
+      members: [{ email: 'partner@example.com', role: 'owner', uid: 'partner-uid' }],
+      memberEmails: ['partner@example.com'],
+      ownerUid: 'partner-uid',
+      ownerEmail: 'partner@example.com',
+      assets: [{ id: 'a1' }],
+    });
+  });
+
+  it('leaves no record of the user in any server-side collection', async () => {
+    const uid = 'test-uid';
+    for (const collection of ['external_connections', 'external_oauth_states', 'ai_runs', 'historical_prices', 'household_links']) {
+      await mockAdapter.setDoc(collection, `${uid}-1`, { uid });
+    }
+    await mockAdapter.setDoc('user_migrations', `migration-${uid}`, { uid });
+    await mockAdapter.setDoc('member_profiles', 'p1:test@example.com', { email: 'test@example.com', linkedByUid: 'someone' });
+
+    const { deleteUserData } = await import('./accountDeletionStore.js');
+    await deleteUserData(uid, 'Test@Example.com');
+
+    const left = [...storedDocs].filter(([, docs]) => docs.size > 0).map(([collection]) => collection);
+    expect(left).toEqual([]);
   });
 });
 

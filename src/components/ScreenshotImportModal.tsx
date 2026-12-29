@@ -453,8 +453,9 @@ export function ScreenshotImportModal({ open, onOpenChange }: ScreenshotImportMo
                               step="any"
                               value={Number.isFinite(extracted.quantity) ? extracted.quantity : ''}
                               onChange={(e) => {
-                                const val = e.target.value === '' ? 0 : parseFloat(e.target.value);
-                                updateExtractedField(candidate.id, 'quantity', Number.isFinite(val) ? val : 0);
+                                // An emptied field stays empty while typing; the import treats it as 0.
+                                const val = parseFloat(e.target.value);
+                                updateExtractedField(candidate.id, 'quantity', val);
                               }}
                               className="h-8 text-sm font-mono text-right"
                               aria-label={`Quantity for ${extracted.name}`}

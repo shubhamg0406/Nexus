@@ -7,3 +7,6 @@ coverage/
 .env*
 !.env.example
 .vercel
+__pycache__/
+*.pyc
+data/

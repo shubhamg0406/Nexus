@@ -53,7 +53,10 @@ vi.mock('./lib/workspaceOwnershipApi', () => ({
   saveServerWorkspaceOwnership: mockSaveServerWorkspaceOwnership,
 }));
 
-vi.mock('./components/Dashboard', () => ({ Dashboard: () => <div>Dashboard</div> }));
+const mockGetOnboardingState = vi.hoisted(() => vi.fn());
+vi.mock('./lib/onboardingApi', () => ({ getOnboardingState: mockGetOnboardingState }));
+
+vi.mock('./components/Dashboard', () => ({ Dashboard: () => <div data-testid="dashboard-view" /> }));
 vi.mock('./components/Ledger', () => ({ Ledger: () => <div>Ledger</div> }));
 vi.mock('./components/Settings', () => ({ Settings: () => <div>Settings</div> }));
 vi.mock('./components/AddAssetModal', () => ({ AddAssetModal: () => null }));
@@ -68,6 +71,7 @@ describe('App authentication flow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetServerWorkspaceOwnership.mockResolvedValue(null);
+    mockGetOnboardingState.mockResolvedValue({ status: 'completed' });
     mockSaveServerWorkspaceOwnership.mockImplementation(async (mode: string, firebaseConfig?: unknown) => ({
       mode,
       firebaseConfig,
@@ -169,7 +173,7 @@ describe('App authentication flow', () => {
     expect(screen.getByText('Loading portfolio')).toBeInTheDocument();
   });
 
-  it('renders preparing portfolio when user exists but no access', () => {
+  it('renders preparing portfolio when user exists but no access', async () => {
     storeOwnership('test-uid', 'hosted');
     mockUseAuth.mockReturnValue({
       user: { uid: 'test-uid', email: 'test@example.com' },
@@ -186,10 +190,10 @@ describe('App authentication flow', () => {
 
     render(<App />);
 
-    expect(screen.getByText('Preparing your portfolio')).toBeInTheDocument();
+    expect(await screen.findByText('Preparing your portfolio')).toBeInTheDocument();
   });
 
-  it('renders main app when user has access', () => {
+  it('renders main app when user has access', async () => {
     const uid = 'test-uid';
     mockUseAuth.mockReturnValue({
       user: { uid, email: 'test@example.com' },
@@ -214,7 +218,25 @@ describe('App authentication flow', () => {
 
     render(<App />);
 
-    expect(screen.getAllByText('Dashboard').length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByTestId('dashboard-view')).toBeInTheDocument();
+  });
+
+  it('offers a retry, not the setup wizard, when the onboarding state cannot be loaded', async () => {
+    storeOwnership('test-uid', 'hosted');
+    mockGetOnboardingState.mockRejectedValue(new Error('Server unavailable'));
+    mockUseAuth.mockReturnValue({
+      user: { uid: 'test-uid', email: 'test@example.com' },
+      loading: false,
+      authError: null,
+      signInWithGoogle: vi.fn(),
+      logout: vi.fn(),
+    });
+    mockUsePortfolio.mockReturnValue({ isPortfolioLoading: false, hasAccess: true, accessError: null });
+
+    render(<App />);
+
+    expect(await screen.findByText('Server unavailable')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
   it('renders ownership setup before portfolio for a signed-in user without saved mode', async () => {
@@ -240,7 +262,7 @@ describe('App authentication flow', () => {
     expect(screen.getAllByText('Bring Your Own Firebase').length).toBeGreaterThanOrEqual(1);
   });
 
-  it('migrates global ownership to uid-scoped for returning user', () => {
+  it('migrates global ownership to uid-scoped for returning user', async () => {
     store['nexus.workspaceOwnership.v1'] = JSON.stringify({ mode: 'hosted', savedAt: Date.now() });
 
     mockUseAuth.mockReturnValue({
@@ -264,7 +286,7 @@ describe('App authentication flow', () => {
 
     render(<App />);
 
-    expect(screen.getAllByText('Dashboard').length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByTestId('dashboard-view')).toBeInTheDocument();
     expect(store['nexus.workspaceOwnership.v1:test-uid']).toBeDefined();
     expect(store['nexus.workspaceOwnership.v1']).toBeUndefined();
   });
@@ -296,9 +318,7 @@ describe('App authentication flow', () => {
 
     render(<App />);
 
-    await waitFor(() => {
-      expect(screen.getAllByText('Dashboard').length).toBeGreaterThanOrEqual(2);
-    });
+    expect(await screen.findByTestId('dashboard-view')).toBeInTheDocument();
     expect(store['nexus.workspaceOwnership.v1:test-uid']).toBeDefined();
   });
 
@@ -326,7 +346,7 @@ describe('App authentication flow', () => {
 
     const { rerender } = render(<App />);
 
-    expect(screen.getAllByText('Dashboard').length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByTestId('dashboard-view')).toBeInTheDocument();
 
     mockUseAuth.mockReturnValue({
       user: { uid: 'user-b', email: 'b@example.com' },
@@ -367,7 +387,7 @@ describe('App authentication flow', () => {
 
     const { rerender } = render(<App />);
 
-    expect(screen.getAllByText('Dashboard').length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByTestId('dashboard-view')).toBeInTheDocument();
 
     mockUseAuth.mockReturnValue({
       user: null,

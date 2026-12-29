@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from '../../../lib/fetchWithTimeout.js';
+
 const UPSTOX_BASE_URL = 'https://api.upstox.com/v2';
 
 function readRequiredEnv(name: string) {
@@ -6,6 +8,18 @@ function readRequiredEnv(name: string) {
     throw new Error(`Missing required config: ${name}`);
   }
   return value;
+}
+
+export class UpstoxApiError extends Error {
+  constructor(message: string, readonly status: number, readonly code?: string) {
+    super(message);
+    this.name = 'UpstoxApiError';
+  }
+
+  /** The access token is no longer accepted: only a new login helps. */
+  get isSessionExpired() {
+    return this.status === 401 || this.code === 'UDAPI100050';
+  }
 }
 
 export type UpstoxTokenResponse = {
@@ -27,6 +41,7 @@ export type UpstoxProfileResponse = {
 
 export type UpstoxHolding = {
   isin?: string;
+  company_name?: string;
   trading_symbol?: string;
   tradingsymbol?: string;
   quantity?: number;
@@ -53,29 +68,34 @@ export type UpstoxPosition = {
   multiplier?: number;
 };
 
-function parseApiPayload<T>(payload: unknown): T {
+type UpstoxErrorDetail = { message?: string; error_code?: string; errorCode?: string };
+
+async function request<T>(path: string, init: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(`${UPSTOX_BASE_URL}${path}`, init);
+  } catch {
+    throw new UpstoxApiError('Upstox could not be reached. Please try again later.', 503);
+  }
+
+  const payload = await response.json().catch(() => null) as
+    | { status?: string; data?: unknown; message?: string; errors?: UpstoxErrorDetail[] }
+    | null;
+  if (!response.ok || payload?.status?.toLowerCase() === 'error') {
+    const detail = Array.isArray(payload?.errors) ? payload.errors[0] : undefined;
+    const message = response.status === 429
+      ? 'Upstox is limiting requests. Please try again in a few minutes.'
+      : detail?.message || payload?.message || `Upstox request failed (${response.status})`;
+    throw new UpstoxApiError(message, response.status, detail?.error_code || detail?.errorCode);
+  }
   if (!payload || typeof payload !== 'object') {
-    throw new Error('Upstox response malformed.');
+    throw new UpstoxApiError('Upstox returned an unreadable response.', 502);
   }
-
-  const candidate = payload as { status?: string; data?: unknown; message?: string; errors?: Array<{ message?: string }> };
-  if (candidate.status && candidate.status.toLowerCase() !== 'success') {
-    const message = candidate.errors?.[0]?.message || candidate.message || 'Upstox request failed.';
-    throw new Error(message);
-  }
-
-  return (candidate.data as T) ?? (payload as T);
+  return (payload.data ?? payload) as T;
 }
 
-async function parseResponse<T>(response: Response): Promise<T> {
-  const payload = await response.json().catch(() => null);
-  if (!response.ok) {
-    const message = payload && typeof payload === 'object' && 'message' in payload
-      ? String((payload as { message?: string }).message || 'Upstox request failed.')
-      : `Upstox request failed (${response.status})`;
-    throw new Error(message);
-  }
-  return parseApiPayload<T>(payload);
+function withToken(accessToken: string): RequestInit {
+  return { headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' } };
 }
 
 export class UpstoxClient {
@@ -97,56 +117,36 @@ export class UpstoxClient {
       grant_type: 'authorization_code',
     });
 
-    const response = await fetch(`${UPSTOX_BASE_URL}/login/authorization/token`, {
+    return request<UpstoxTokenResponse>('/login/authorization/token', {
       method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'Api-Version': '2.0',
-      },
+      headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
       body,
     });
-
-    return parseResponse<UpstoxTokenResponse>(response);
   }
 
   async getProfile(accessToken: string) {
-    const response = await fetch(`${UPSTOX_BASE_URL}/user/profile`, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        Accept: 'application/json',
-        'Api-Version': '2.0',
-      },
-    });
-
-    return parseResponse<UpstoxProfileResponse>(response);
+    return request<UpstoxProfileResponse>('/user/profile', withToken(accessToken));
   }
 
   async getHoldings(accessToken: string) {
-    const response = await fetch(`${UPSTOX_BASE_URL}/portfolio/long-term-holdings`, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        Accept: 'application/json',
-        'Api-Version': '2.0',
-      },
-    });
-
-    const data = await parseResponse<UpstoxHolding[] | { holdings?: UpstoxHolding[] }>(response);
+    const data = await request<UpstoxHolding[] | { holdings?: UpstoxHolding[] }>(
+      '/portfolio/long-term-holdings',
+      withToken(accessToken),
+    );
     if (Array.isArray(data)) return data;
-    return Array.isArray(data?.holdings) ? data.holdings : [];
+    return Array.isArray(data.holdings) ? data.holdings : [];
   }
 
   async getPositions(accessToken: string) {
-    const response = await fetch(`${UPSTOX_BASE_URL}/portfolio/short-term-positions`, {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        Accept: 'application/json',
-        'Api-Version': '2.0',
-      },
-    });
-
-    const data = await parseResponse<UpstoxPosition[] | { positions?: UpstoxPosition[] }>(response);
+    const data = await request<UpstoxPosition[] | { positions?: UpstoxPosition[] }>(
+      '/portfolio/short-term-positions',
+      withToken(accessToken),
+    );
     if (Array.isArray(data)) return data;
-    return Array.isArray(data?.positions) ? data.positions : [];
+    return Array.isArray(data.positions) ? data.positions : [];
+  }
+
+  async logout(accessToken: string) {
+    await request<unknown>('/logout', { ...withToken(accessToken), method: 'DELETE' });
   }
 }

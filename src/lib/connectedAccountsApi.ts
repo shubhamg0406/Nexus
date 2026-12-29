@@ -7,6 +7,7 @@ export type ConnectedProviderStatus =
   | 'connected'
   | 'syncing'
   | 'error'
+  | 'reconnect_needed'
   | 'revoked';
 
 export type UpstoxConnectionSummary = {

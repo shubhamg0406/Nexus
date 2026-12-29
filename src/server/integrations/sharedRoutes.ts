@@ -1,23 +1,24 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import { getFirebaseAdminFirestore } from '../firebaseAdmin.js';
+import type { PortfolioDocument, PortfolioMember } from '../ai/types.js';
 import { requireFirebaseUser } from '../auth/requireFirebaseUser.js';
+import { getPortfolioById, isPortfolioMember, isPortfolioOwner } from '../portfolioAccess.js';
 import { disconnectUpstox, getUpstoxStatus, listUpstoxHoldingsWithOverrides, runUpstoxSync } from '../providers/upstox/upstoxService.js';
-import { fetchAndBuildSummary, getStatusForUid, softRevokeConnection, synchronizeSplitwiseReceivable } from '../splitwise/splitwiseService.js';
+import { SplitwiseApiError } from '../splitwise/splitwiseClient.js';
+import {
+  fetchAndBuildSummary,
+  getSavedSummary,
+  getStatusForUid,
+  markConnectionReconnectNeeded,
+  softRevokeConnection,
+  synchronizeSplitwiseReceivable,
+} from '../splitwise/splitwiseService.js';
+import { linkUserToHousehold, listLinkedMembers } from './householdLinkStore.js';
 
-type PortfolioMember = {
-  email?: string;
-  role?: 'owner' | 'partner';
-  uid?: string;
-};
-
-type PortfolioDocument = {
-  id: string;
-  ownerUid?: string;
-  ownerEmail?: string;
-  members?: PortfolioMember[];
-  memberEmails?: string[];
-};
+const SUMMARY_TTL_MS = 5 * 60 * 1000;
+const MAX_CACHED_SUMMARIES = 200;
+type SplitwiseSummary = Awaited<ReturnType<typeof fetchAndBuildSummary>>;
+const summaryCache = new Map<string, SplitwiseSummary>();
 
 function normalize(value?: string) {
   return (value || '').trim().toLowerCase();
@@ -28,44 +29,53 @@ function safeError(error: unknown) {
   return 'Unknown error';
 }
 
-function memberMatchesUser(member: PortfolioMember, user: { uid: string; email?: string }) {
-  if (member.uid && member.uid === user.uid) return true;
-  const memberEmail = normalize(member.email);
-  const userEmail = normalize(user.email);
-  return Boolean(memberEmail && userEmail && memberEmail === userEmail);
+function getMemberUids(portfolio: PortfolioDocument) {
+  return (Array.isArray(portfolio.members) ? portfolio.members : [])
+    .map((member) => (typeof member.uid === 'string' ? member.uid.trim() : ''))
+    .filter(Boolean);
 }
 
-function isPortfolioMember(doc: PortfolioDocument, user: { uid: string; email?: string }) {
-  const userEmail = normalize(user.email);
-  const memberEmails = Array.isArray(doc.memberEmails) ? doc.memberEmails.map(normalize) : [];
-  if (userEmail && memberEmails.includes(userEmail)) return true;
-  const members = Array.isArray(doc.members) ? doc.members : [];
-  return members.some((member) => memberMatchesUser(member, user));
-}
-
-function isPortfolioOwner(doc: PortfolioDocument, user: { uid: string; email?: string }) {
-  if (doc.ownerUid && doc.ownerUid === user.uid) return true;
-  if (normalize(doc.ownerEmail) && normalize(doc.ownerEmail) === normalize(user.email)) return true;
-  const members = Array.isArray(doc.members) ? doc.members : [];
-  return members.some((member) => member.role === 'owner' && memberMatchesUser(member, user));
-}
-
-async function getPortfolioOrThrow(portfolioId: string) {
-  const snapshot = await getFirebaseAdminFirestore().collection('portfolios').doc(portfolioId).get();
-  if (!snapshot.exists) {
-    throw new Error('Portfolio not found.');
+/** Every household member's page load asks for this, so a recent answer from Splitwise is reused. */
+async function getSplitwiseForMember(uid: string) {
+  const status = await getStatusForUid(uid);
+  if (status.status !== 'connected') {
+    // Keep showing the last known balance until the member reconnects.
+    return { status, summary: status.status === 'reconnect_needed' ? await getSavedSummary(uid) : null };
   }
-  const raw = snapshot.data() as Omit<PortfolioDocument, 'id'>;
-  return {
-    id: snapshot.id,
-    ...raw,
-  } satisfies PortfolioDocument;
+
+  const cached = summaryCache.get(uid);
+  const isCurrent = cached?.lastSyncAt != null
+    && Date.now() - cached.lastSyncAt < SUMMARY_TTL_MS
+    && cached.lastSyncAt >= (status.lastSyncAt ?? 0);
+  if (isCurrent) return { status, summary: cached };
+
+  try {
+    const summary = await fetchAndBuildSummary(uid, { limit: 20 });
+    summaryCache.delete(uid);
+    summaryCache.set(uid, summary);
+    if (summaryCache.size > MAX_CACHED_SUMMARIES) summaryCache.delete(summaryCache.keys().next().value as string);
+    return { status, summary };
+  } catch (error) {
+    if (error instanceof SplitwiseApiError && error.status === 401) {
+      await markConnectionReconnectNeeded(uid, 'Splitwise session expired. Please reconnect.');
+      return { status: await getStatusForUid(uid), summary: await getSavedSummary(uid) };
+    }
+    return { status, summary: await getSavedSummary(uid), error: safeError(error) };
+  }
 }
 
 function memberLabel(member: PortfolioMember & { uid: string }) {
   const email = normalize(member.email);
   if (email) return email;
   return `member:${member.uid.slice(0, 8)}`;
+}
+
+/** People manage their own accounts; an owner also manages those of members who joined the household. */
+async function mayManage(portfolioId: string, targetUid: string, user: { uid: string; email?: string }) {
+  if (targetUid === user.uid) return true;
+  const portfolio = await getPortfolioById(portfolioId);
+  if (!portfolio || !isPortfolioOwner(portfolio, user)) return false;
+  return (await listLinkedMembers(portfolioId, [...getMemberUids(portfolio), user.uid])).has(targetUid);
 }
 
 export function createSharedIntegrationsRouter() {
@@ -78,14 +88,17 @@ export function createSharedIntegrationsRouter() {
     }
 
     try {
-      const portfolio = await getPortfolioOrThrow(portfolioId);
       const user = req.user!;
-      if (!isPortfolioMember(portfolio, user)) {
+      const portfolio = await getPortfolioById(portfolioId);
+      if (!portfolio || !isPortfolioMember(portfolio, user)) {
         return res.status(403).json({ error: 'Forbidden' });
       }
 
+      await linkUserToHousehold(portfolioId, user.uid);
+      const linkedUids = await listLinkedMembers(portfolioId, [...getMemberUids(portfolio), user.uid]);
       const members = (Array.isArray(portfolio.members) ? portfolio.members : [])
-        .filter((member): member is PortfolioMember & { uid: string } => typeof member.uid === 'string' && member.uid.trim().length > 0);
+        .filter((member): member is PortfolioMember & { uid: string } =>
+          typeof member.uid === 'string' && linkedUids.has(member.uid.trim()));
 
       const envelopes = await Promise.all(members.map(async (member) => {
         const uid = member.uid.trim();
@@ -105,6 +118,7 @@ export function createSharedIntegrationsRouter() {
             provider: 'upstox',
             status: 'error',
             displayName: 'Upstox',
+            lastError: safeError(error),
             connectedAt: 0,
             updatedAt: Date.now(),
             accounts: [],
@@ -119,23 +133,11 @@ export function createSharedIntegrationsRouter() {
           upstoxError = safeError(error);
         }
 
-        let splitwiseStatus: Awaited<ReturnType<typeof getStatusForUid>>;
-        let splitwiseSummary: Awaited<ReturnType<typeof fetchAndBuildSummary>> | null = null;
-        let splitwiseError: string | undefined;
-        try {
-          splitwiseStatus = await getStatusForUid(uid);
-          if (splitwiseStatus.status === 'connected') {
-            splitwiseSummary = await fetchAndBuildSummary(uid, { limit: 20 });
-          }
-        } catch (error) {
-          splitwiseStatus = {
-            connected: false,
-            status: 'error',
-            lastError: safeError(error),
-          };
-          splitwiseSummary = null;
-          splitwiseError = safeError(error);
-        }
+        const splitwise = await getSplitwiseForMember(uid).catch((error) => ({
+          status: { connected: false, status: 'error' as const, lastError: safeError(error) },
+          summary: null,
+          error: safeError(error),
+        }));
 
         return {
           member: {
@@ -149,11 +151,7 @@ export function createSharedIntegrationsRouter() {
             holdings: upstoxHoldings,
             error: upstoxError,
           },
-          splitwise: {
-            status: splitwiseStatus,
-            summary: splitwiseSummary,
-            error: splitwiseError,
-          },
+          splitwise,
         };
       }));
 
@@ -179,14 +177,7 @@ export function createSharedIntegrationsRouter() {
     }
 
     try {
-      const portfolio = await getPortfolioOrThrow(portfolioId);
-      const user = req.user!;
-      if (!isPortfolioMember(portfolio, user)) {
-        return res.status(403).json({ error: 'Forbidden' });
-      }
-
-      const allowed = targetUid === user.uid || isPortfolioOwner(portfolio, user);
-      if (!allowed) {
+      if (!await mayManage(portfolioId, targetUid, req.user!)) {
         return res.status(403).json({ error: 'Only portfolio owner can disconnect other members.' });
       }
 
@@ -215,14 +206,7 @@ export function createSharedIntegrationsRouter() {
     }
 
     try {
-      const portfolio = await getPortfolioOrThrow(portfolioId);
-      const user = req.user!;
-      if (!isPortfolioMember(portfolio, user)) {
-        return res.status(403).json({ error: 'Forbidden' });
-      }
-
-      const allowed = targetUid === user.uid || isPortfolioOwner(portfolio, user);
-      if (!allowed) {
+      if (!await mayManage(portfolioId, targetUid, req.user!)) {
         return res.status(403).json({ error: 'Only portfolio owner can refresh other members.' });
       }
 

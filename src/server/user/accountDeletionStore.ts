@@ -1,17 +1,14 @@
 import { getFirebaseAdminAuth } from '../firebaseAdmin.js';
+import { AI_RUNS_COLLECTION } from '../ai/aiRunStore.js';
+import { HOUSEHOLD_LINKS_COLLECTION } from '../integrations/householdLinkStore.js';
+import { disconnectUpstox } from '../providers/upstox/upstoxService.js';
+import type { StorageAdapter } from '../storage/adapter.js';
+import { createFirebaseAdapter } from '../storage/firebaseAdapter.js';
 import { getStorageAdapter } from '../storage/index.js';
+import { HISTORICAL_PRICES_COLLECTION } from './historicalImportStore.js';
+import { MEMBER_PROFILES_COLLECTION } from './profileLinkingStore.js';
 
 const PORTFOLIOS_COLLECTION = 'portfolios';
-const EXTERNAL_CONNECTIONS_COLLECTION = 'external_connections';
-const EXTERNAL_ACCOUNTS_COLLECTION = 'external_accounts';
-const EXTERNAL_HOLDINGS_COLLECTION = 'external_holdings';
-const EXTERNAL_OVERRIDES_COLLECTION = 'external_asset_overrides';
-const EXTERNAL_SYNC_RUNS_COLLECTION = 'external_sync_runs';
-const AI_CREDENTIALS_COLLECTION = 'user_ai_credentials';
-const SPLITWISE_CONNECTIONS_COLLECTION = 'splitwise_connections';
-const SPLITWISE_OAUTH_STATES_COLLECTION = 'splitwise_oauth_states';
-const WORKSPACE_OWNERSHIP_COLLECTION = 'user_workspace_ownership';
-const ONBOARDING_COLLECTION = 'user_onboarding';
 
 interface PortfolioMember {
   email: string;
@@ -33,140 +30,97 @@ function getPersonalPortfolioId(uid: string): string {
   return `user-${uid}`;
 }
 
-async function deleteCollectionByUid(collectionName: string, uid: string): Promise<number> {
-  const docs = await getStorageAdapter().queryWhere<{ id: string }>(collectionName, 'uid', '==', uid);
+async function deleteWhere(collection: string, field: string, value: string): Promise<number> {
+  const adapter = getStorageAdapter();
+  const docs = await adapter.queryWhere<{ id: string }>(collection, field, '==', value);
   if (docs.length === 0) return 0;
 
-  const batch = getStorageAdapter().batch();
-  for (const doc of docs) {
-    batch.delete(collectionName, doc.id);
-  }
+  const batch = adapter.batch();
+  for (const doc of docs) batch.delete(collection, doc.id);
   await batch.commit();
   return docs.length;
 }
 
-async function deleteDocIfExists(collectionName: string, docId: string): Promise<boolean> {
-  const doc = await getStorageAdapter().getDoc(collectionName, docId);
-  if (doc) {
-    await getStorageAdapter().deleteDoc(collectionName, docId);
-    return true;
-  }
-  return false;
+async function deleteDocIfExists(collection: string, docId: string): Promise<number> {
+  return await getStorageAdapter().takeDoc(collection, docId) ? 1 : 0;
 }
 
 export async function deleteUserData(uid: string, email?: string): Promise<{ deleted: Record<string, number> }> {
+  const normalizedEmail = email?.trim().toLowerCase() || '';
+
+  // Ends the Upstox session while its token is still stored.
+  await disconnectUpstox(uid).catch((error) => console.warn('Could not end the Upstox session:', error));
+
   const deleted: Record<string, number> = {
-    externalConnections: 0,
-    externalAccounts: 0,
-    externalHoldings: 0,
-    externalOverrides: 0,
-    externalSyncRuns: 0,
-    aiCredentials: 0,
-    splitwiseConnections: 0,
-    splitwiseOAuthStates: 0,
-    workspaceOwnership: 0,
-    onboarding: 0,
+    externalConnections: await deleteWhere('external_connections', 'uid', uid),
+    externalAccounts: await deleteWhere('external_accounts', 'uid', uid),
+    externalHoldings: await deleteWhere('external_holdings', 'uid', uid),
+    externalOverrides: await deleteWhere('external_asset_overrides', 'uid', uid),
+    externalSyncRuns: await deleteWhere('external_sync_runs', 'uid', uid),
+    externalOAuthStates: await deleteWhere('external_oauth_states', 'uid', uid),
+    splitwiseConnections: await deleteDocIfExists('splitwise_connections', uid),
+    splitwiseOAuthStates: await deleteDocIfExists('splitwise_oauth_states', uid),
+    aiCredentials: await deleteDocIfExists('user_ai_credentials', uid),
+    aiRuns: await deleteWhere(AI_RUNS_COLLECTION, 'uid', uid),
+    historicalPrices: await deleteWhere(HISTORICAL_PRICES_COLLECTION, 'uid', uid),
+    householdLinks: await deleteWhere(HOUSEHOLD_LINKS_COLLECTION, 'uid', uid),
+    memberProfiles: await deleteWhere(MEMBER_PROFILES_COLLECTION, 'linkedByUid', uid)
+      + (normalizedEmail ? await deleteWhere(MEMBER_PROFILES_COLLECTION, 'email', normalizedEmail) : 0),
+    migration: await deleteDocIfExists('user_migrations', `migration-${uid}`),
+    workspaceOwnership: await deleteDocIfExists('user_workspace_ownership', uid),
+    onboarding: await deleteDocIfExists('user_onboarding', uid),
     personalPortfolio: 0,
     sharedPortfolios: 0,
   };
 
-  deleted.externalConnections = await deleteCollectionByUid(EXTERNAL_CONNECTIONS_COLLECTION, uid);
-  deleted.externalAccounts = await deleteCollectionByUid(EXTERNAL_ACCOUNTS_COLLECTION, uid);
-  deleted.externalHoldings = await deleteCollectionByUid(EXTERNAL_HOLDINGS_COLLECTION, uid);
-  deleted.externalOverrides = await deleteCollectionByUid(EXTERNAL_OVERRIDES_COLLECTION, uid);
-  deleted.externalSyncRuns = await deleteCollectionByUid(EXTERNAL_SYNC_RUNS_COLLECTION, uid);
-
-  if (await deleteDocIfExists(AI_CREDENTIALS_COLLECTION, uid)) {
-    deleted.aiCredentials = 1;
-  }
-  if (await deleteDocIfExists(SPLITWISE_CONNECTIONS_COLLECTION, uid)) {
-    deleted.splitwiseConnections = 1;
-  }
-  if (await deleteDocIfExists(SPLITWISE_OAUTH_STATES_COLLECTION, uid)) {
-    deleted.splitwiseOAuthStates = 1;
-  }
-  if (await deleteDocIfExists(WORKSPACE_OWNERSHIP_COLLECTION, uid)) {
-    deleted.workspaceOwnership = 1;
-  }
-  if (await deleteDocIfExists(ONBOARDING_COLLECTION, uid)) {
-    deleted.onboarding = 1;
-  }
-
+  // Portfolios live in Firestore even when another database holds the server-side records.
+  const firestore = createFirebaseAdapter();
   const personalPortfolioId = getPersonalPortfolioId(uid);
-  if (await deleteDocIfExists(PORTFOLIOS_COLLECTION, personalPortfolioId)) {
+  if (await firestore.getDoc(PORTFOLIOS_COLLECTION, personalPortfolioId)) {
+    await firestore.deleteDoc(PORTFOLIOS_COLLECTION, personalPortfolioId);
     deleted.personalPortfolio = 1;
   }
 
-  deleted.sharedPortfolios = 0;
-  const seenPortfolioIds = new Set<string>();
-  seenPortfolioIds.add(personalPortfolioId);
-
-  if (email) {
-    const normalizedEmail = email.trim().toLowerCase();
-    const emailDocs = await getStorageAdapter().queryWhere<PortfolioDocument>(
-      PORTFOLIOS_COLLECTION,
-      'memberEmails',
-      'array-contains',
-      normalizedEmail,
-    );
-
-    for (const doc of emailDocs) {
-      if (seenPortfolioIds.has(doc.id)) continue;
-      seenPortfolioIds.add(doc.id);
-      await handleSharedPortfolio(doc.id, doc, uid, normalizedEmail);
-      deleted.sharedPortfolios++;
-    }
-  }
-
-  const ownerDocs = await getStorageAdapter().queryWhere<PortfolioDocument>(
-    PORTFOLIOS_COLLECTION,
-    'ownerUid',
-    '==',
-    uid,
+  const shared = new Map(
+    [
+      ...(normalizedEmail
+        ? await firestore.queryWhere<PortfolioDocument>(PORTFOLIOS_COLLECTION, 'memberEmails', 'array-contains', normalizedEmail)
+        : []),
+      ...await firestore.queryWhere<PortfolioDocument>(PORTFOLIOS_COLLECTION, 'ownerUid', '==', uid),
+    ].map((portfolio) => [portfolio.id, portfolio]),
   );
-
-  for (const doc of ownerDocs) {
-    if (seenPortfolioIds.has(doc.id)) continue;
-    seenPortfolioIds.add(doc.id);
-    await handleSharedPortfolio(doc.id, doc, uid, email?.trim().toLowerCase() || '');
-    deleted.sharedPortfolios++;
+  for (const portfolio of shared.values()) {
+    await leaveSharedPortfolio(firestore, portfolio, uid, normalizedEmail);
+    deleted.sharedPortfolios += 1;
   }
 
   return { deleted };
 }
 
-async function handleSharedPortfolio(
-  docId: string,
-  data: PortfolioDocument,
+/** Removes the user. If they were the only owner, the first remaining member takes over. */
+async function leaveSharedPortfolio(
+  firestore: StorageAdapter,
+  portfolio: PortfolioDocument,
   uid: string,
   normalizedEmail: string,
 ): Promise<void> {
-  const members = Array.isArray(data.members) ? data.members : [];
-
-  const userMemberEntry = members.find(
-    (m) => m.uid === uid || (normalizedEmail && m.email.toLowerCase() === normalizedEmail),
+  const remaining = (Array.isArray(portfolio.members) ? portfolio.members : []).filter(
+    (member) => member.uid !== uid && (member.email || '').toLowerCase() !== normalizedEmail,
   );
-
-  const otherOwners = members.filter(
-    (m) => m.role === 'owner' && m.uid !== uid && (normalizedEmail ? m.email.toLowerCase() !== normalizedEmail : true),
-  );
-
-  const isUserOwner = userMemberEntry?.role === 'owner';
-  const isSoleOwner = isUserOwner && otherOwners.length === 0;
-
-  if (isSoleOwner || members.length <= 1) {
-    await getStorageAdapter().deleteDoc(PORTFOLIOS_COLLECTION, docId);
-  } else {
-    const updatedMembers = members.filter(
-      (m) => m.uid !== uid && (normalizedEmail ? m.email.toLowerCase() !== normalizedEmail : true),
-    );
-    const updatedEmails = updatedMembers.map((m) => m.email.toLowerCase());
-    await getStorageAdapter().updateDoc(PORTFOLIOS_COLLECTION, docId, {
-      members: updatedMembers,
-      memberEmails: updatedEmails,
-      updatedAt: Date.now(),
-    } as unknown as Record<string, unknown>);
+  if (remaining.length === 0) {
+    await firestore.deleteDoc(PORTFOLIOS_COLLECTION, portfolio.id);
+    return;
   }
+
+  const owner = remaining.find((member) => member.role === 'owner') ?? remaining[0];
+  const isOwnedByUser = portfolio.ownerUid === uid
+    || (Boolean(normalizedEmail) && portfolio.ownerEmail?.toLowerCase() === normalizedEmail);
+  await firestore.updateDoc(PORTFOLIOS_COLLECTION, portfolio.id, {
+    members: remaining.map((member) => (member === owner ? { ...member, role: 'owner' } : member)),
+    memberEmails: remaining.map((member) => member.email.toLowerCase()),
+    ...(isOwnedByUser ? { ownerUid: owner.uid || '', ownerEmail: owner.email } : {}),
+    updatedAt: Date.now(),
+  });
 }
 
 export async function deleteFirebaseAuthUser(uid: string): Promise<void> {

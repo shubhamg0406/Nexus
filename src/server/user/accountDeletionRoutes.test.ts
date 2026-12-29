@@ -31,7 +31,7 @@ function makeApp() {
 describe('DELETE /api/user/account', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockVerifyIdToken.mockResolvedValue({ uid: 'test-uid', email: 'test@example.com' });
+    mockVerifyIdToken.mockResolvedValue({ uid: 'test-uid', email: 'test@example.com', email_verified: true });
   });
 
   it('requires authentication', async () => {

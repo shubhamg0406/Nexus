@@ -1,6 +1,7 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import './index.css';
+import { registerServiceWorker } from './lib/serviceWorker';
 
 declare global {
   interface Window {
@@ -48,14 +49,22 @@ async function bootstrap() {
     panel.textContent = message;
   }
 
+  // Only for a page that shows nothing: once the app is on screen, a stray background error must
+  // not cover it with a stack trace.
+  function reportIfBlank(message: string) {
+    window.setTimeout(() => {
+      if (import.meta.env.DEV || !document.getElementById('root')?.childElementCount) showBootError(message);
+    }, 0);
+  }
+
   window.addEventListener('error', (event) => {
     const error = event.error instanceof Error ? `${event.error.name}: ${event.error.message}\n${event.error.stack || ''}` : String(event.message);
-    showBootError(`Runtime error:\n${error}`);
+    reportIfBlank(`Runtime error:\n${error}`);
   });
 
   window.addEventListener('unhandledrejection', (event) => {
     const reason = event.reason instanceof Error ? `${event.reason.name}: ${event.reason.message}\n${event.reason.stack || ''}` : String(event.reason);
-    showBootError(`Unhandled promise rejection:\n${reason}`);
+    reportIfBlank(`Unhandled promise rejection:\n${reason}`);
   });
 
   try {
@@ -64,6 +73,7 @@ async function bootstrap() {
         <Root />
       </StrictMode>,
     );
+    registerServiceWorker();
   } catch (error) {
     const message = error instanceof Error ? `${error.name}: ${error.message}\n${error.stack || ''}` : String(error);
     showBootError(`Boot render failed:\n${message}`);

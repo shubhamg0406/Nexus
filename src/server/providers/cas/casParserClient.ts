@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from '../../../lib/fetchWithTimeout.js';
 export type CasParserInvestor = {
   name?: string;
   pan?: string;
@@ -138,17 +139,17 @@ export async function smartParseCasPdf(input: { pdfBuffer: Buffer; password?: st
   }
 
   const response = serviceUrl
-    ? await fetch(`${serviceUrl}/v1/smart/parse`, {
+    ? await fetchWithTimeout(`${serviceUrl}/v1/smart/parse`, {
         method: 'POST',
         body: form,
-      })
-    : await fetch('https://api.casparser.in/v4/smart/parse', {
+      }, 45_000)
+    : await fetchWithTimeout('https://api.casparser.in/v4/smart/parse', {
         method: 'POST',
         headers: {
           'x-api-key': getCasParserApiKey(),
         },
         body: form,
-      });
+      }, 45_000);
 
   const raw = await response.json().catch(() => null);
   if (!response.ok) {

@@ -86,11 +86,7 @@ export function ConnectedAccountsProvider({ children }: { children: React.ReactN
       });
       setUpstoxHoldings(holdings);
 
-      if (status.lastError && status.status !== 'connected') {
-        setError(status.lastError);
-      } else {
-        setError(null);
-      }
+      setError(status.lastError || null);
     } catch (reloadError) {
       setError(reloadError instanceof Error ? reloadError.message : 'Failed to load connected accounts.');
       setUpstox((current) => current || {
@@ -104,7 +100,6 @@ export function ConnectedAccountsProvider({ children }: { children: React.ReactN
         },
         accounts: [],
       });
-      setUpstoxHoldings([]);
     } finally {
       setLoading(false);
     }
@@ -181,8 +176,9 @@ export function ConnectedAccountsProvider({ children }: { children: React.ReactN
       await refreshUpstoxConnection();
       await reload();
     } catch (refreshError) {
+      // The server knows whether the session ended or the failure is temporary.
+      await reload();
       setError(refreshError instanceof Error ? refreshError.message : 'Upstox refresh failed.');
-      setUpstox((current) => current ? { ...current, status: 'error' } : current);
     } finally {
       setLoading(false);
     }
