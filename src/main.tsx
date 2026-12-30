@@ -50,11 +50,11 @@ async function bootstrap() {
   }
 
   // Only for a page that shows nothing: once the app is on screen, a stray background error must
-  // not cover it with a stack trace.
+  // not cover it with a stack trace. The wait gives a page that is still starting time to appear.
   function reportIfBlank(message: string) {
     window.setTimeout(() => {
-      if (import.meta.env.DEV || !document.getElementById('root')?.childElementCount) showBootError(message);
-    }, 0);
+      if (!document.getElementById('root')?.childElementCount) showBootError(message);
+    }, 1500);
   }
 
   window.addEventListener('error', (event) => {

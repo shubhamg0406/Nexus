@@ -1,3 +1,4 @@
+import { openWindow, windowStoppedMessage } from './popup';
 import { auth } from './firebase';
 import { assertHostedMode } from './workspaceGuard';
 import type { SplitwiseStatusResponse, SplitwiseSummaryResponse } from './splitwiseTypes';
@@ -206,7 +207,7 @@ export async function connectSplitwise() {
     } catch {
       // ignore
     }
-    popup = window.open(
+    popup = openWindow(
       authorizeUrl,
       'splitwise-oauth',
       'width=640,height=760,left=200,top=80',
@@ -214,7 +215,7 @@ export async function connectSplitwise() {
     if (!popup) {
       settled = true;
       cleanup();
-      reject(new Error('Popup was blocked. Please allow popups and try again.'));
+      reject(new Error(windowStoppedMessage('Splitwise')));
       return;
     }
 

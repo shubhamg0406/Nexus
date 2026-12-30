@@ -571,7 +571,7 @@ function AuthenticatedApp() {
 
   if (!user) {
     if (typeof window !== 'undefined' && window.location.pathname === '/pricing') {
-      return <PricingPage onLaunch={() => void signInWithGoogle()} />;
+      return <PricingPage authError={authError} onLaunch={() => void signInWithGoogle()} />;
     }
     return <PublicHome authError={authError} onLaunch={() => void signInWithGoogle()} signedOut={signedOut} />;
   }

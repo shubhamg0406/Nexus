@@ -77,6 +77,16 @@ describe('PublicHome', () => {
     expect(screen.getByText('Google sign-in is not enabled.')).toBeInTheDocument();
   });
 
+  it('shows the message once, by the button that was pressed', async () => {
+    render(<PublicHome authError="Allow pop-ups." onLaunch={vi.fn()} />);
+    const buttons = screen.getAllByRole('button', { name: 'Get Started' });
+    await userEvent.click(buttons[buttons.length - 1]);
+    const alert = screen.getByRole('alert');
+    expect(alert.parentElement).toContainElement(buttons[buttons.length - 1]);
+    await userEvent.click(buttons[0]);
+    expect(screen.getByRole('banner')).toContainElement(screen.getByRole('alert'));
+  });
+
   it('does not show auth error when null', () => {
     render(<PublicHome authError={null} onLaunch={vi.fn()} />);
 
