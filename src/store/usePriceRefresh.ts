@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PriceProviderSettings } from '../lib/api';
 import { applySheetQuotes, refreshAssetPrices, SHEET_PROVIDER } from './priceRefresh';
-import { getPriceStatus, needsPriceRefresh } from '../lib/priceStatus';
+import { getPriceStatus, isForPerson, needsPriceRefresh } from '../lib/priceStatus';
 import { listSheetSymbols, mergeSheetRates, type SheetQuotes } from '../lib/priceSheet';
 import {
   PriceSheetError, forgetGoogleToken, getGoogleClientId, getPriceSheetUrl, hasGoogleToken, openPriceSheet, preloadGoogleSignIn, readPriceSheet,
@@ -191,7 +191,7 @@ export function usePriceRefresh(options: {
     if (!ready || document.hidden || pendingRuns.current > 0) return;
     const now = Date.now();
     if (latest.current.uid) tries.current = { ...tries.current, ...readPriceTries(latest.current.uid) };
-    const due = shownAssets.filter((asset) => needsPriceRefresh(asset, now) && !isWaiting(tries.current, asset.id, now));
+    const due = shownAssets.filter((asset) => needsPriceRefresh(asset, now) && !isWaiting(tries.current, asset.id, now, isForPerson(asset)));
     if (due.length === 0) return;
     void refreshRows(
       new Set(due.map((asset) => asset.id)),

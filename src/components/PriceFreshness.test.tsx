@@ -27,6 +27,18 @@ const setUp = (assets: unknown[], overrides = {}) => usePortfolio.mockReturnValu
 beforeEach(() => vi.clearAllMocks());
 
 describe('PriceFreshness', () => {
+  it('does not blame the ticker when a BSE code has no price source', async () => {
+    const onEditAsset = vi.fn();
+    setUp([row('Mill', { ticker: 'BOM:599999', priceIssue: 'not_found' })]);
+    render(<PriceFreshness onEditAsset={onEditAsset} />);
+    await userEvent.click(screen.getByRole('button', { name: /1 needs attention/ }));
+    expect(screen.getByText('Nexus has no price source for this BSE code yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Check ticker' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use a price sheet' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Enter price' }));
+    expect(onEditAsset).toHaveBeenCalled();
+  });
+
   it('is one line when all is well', () => {
     setUp([row('One')]);
     render(<PriceFreshness />);

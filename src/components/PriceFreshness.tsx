@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type { Asset } from '../store/db';
 import { usePortfolio } from '../store/PortfolioContext';
+import { isBseCode } from '../lib/exchanges';
 import { formatPriceDate, formatPriceTime, getPriceStatus, summarizePrices } from '../lib/priceStatus';
 import { getCurrentPrice, formatCurrency } from '../lib/portfolioMetrics';
 import { SHEET_PROVIDER } from '../store/priceRefresh';
@@ -11,7 +12,7 @@ import { Dialog, DialogDescription, DialogHeader, DialogTitle } from './ui/dialo
 
 /** One quiet line about prices. It opens the list of what is behind it. */
 export function PriceFreshness({ onEditAsset }: { onEditAsset?: (asset: Asset) => void }) {
-  const { assets, isRefreshing, priceNote, refreshPrices } = usePortfolio();
+  const { assets, isRefreshing, priceNote, refreshPrices, priceSheet } = usePortfolio();
   const [isOpen, setIsOpen] = useState(false);
   const [repairId, setRepairId] = useState<string | null>(null);
   // Recomputed on every render on purpose: a price goes out of date without the rows changing.
@@ -63,9 +64,17 @@ export function PriceFreshness({ onEditAsset }: { onEditAsset?: (asset: Asset) =
             <PriceGroup title="Need attention">
               {summary.attention.map((asset) => {
                 const problem = getPriceStatus(asset).problem;
+                const hasNoSource = asset.priceIssue === 'not_found' && isBseCode(asset.ticker);
                 return (
                   <PriceRow key={asset.id} asset={asset} detail={problem?.title}>
-                    <Button variant="outline" size="sm" onClick={() => { setIsOpen(false); setRepairId(asset.id); }}>
+                    {hasNoSource && priceSheet?.status === 'off' && (
+                      <Button variant="outline" size="sm" onClick={() => { setIsOpen(false); void priceSheet.connect(); }}>Use a price sheet</Button>
+                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => { setIsOpen(false); if (hasNoSource && onEditAsset) onEditAsset(asset); else setRepairId(asset.id); }}
+                    >
                       {problem?.fix}
                     </Button>
                   </PriceRow>

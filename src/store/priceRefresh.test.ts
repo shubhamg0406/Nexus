@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_PRICE_PROVIDER_SETTINGS } from '../lib/api';
+import { getPriceStatus } from '../lib/priceStatus';
 import type { Asset } from './db';
 import { applySheetQuotes, mergeRefreshedPrices, refreshAssetPrices, settleEditedPrice, withoutSheetPrices } from './priceRefresh';
 
@@ -65,6 +66,19 @@ describe('dates of prices', () => {
   const LAST_WEEK = Date.parse('2026-12-22T21:00:00Z');
   const YESTERDAY = Date.parse('2026-12-28T21:00:00Z');
   const priced = { autoUpdate: true, priceAsOf: LAST_WEEK, priceCheckedAt: LAST_WEEK, lastUpdated: LAST_WEEK, priceFetchStatus: 'success' as const };
+
+  it('leaves the date unknown when the source does not give one', async () => {
+    const result = await forceRefresh(makeAsset(priced), { price: 12, currency: 'CAD', provider: 'yahoo' });
+    expect(result).toMatchObject({ currentPrice: 12, priceAsOf: undefined });
+    expect(getPriceStatus(result).state).toBe('older');
+  });
+
+  it('puts the real date on a row saved with a wrong or missing one', async () => {
+    const answer = { price: 12, currency: 'CAD', provider: 'yahoo', asOf: YESTERDAY };
+    for (const priceAsOf of [undefined, Date.now()]) {
+      expect(await forceRefresh(makeAsset({ ...priced, priceAsOf }), answer)).toMatchObject({ priceAsOf: YESTERDAY });
+    }
+  });
 
   it.each([
     ['rate limiting', { price: null, error: 'Too many requests (429)', issue: 'temporary' }, 'temporary'],
