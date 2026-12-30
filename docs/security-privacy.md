@@ -29,13 +29,20 @@ The browser reads and writes `portfolios` directly, so [`firestore.rules`](../fi
 - let the browser create only the user's own personal portfolio, and delete none;
 - deny every other collection (tokens, keys, OAuth states, AI history). Only the server uses those.
 
-The rules have not been run against the Firestore emulator (it needs Java). Before you publish them on a project with real data:
+`npm run test:rules` runs them in the Firestore emulator (Java 25 needed); a GitHub Actions job does the same for every pull request that touches them. The tests repeat the reads and writes the app makes, including the live list query, shared portfolios, portfolios without `ownerEmail` and addresses in mixed case. They cannot show what a real database contains, so follow these steps before you publish on a project with real data.
 
-1. In Firebase console → Firestore Database → Rules, copy the current rules somewhere safe.
-2. Paste the new rules, open **Rules Playground**, and simulate as a member: `get`, `update` on `/portfolios/<your portfolio id>` must be allowed.
-3. Simulate as another signed-in email: `get` and `update` must be denied. Repeat signed out.
-4. Simulate `get` on `/ai_runs/anything` as a member: it must be denied.
-5. Publish, then open the app as each family member, edit a holding and reload. If something is denied, publish the saved rules again.
+### Publishing and rolling back
+
+App and rules can change in either order: the app version before these rules makes the same Firestore requests as the current one. Deploy the app first and use it for a day, so that a problem has only one possible cause. The server is not affected, because the Admin SDK bypasses rules.
+
+1. In Firebase console → Firestore Database → Rules, copy the current rules somewhere safe. If they mention any collection other than `portfolios`, stop: publishing replaces the whole file, and these rules close everything else to browsers.
+2. In the `portfolios` collection, check that every address in `memberEmails` also appears in `members`. A partner cannot save a portfolio where they differ until its owner has saved it, and that save drops anyone who is only in `memberEmails`.
+3. Paste the new rules, open **Rules Playground**, and simulate `get` on `/portfolios/<your portfolio id>` as a member (allowed), as another email (denied) and signed out (denied).
+4. Publish, then open the app as each family member, edit a holding and reload.
+
+To roll back, publish the copy from step 1. Rules never change data, so nothing else has to be undone. Allow a few minutes for a change to reach every open tab.
+
+What people may notice: partners can no longer invite or remove people outside the app's own screens, nobody can delete a portfolio from the browser, and an unverified email gets no access. Google accounts are normally verified.
 
 If the current rules contain `allow read, write: if request.auth != null` under `match /{document=**}`, anyone with a Google account can read and change every portfolio. Replace them first. Earlier versions of these docs recommended that rule.
 
