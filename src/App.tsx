@@ -2,19 +2,20 @@ import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { PortfolioProvider, usePortfolio } from './store/PortfolioContext';
 import { AuthProvider, useAuth } from './store/AuthContext';
 import { Asset, saveSetting } from './store/db';
-import { Overview } from './components/overview/Overview';
+import { Home } from './components/home/Home';
 import { Holdings } from './components/holdings/Holdings';
 import type { HoldingsStart } from './components/holdings/Holdings';
-import { BottomMenu } from './components/BottomMenu';
-import { LINK } from './components/view/controls';
+import { AppMenu } from './components/AppMenu';
+import type { Page } from './components/AppMenu';
+import { PriceFreshness } from './components/PriceFreshness';
+import { CARD, EVERYONE, LINK } from './components/view/controls';
+import { useHiddenAmounts } from './lib/hideAmounts';
 import type { DisplayCurrency } from './lib/portfolioMetrics';
 import { cn } from './lib/utils';
 import { AddAssetModal } from './components/AddAssetModal';
 import { Settings, type SettingsSection } from './components/Settings';
 import { ImportProgressOverlay } from './components/ImportProgressOverlay';
 import { Button } from './components/ui/button';
-import { Select } from './components/ui/select';
-import { RefreshCw, Moon, Sun, Settings as SettingsIcon, Wallet, LogOut, BookOpen, Rocket, Plus, ChevronDown } from 'lucide-react';
 import { SplitwiseProvider, useSplitwise } from './store/SplitwiseContext';
 import { ConnectedAccountsProvider, useConnectedAccounts } from './store/ConnectedAccountsContext';
 import { parseInitialViewFromQuery } from './lib/appNavigation';
@@ -48,7 +49,7 @@ type AppView = 'dashboard' | 'charts' | 'accounts' | 'assets' | 'sources' | 'set
 
 export function MainApp() {
   const { user, logout } = useAuth();
-  const { assets, primaryCurrency, refreshPrices, isRefreshing, portfolios, activePortfolioId, setActivePortfolioId, isTestPortfolio, closeTestPortfolio, removeTestPortfolio } = usePortfolio();
+  const { assets, primaryCurrency, isTestPortfolio, closeTestPortfolio, removeTestPortfolio } = usePortfolio();
   const { upstox } = useConnectedAccounts();
   const { status: splitwiseStatus } = useSplitwise();
   const { isSampleMode, disableSampleMode } = useSampleMode();
@@ -60,10 +61,11 @@ export function MainApp() {
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [aiKeyConfigured, setAiKeyConfigured] = useState(false);
   const [isSetupWizardOpen, setIsSetupWizardOpen] = useState(false);
-  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-  /** Pressing Sources again leaves an open step and returns to the list. */
+  /** Pressing Update again leaves an open step and returns to the list. */
   const [sourcesVisit, setSourcesVisit] = useState(0);
-  /** Overview and Holdings show the same currency. Until somebody picks one, it is the household's. */
+  /** Home and Holdings show the same person and currency. Until somebody picks one, it is the household's. */
+  const [person, setPerson] = useState(EVERYONE);
+  const isHidden = useHiddenAmounts();
   const [pickedCurrency, setPickedCurrency] = useState<DisplayCurrency | null>(null);
   const currency = pickedCurrency ?? primaryCurrency ?? 'CAD';
   const [holdingsVisit, setHoldingsVisit] = useState<{ count: number; start?: HoldingsStart }>({ count: 0 });
@@ -143,7 +145,7 @@ export function MainApp() {
     prevSetupVisible.current = setupTabVisible;
   }, [setupTabVisible, currentView, navigateToView]);
 
-  const openSources = () => { setSourcesVisit((visit) => visit + 1); navigateToView('sources'); };
+  const openUpdate = () => { setSourcesVisit((visit) => visit + 1); navigateToView('sources'); };
   const openHoldings = (start?: HoldingsStart) => { setHoldingsVisit(({ count }) => ({ count: count + 1, start })); navigateToView('assets'); window.scrollTo(0, 0); };
   const addHolding = () => { if (isSampleMode) disableSampleMode(); setIsAddModalOpen(true); };
 
@@ -152,79 +154,21 @@ export function MainApp() {
     setIsAddModalOpen(true);
   }, []);
 
+  const openPage = (page: Page) => {
+    if (page === 'assets') openHoldings();
+    else if (page === 'sources') openUpdate();
+    else if (page === 'settings') navigateToSettings('household');
+    else navigateToView('dashboard');
+    window.scrollTo(0, 0);
+  };
+  const choices = { person, onPerson: setPerson, currency, onCurrency: setPickedCurrency };
+
   return (
-    <div className="min-h-screen bg-page font-sans text-base text-ink tabular-nums">
-      <header className="sticky top-0 z-20 border-b border-line bg-card">
-        <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-2 px-4 sm:gap-4 sm:px-6">
-          <div className="flex min-w-0 cursor-pointer items-center gap-3" onClick={() => navigateToView('dashboard')}>
-            <div className="w-9 h-9 shrink-0 bg-action rounded-lg flex items-center justify-center">
-              <Wallet className="text-white h-5 w-5" />
-            </div>
-            <span className="whitespace-nowrap text-lg font-semibold tracking-tight">Nexus</span>
-          </div>
-
-          <nav aria-label="Primary" className="ml-2 hidden items-center gap-1 md:flex">
-            {([['dashboard', 'Overview', () => navigateToView('dashboard')], ['assets', 'Holdings', () => openHoldings()], ['sources', 'Sources', openSources]] as const).map(([view, label, onPress]) => (
-              <button key={view} type="button" onClick={onPress} aria-current={currentView === view ? 'page' : undefined} className={cn('min-h-11 rounded-lg px-4 font-medium', currentView === view ? 'bg-soft text-link' : 'text-mute hover:text-ink')}>{label}</button>
-            ))}
-          </nav>
-
-          <div className="ml-auto flex items-center justify-end gap-2">
-            {portfolios.length > 1 && (
-              <div className="hidden w-[150px] shrink-0 lg:block xl:w-[220px]">
-                <Select
-                  value={activePortfolioId || ''}
-                  onChange={(event) => setActivePortfolioId(event.target.value)}
-                  className="h-11 rounded-lg border-line bg-card text-[15px] dark:border-line dark:bg-card"
-                  aria-label="Active portfolio"
-                >
-                  {portfolios.map((portfolio) => (
-                    <option key={portfolio.id} value={portfolio.id}>
-                      {portfolio.name}{portfolio.isPersonal || !portfolio.ownerEmail ? '' : ` • ${portfolio.ownerEmail}`}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            )}
-
-            <Button onClick={addHolding} className="hidden h-11 whitespace-nowrap rounded-lg bg-action px-4 text-base text-white hover:bg-action-strong md:inline-flex dark:bg-action dark:text-white dark:hover:bg-action-strong">
-              <Plus className="mr-1.5 h-4 w-4" />Add holding
-            </Button>
-
-            <Button variant="outline" size="icon" onClick={refreshPrices} disabled={isRefreshing} className="h-11 w-11 shrink-0 rounded-lg border-line bg-card dark:border-line dark:bg-card" title="Refresh prices" aria-label="Refresh prices">
-              <RefreshCw className={`h-4 w-4 text-mute ${isRefreshing ? 'animate-spin' : ''}`} />
-            </Button>
-
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setIsUserMenuOpen((open) => !open)}
-                className="flex h-11 max-w-[210px] items-center gap-2 rounded-lg border border-line bg-card px-3 text-[15px] hover:bg-page"
-                aria-label="Open account menu"
-                aria-expanded={isUserMenuOpen}
-              >
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-[10px] font-semibold text-white dark:bg-slate-100 dark:text-slate-900">{(user?.displayName || user?.email || 'U').charAt(0).toUpperCase()}</span>
-                <span className="hidden truncate xl:block">{user?.displayName || user?.email}</span>
-                <ChevronDown className="hidden h-4 w-4 text-slate-400 sm:block" />
-              </button>
-              {isUserMenuOpen && (
-                <div className="absolute right-0 top-12 z-30 w-60 rounded-xl border border-line bg-card p-1 shadow-lg">
-                  <button type="button" data-nav-settings onClick={() => { navigateToSettings('household'); setIsUserMenuOpen(false); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-page"><SettingsIcon className="h-4 w-4" />Settings</button>
-                  {setupTabVisible && <button type="button" onClick={() => { navigateToView('setup'); setIsUserMenuOpen(false); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-page"><Rocket className="h-4 w-4" />Setup checklist</button>}
-                  <button type="button" onClick={() => { navigateToDocs(); setIsUserMenuOpen(false); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-page"><BookOpen className="h-4 w-4" />Help</button>
-                  <button type="button" onClick={() => { toggleDarkMode(); setIsUserMenuOpen(false); }} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-page">{isDarkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}{isDarkMode ? 'Light appearance' : 'Dark appearance'}</button>
-                  <div className="my-1 border-t border-line" />
-                  <button type="button" onClick={() => void logout()} className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-left hover:bg-page"><LogOut className="h-4 w-4" />Sign out</button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </header>
-
+    <div className="min-h-screen bg-page lg:pl-[214px] font-sans text-base text-ink tabular-nums">
+      <AppMenu current={currentView} onOpen={openPage} />
       {isTestPortfolio && (
         <div role="status" className="border-b border-amber-300 bg-amber-50 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-          <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-4 px-4 py-1 sm:px-6">
+          <div className="mx-auto flex max-w-[1060px] flex-wrap items-center gap-x-4 px-4 py-1 sm:px-6">
             <p className="py-2"><strong>Test portfolio.</strong> A copy on this device, not part of your real totals.</p>
             <button type="button" className="min-h-11 font-medium underline" onClick={closeTestPortfolio}>Back to my portfolio</button>
             <button type="button" className="min-h-11 font-medium underline" onClick={() => void removeTestPortfolio()}>Remove it</button>
@@ -232,17 +176,17 @@ export function MainApp() {
         </div>
       )}
 
-      <main className="mx-auto max-w-[1280px] px-4 pb-28 pt-4 sm:px-6 md:py-6">
+      <main className="mx-auto max-w-[1060px] px-4 pb-28 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:px-6 lg:py-7">
         {currentView === 'dashboard' && (
-          <Overview
-            currency={currency} onCurrency={setPickedCurrency} onEditAsset={handleEditAsset} onOpenSources={openSources} onOpenHoldings={openHoldings}
+          <Home
+            {...choices} onEditAsset={handleEditAsset} onOpenUpdate={openUpdate} onOpenHoldings={openHoldings}
             onOpenCharts={() => { navigateToView('charts'); window.scrollTo(0, 0); }} onManageLimits={() => navigateToSettings('accounts-limits')}
           />
         )}
         {currentView === 'charts' && (
           <React.Suspense fallback={<p role="status" className="text-mute">Loading…</p>}>
-            <button type="button" className={LINK} onClick={() => navigateToView('dashboard')}>Back to Overview</button>
-            <Dashboard />
+            <button type="button" className={LINK} onClick={() => navigateToView('dashboard')}>Back to Home</button>
+            <Dashboard key={String(isHidden)} />
           </React.Suspense>
         )}
         {currentView === 'setup' && (
@@ -268,21 +212,28 @@ export function MainApp() {
             />
           </>
         )}
-        {currentView === 'assets' && <Holdings key={holdingsVisit.count} start={holdingsVisit.start} currency={currency} onCurrency={setPickedCurrency} onEditAsset={handleEditAsset} onOpenSources={openSources} />}
+        {currentView === 'assets' && <Holdings key={holdingsVisit.count} start={holdingsVisit.start} {...choices} onEditAsset={handleEditAsset} onOpenUpdate={openUpdate} />}
         {currentView === 'sources' && (
           <React.Suspense fallback={<p role="status" className="text-slate-500 dark:text-slate-400">Loading…</p>}>
-            <SourcesPage key={sourcesVisit} onAddAsset={() => setIsAddModalOpen(true)} onOpenHoldings={() => openHoldings()} />
+            <SourcesPage key={sourcesVisit} prices={<PriceFreshness onEditAsset={handleEditAsset} />} onAddAsset={addHolding} onOpenHoldings={() => openHoldings()} />
           </React.Suspense>
         )}
         {currentView === 'accounts' && <Settings initialSection="accounts-limits" onStartSetupWizard={handleStartSetupWizard} />}
+        {currentView === 'settings' && (
+          <ul aria-label="This device and account" className={cn(CARD, 'mb-6 divide-y divide-line overflow-hidden')}>
+            {[
+              ...(setupTabVisible ? [{ label: 'Setup checklist', onPress: () => navigateToView('setup') }] : []),
+              { label: 'Help', onPress: navigateToDocs },
+              { label: isDarkMode ? 'Light appearance' : 'Dark appearance', onPress: toggleDarkMode },
+              { label: 'Sign out', detail: user?.email, onPress: () => void logout() },
+            ].map(({ label, detail, onPress }: { label: string; detail?: string | null; onPress: () => void }) => (
+              <li key={label}><button type="button" onClick={onPress} className="flex min-h-12 w-full flex-wrap items-center justify-between gap-x-4 px-4 py-2 text-left hover:bg-page">{label}{detail && <span className="min-w-0 break-words text-[15px] text-mute">{detail}</span>}</button></li>
+            ))}
+          </ul>
+        )}
         {currentView === 'settings' && <Settings initialSection={settingsSection} onStartSetupWizard={handleStartSetupWizard} />}
         {currentView === 'docs' && <Docs onBack={() => navigateToView('dashboard')} onStartSetupWizard={handleStartSetupWizard} />}
       </main>
-
-      <BottomMenu
-        view={currentView} onOverview={() => navigateToView('dashboard')} onHoldings={() => openHoldings()} onAdd={addHolding} onSources={openSources}
-        onSettings={() => navigateToSettings('household')}
-      />
 
       <AddAssetModal
         open={isAddModalOpen}

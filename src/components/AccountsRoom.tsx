@@ -1,4 +1,5 @@
 import React from 'react';
+import { areAmountsHidden, HIDDEN_DIGITS } from '../lib/hideAmounts';
 import { Building2, ChevronDown, ChevronLeft, ChevronRight, CreditCard, ExternalLink, Landmark, Link2, Plus, RefreshCw, Save } from 'lucide-react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -41,6 +42,7 @@ function currencyForProgram(programCode: FinancialAccountTypeCode): 'CAD' | 'INR
 }
 
 function formatMoney(value: number, currency: string) {
+  if (areAmountsHidden()) return HIDDEN_DIGITS;
   return new Intl.NumberFormat('en-CA', {
     style: 'currency',
     currency,

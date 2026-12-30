@@ -66,7 +66,7 @@ function AddStep({ people, onBack, onChoose }: { people: Person[]; onBack: () =>
   const methods: SourceMethod[] = platform ? [...(platform.directId ? ['direct' as const] : []), 'file', 'hand'] : [];
 
   return (
-    <Step back="Sources" onBack={onBack} title="Add a source">
+    <Step back="Update" onBack={onBack} title="Add a place">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Platform">
           <select className={FIELD} value={platformId} onChange={(event) => setPlatformId(event.target.value)}>
@@ -104,7 +104,7 @@ function AddStep({ people, onBack, onChoose }: { people: Person[]; onBack: () =>
 }
 
 /** Where every holding comes from, when it was last brought up to date, and one button to do it again. */
-export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; onAddAsset: () => void; onOpenHoldings: () => void }) {
+export function SourcesPage({ prices, onAddAsset, onOpenHoldings }: { key?: React.Key; prices?: React.ReactNode; onAddAsset: () => void; onOpenHoldings: () => void }) {
   const { user } = useAuth();
   const { sources, saveSource } = usePortfolio();
   const { connectUpstox, upstox, error: upstoxError } = useConnectedAccounts();
@@ -166,7 +166,7 @@ export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; o
   if (screen.name === 'update') {
     const { target } = screen;
     const { platform, person, method } = target;
-    const shared = { person, back: target.from === 'add' ? 'Add a source' : 'Sources', onBack: () => goBack(target) };
+    const shared = { person, back: target.from === 'add' ? 'Add a place' : 'Update', onBack: () => goBack(target) };
     if (method === 'direct') {
       const record = recordFor(target);
       return (
@@ -226,13 +226,17 @@ export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; o
     <div className="mx-auto max-w-4xl">
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Sources</h2>
+          <h2 className="text-2xl font-bold tracking-tight">Update</h2>
           <p className="mt-1 text-slate-500 dark:text-slate-400">
             {rows.length === 0 ? 'Add a platform to bring in your holdings.' : due.length === 0 ? 'Nothing needs you now.' : `${due.length} ${due.length === 1 ? 'needs' : 'need'} you.`}
           </p>
         </div>
-        <PlainButton onClick={() => { setNote(''); setScreen({ name: 'add' }); }}>Add</PlainButton>
+        <div className="flex shrink-0 flex-col items-stretch gap-2 sm:flex-row">
+          <PlainButton onClick={onAddAsset}>Add a holding</PlainButton>
+          <PlainButton onClick={() => { setNote(''); setScreen({ name: 'add' }); }}>Add a place</PlainButton>
+        </div>
       </div>
+      {prices && <div className="-mt-3 mb-4">{prices}</div>}
       <div className="space-y-6">
         {note && <Notice role="status">{note}</Notice>}
         {upstoxError && upstox && upstox.status !== 'disconnected' && <Notice role="alert">{upstoxError}</Notice>}

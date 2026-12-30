@@ -87,7 +87,7 @@ export function SpreadsheetStep({ people, onBack, onSaved }: { people: Person[];
   }
 
   return (
-    <Step back="Sources" onBack={onBack} title="My spreadsheet" detail="Brings your whole sheet into Nexus. Upload a newer copy any time to update what changed.">
+    <Step back="Update" onBack={onBack} title="My spreadsheet" detail="Brings your whole sheet into Nexus. Upload a newer copy any time to update what changed.">
       <Steps steps={['Open your sheet in Google Sheets.', 'Choose **File**, **Download**, then **Microsoft Excel (.xlsx)**.', 'Choose that file here.']} />
       <div
         onDragOver={(event) => { event.preventDefault(); setIsOver(true); }} onDragLeave={() => setIsOver(false)}
@@ -375,7 +375,7 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
               <Notice tone="warn" role="alert">
                 {backup === 'needed'
                   ? <>This import is too large to keep an Undo for, so nothing was changed. Download a backup of your holdings first. You can bring it back in Settings. <button type="button" className="min-h-11 font-medium underline" onClick={downloadBackup}>Download backup</button></>
-                  : 'Backup downloaded. You can go ahead now. This import cannot be undone from Sources.'}
+                  : 'Backup downloaded. You can go ahead now. This import cannot be undone from Update.'}
               </Notice>
             </div>
           )}

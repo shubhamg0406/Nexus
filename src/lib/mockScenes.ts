@@ -1,8 +1,11 @@
 import type { Asset } from '../store/db';
+import { dayOf } from './dailyTotals';
+import type { DailyTotal } from './dailyTotals';
+import { convertAmount, getCurrentTotal } from './portfolioMetrics';
 import type { SourceRecord } from './sources';
 
-/** Invented households for trying the screens: `npm run dev:mock`, then `?scene=home`, `empty`, `old`, or a number of holdings. */
-export interface Scene { assets: Asset[]; sources: SourceRecord[] }
+/** Invented households for trying the screens: `npm run dev:mock`, then `?scene=home`, `new` (no saved days), `empty`, `old`, or a number of holdings. */
+export interface Scene { assets: Asset[]; sources: SourceRecord[]; dailyTotals?: DailyTotal[] }
 
 const DAY = 86_400_000;
 const now = Date.now();
@@ -76,10 +79,26 @@ function many(size: number): Scene {
   return { ...base, assets: [...base.assets, ...extra] };
 }
 
+/** Invented days that end near today's total, with gaps for days nobody opened Nexus. */
+function withHistory(scene: Scene, days = 90): Scene {
+  const rates = { CAD: 1.37, INR: 84 };
+  const owners = [...new Set(scene.assets.map(({ owner }) => owner))].map((owner) => {
+    const net = scene.assets.filter((asset) => asset.owner === owner).reduce((sum, asset) => sum + convertAmount(getCurrentTotal(asset), asset.currency, 'CAD', { USD: 1, ...rates }), 0);
+    return { owner, net, owed: 0 };
+  });
+  const dailyTotals = Array.from({ length: days }, (_, index) => days - index).filter((ago) => ago % 7 !== 3).map((ago): DailyTotal => {
+    const part = 1 - (ago / days) * 0.07 + Math.sin(ago / 2.3) * 0.004 + Math.sin(ago / 6) * 0.003;
+    const then = owners.map((entry) => ({ ...entry, net: Math.round(entry.net * part * 100) / 100 }));
+    return { day: dayOf(now - ago * DAY), currency: 'CAD', net: then.reduce((sum, { net }) => sum + net, 0), owed: 0, owners: then, rates, oldShare: 0 };
+  });
+  return { ...scene, dailyTotals };
+}
+
 export function getScene(): Scene | null {
   const name = new URL(window.location.href).searchParams.get('scene');
   if (!name) return null;
   if (name === 'empty') return { assets: [], sources: [] };
   if (name === 'old') return withOldValues();
-  return Number(name) > 0 ? many(Number(name)) : home();
+  if (name === 'new') return home();
+  return withHistory(Number(name) > 0 ? many(Number(name)) : home());
 }

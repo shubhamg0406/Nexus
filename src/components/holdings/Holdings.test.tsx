@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import type { Asset } from '../../store/db';
 import type { DisplayCurrency } from '../../lib/portfolioMetrics';
-import { Overview } from '../overview/Overview';
+import { hideAmounts } from '../../lib/hideAmounts';
+import { Home } from '../home/Home';
 import { Holdings } from './Holdings';
 import type { HoldingsProps } from './Holdings';
 
@@ -15,7 +16,6 @@ vi.mock('../../store/AuthContext', () => ({ useAuth: () => ({ user: { uid: 'u', 
 vi.mock('../../store/PortfolioContext', () => ({ usePortfolio: mockUsePortfolio }));
 vi.mock('../../lib/samplePortfolio', () => ({ useSampleMode: () => noSample }));
 vi.mock('../TickerRepairModal', () => ({ TickerRepairModal: () => null }));
-vi.mock('../PriceFreshness', () => ({ PriceFreshness: () => <p>Prices</p>, PriceDialog: () => null }));
 vi.mock('../sources/useSources', () => ({ useSources: () => ({ people: [], live: {}, rows: [], personFor: (name: string) => ({ name, label: name }), isMe: () => true, isWaiting: () => false }) }));
 
 const asset = (name: string, extra: Partial<Asset> = {}): Asset => ({ id: name, name, quantity: 1, currentPrice: 100, costBasis: 80, currency: 'CAD', owner: 'Alex', country: 'Canada', assetClass: 'Stocks', autoUpdate: false, lastUpdated: Date.now(), ...extra });
@@ -24,48 +24,57 @@ const household = [
   asset('Card', { assetClass: 'Credit Card', currentPrice: 40.5, costBasis: 40.5 }), asset('Not counted', { currentPrice: 9999, hiddenFromDashboard: true }),
 ];
 const setPortfolio = (assets: Asset[], rates: Record<string, number> = { USD: 1, CAD: 1.25, INR: 100 }) => mockUsePortfolio.mockReturnValue({
-  assets, rates, sources: [], householdFinance: { people: [], roomRecords: [], contributionEvents: [] }, membersWaitingToJoin: [], priceNote: null, isRefreshing: false, removeAsset: vi.fn(), duplicateAsset: vi.fn(), refreshAsset: vi.fn(), refreshPrices: vi.fn(),
+  assets, rates, sources: [], dailyTotals: [], portfolios: [], householdFinance: { people: [], roomRecords: [], contributionEvents: [] }, membersWaitingToJoin: [], priceNote: null, isRefreshing: false, removeAsset: vi.fn(), duplicateAsset: vi.fn(), refreshAsset: vi.fn(), refreshPrices: vi.fn(),
 });
-const show = (props: Partial<HoldingsProps> = {}) => render(<Holdings currency="CAD" onCurrency={vi.fn()} onEditAsset={vi.fn()} onOpenSources={vi.fn()} {...props} />);
+const choices = { person: 'Everyone', onPerson: vi.fn(), currency: 'CAD' as DisplayCurrency, onCurrency: vi.fn(), onEditAsset: vi.fn(), onOpenUpdate: vi.fn() };
+const show = (props: Partial<HoldingsProps> = {}) => render(<Holdings {...choices} {...props} />);
 const total = () => screen.getByLabelText('Total value');
-const names = () => within(screen.getByRole('table')).getAllByRole('row').slice(1, -1).map((row) => within(row).getAllByRole('button')[0].textContent);
-const pick = (menu: string, option: string) => { fireEvent.click(screen.getByRole('button', { name: menu })); fireEvent.click(screen.getByRole('checkbox', { name: option })); };
+const names = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((row) => within(row).getAllByRole('button')[0].textContent);
+const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const pick = (option: string) => { press(/^Filter and sort/); press(option); press(/^Show \d+$/); };
+const view = (saved: object) => window.localStorage.setItem('nexus.holdingsView.v2', JSON.stringify({ sort: { by: 'value', isDown: true }, groupBy: 'none', layout: 'table', ...saved }));
 
-beforeEach(() => { window.localStorage.clear(); setPortfolio(household); vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList); });
-afterEach(cleanup);
+beforeEach(() => {
+  window.localStorage.clear();
+  view({});
+  setPortfolio(household);
+  // Wide enough for the table.
+  vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList);
+});
+afterEach(() => { cleanup(); hideAmounts(false); });
 
 describe('Holdings', () => {
-  it.each(['CAD', 'USD', 'INR'] as DisplayCurrency[])('has the total that Overview shows as net worth, in %s', (currency) => {
-    show({ currency });
+  it.each((['CAD', 'USD', 'INR'] as DisplayCurrency[]).flatMap((currency) => ['Everyone', 'Alex', 'Sam'].map((person) => [currency, person] as const)))('has the total that Home shows as net worth, in %s for %s', (currency, person) => {
+    show({ currency, person });
     const shown = [total().textContent, total().title];
     cleanup();
-    render(<Overview currency={currency} onCurrency={vi.fn()} onEditAsset={vi.fn()} onOpenSources={vi.fn()} onOpenCharts={vi.fn()} onManageLimits={vi.fn()} onOpenHoldings={vi.fn()} />);
+    render(<Home {...choices} currency={currency} person={person} onOpenCharts={vi.fn()} onManageLimits={vi.fn()} onOpenHoldings={vi.fn()} />);
     expect(within(screen.getByRole('region', { name: 'Net worth' })).getByTitle(shown[1]!)).toHaveTextContent(shown[0]!);
     // 150.25 + 75 + 200 - 40.50 in Canadian dollars; the holding left out of net worth is in neither.
-    if (currency === 'CAD') expect(shown[1]).toBe('$384.75');
+    if (currency === 'CAD' && person === 'Everyone') expect(shown[1]).toBe('$384.75');
   });
 
   it('filters, says which filters are on, and clears them', async () => {
     show();
     expect(names()).toHaveLength(4);
-    pick('Country', 'India');
+    pick('India');
     await waitFor(() => expect(names()).toEqual(['Rupees']));
     expect(total()).toHaveTextContent('$200');
-    fireEvent.click(screen.getByRole('button', { name: 'Remove filter India' }));
+    press('Remove filter India');
     await waitFor(() => expect(names()).toHaveLength(4));
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'nothing like it' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Clear search and filters' }));
     await waitFor(() => expect(names()).toHaveLength(4));
   });
 
-  it('starts with the part of Overview that was opened', () => {
-    show({ start: { by: 'person', label: 'Sam', people: [] } });
-    expect(names()).toEqual(['Loser']);
+  it('starts with the part of Home that was opened', () => {
+    show({ start: { key: 'country', label: 'India' } });
+    expect(names()).toEqual(['Rupees']);
   });
 
   it('sorts by a column, says so, and remembers it', () => {
     show();
-    fireEvent.click(screen.getByRole('button', { name: 'Holding' }));
+    press('Holding');
     expect(screen.getByRole('columnheader', { name: 'Holding' })).toHaveAttribute('aria-sort', 'ascending');
     expect(names()).toEqual(['Card', 'Loser', 'Rupees', 'Winner']);
     cleanup();
@@ -73,35 +82,46 @@ describe('Holdings', () => {
     expect(names()).toEqual(['Card', 'Loser', 'Rupees', 'Winner']);
   });
 
-  it('combines one holding in two accounts, and opens it', () => {
-    setPortfolio([asset('Fund', { ticker: 'XIC' }), asset('Fund', { id: 'second', ticker: 'XIC', owner: 'Sam' })]);
+  it('combines one holding in two accounts in one list, and lists the accounts in the details', () => {
+    setPortfolio([asset('Fund', { ticker: 'XIC', autoUpdate: true }), asset('Fund', { id: 'second', ticker: 'XIC', owner: 'Sam', autoUpdate: true })]);
     show();
-    expect(screen.getAllByRole('row')).toHaveLength(3);
-    fireEvent.click(screen.getByRole('button', { name: 'Accounts with Fund' }));
-    expect(screen.getAllByRole('row')).toHaveLength(5);
+    expect(names()).toEqual(['Fund']);
+    press('Fund');
+    const details = screen.getByRole('dialog', { name: 'Fund' });
+    expect(within(details).getByText('Alex, Stocks')).toBeInTheDocument();
+    expect(within(details).getByText('Sam, Stocks')).toBeInTheDocument();
     expect(total()).toHaveTextContent('$200');
   });
 
-  it('closes a group and keeps its subtotal and the total', () => {
-    window.localStorage.setItem('nexus.holdingsView.v1', JSON.stringify({ sort: { by: 'value', isDown: true }, groupBy: 'person', isCombined: true, hidden: [] }));
+  it('puts a subtotal on each group, and all of them make the total', () => {
+    view({ groupBy: 'class', layout: 'list' });
     show();
-    fireEvent.click(screen.getByRole('button', { name: 'Sam 1' }));
-    expect(screen.queryByText('Loser')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sam 1' }).closest('tr')).toHaveTextContent('$75');
+    const groups = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.closest('li')!.textContent);
+    expect(groups).toEqual(['Stocks$425', 'Credit card−$41']);
     expect(total().title).toBe('$384.75');
   });
 
-  it('shows a dash, and why, when an exchange rate is missing', () => {
+  it('hides every amount and quantity, and tells a screen reader so', () => {
+    show();
+    press('Hide amounts');
+    expect(total()).toHaveTextContent('amount hidden');
+    expect(document.body.textContent).not.toMatch(/\$\s?\d/);
+    expect(document.querySelector('[title*="384"]')).toBeNull();
+    press('Show amounts');
+    expect(total()).toHaveTextContent('$385');
+  });
+
+  it('says the total is not known, and why, when an exchange rate is missing', () => {
     setPortfolio(household, { USD: 1, CAD: 1.25 });
     show();
-    expect(total()).toHaveTextContent('—');
+    expect(total()).toHaveTextContent('Not known');
     expect(screen.getByText(/No exchange rate for INR/)).toBeInTheDocument();
   });
 
   it('says that a holding is not counted', () => {
     show();
     expect(screen.queryByText('Not counted')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /1 holding is not counted/ }));
+    press(/1 holding is not counted/);
     expect(screen.getByText('Not counted')).toBeInTheDocument();
   });
 
@@ -115,9 +135,9 @@ describe('Holdings', () => {
 
   it('offers one step when there is nothing yet', () => {
     setPortfolio([]);
-    const onOpenSources = vi.fn();
-    show({ onOpenSources });
-    fireEvent.click(screen.getByRole('button', { name: 'Bring in holdings' }));
-    expect(onOpenSources).toHaveBeenCalled();
+    const onOpenUpdate = vi.fn();
+    show({ onOpenUpdate });
+    press('Bring in holdings');
+    expect(onOpenUpdate).toHaveBeenCalled();
   });
 });

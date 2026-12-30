@@ -113,6 +113,16 @@ const DAY = 86_400_000;
 /** Told this long before access ends. */
 const ACCESS_WARNING_DAYS = 14;
 const MAX_UPDATES = 300;
+/** After this many days without an update, quantities and balances count as old. A platform with slower statements gets its own, longer time. */
+const DAYS_UNTIL_OLD: Record<SourceMethod, number> = { direct: 7, file: 35, hand: 90 };
+export const daysUntilOld = (method: SourceMethod, platform: Platform) => (method === 'direct' ? DAYS_UNTIL_OLD.direct : Math.max(DAYS_UNTIL_OLD[method], platform.everyDays));
+
+const SLOW_CLASSES = ['real estate', 'property'];
+/** For a value somebody types in. Gold does not change by itself; a home is looked at once a year. */
+export function daysUntilTypedIsOld(asset: Asset) {
+  const name = asset.assetClass.trim().toLowerCase();
+  return name === 'gold' ? Infinity : SLOW_CLASSES.includes(name) ? 365 : DAYS_UNTIL_OLD.hand;
+}
 
 const plain = (text: string) => text.trim().toLowerCase();
 export const sourceKey = (platformId: string, owner: string) => `${platformId}|${plain(owner)}`;
@@ -168,8 +178,13 @@ export function listSources({ assets, records, live = [], people = [], now = Dat
     if (daysLeft !== null && daysLeft <= ACCESS_WARNING_DAYS) {
       return { ...base, state: 'due', headline: daysLeft < 0 ? 'Access has ended' : daysLeft === 0 ? 'Access ends today' : `Access ends in ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`, sortBy: daysLeft - 1000 };
     }
+    if (!updatedAt && !record?.remindAt && !row.live?.needsSignIn) {
+      // Never updated from here, but the values somebody typed in have dates.
+      const oldest = Math.min(...row.holdings.filter((asset) => !asset.autoUpdate && asset.lastUpdated && now - asset.lastUpdated > daysUntilTypedIsOld(asset) * DAY).map((asset) => asset.lastUpdated!));
+      if (Number.isFinite(oldest)) return { ...base, state: 'due', headline: `Last updated ${daysBetween(oldest, now)} days ago`, sortBy: oldest - now };
+    }
     if (!updatedAt && !record?.remindAt && !row.live?.needsSignIn) return { ...base, state: 'new', headline: row.holdings.length === 1 ? '1 holding' : `${row.holdings.length} holdings`, sortBy: -row.holdings.length };
-    const dueAt = record?.remindAt ?? (updatedAt ? updatedAt + platform.everyDays * DAY : now);
+    const dueAt = record?.remindAt ?? (updatedAt ? updatedAt + daysUntilOld(method, platform) * DAY : now);
     const isDue = Boolean(row.live?.needsSignIn) || startOfDay(now) >= startOfDay(dueAt);
     const headline = !updatedAt ? 'Not updated yet' : isDue ? `Last updated ${daysBetween(updatedAt, now) === 0 ? 'today' : `${daysBetween(updatedAt, now)} ${daysBetween(updatedAt, now) === 1 ? 'day' : 'days'} ago`}` : describeDay(updatedAt, now);
     return { ...base, state: isDue ? 'due' : 'fine', headline, sortBy: isDue ? dueAt - now : -(updatedAt ?? 0) };

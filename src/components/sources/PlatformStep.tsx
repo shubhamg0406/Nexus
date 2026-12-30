@@ -42,7 +42,7 @@ export function PlatformStep({ person, holdings, source, onBack, onSaved }: { pe
   };
 
   return (
-    <Step back="Sources" onBack={onBack} title={`Set the platform · ${person.name}`} detail="Tick the holdings that are on the same platform, then choose it.">
+    <Step back="Update" onBack={onBack} title={`Set the platform · ${person.name}`} detail="Tick the holdings that are on the same platform, then choose it.">
       <Panel>
         <label className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2 font-medium">
           <input type="checkbox" className="h-5 w-5 accent-action" checked={isAll} onChange={() => setChosen(isAll ? new Set() : new Set(holdings.map((asset) => asset.id)))} />All {holdings.length}

@@ -42,7 +42,7 @@ describe('PriceFreshness', () => {
   it('is one line when all is well', () => {
     setUp([row('One')]);
     render(<PriceFreshness />);
-    expect(screen.getByText(/^Prices as of \d+:\d\d/)).toBeInTheDocument();
+    expect(screen.getByText(/^Prices are from (today|yesterday|\w+ \d+)/)).toBeInTheDocument();
     expect(screen.queryByText(/attention|older/)).not.toBeInTheDocument();
   });
 
@@ -52,7 +52,7 @@ describe('PriceFreshness', () => {
       row('Undated', { priceAsOf: undefined }), row('House', { autoUpdate: false }),
     ]);
     render(<PriceFreshness />);
-    await userEvent.click(screen.getByRole('button', { name: /1 older · 2 need attention/ }));
+    await userEvent.click(screen.getByRole('button', { name: /2 need attention/ }));
     const attention = screen.getByRole('region', { name: 'Need attention' });
     expect(within(attention).getAllByRole('button').map((button) => button.textContent)).toEqual(['Check ticker', 'Choose fund']);
     // The last good price stays visible.
@@ -74,7 +74,7 @@ describe('PriceFreshness', () => {
   it('says which prices only this person sees', async () => {
     setUp([row('One', { priceProvider: 'google' }), row('Two')]);
     render(<PriceFreshness />);
-    await userEvent.click(screen.getByText(/^Prices as of/));
+    await userEvent.click(screen.getByText(/^Prices are from/));
     expect(screen.getByText(/1 of these prices come from your Google sheet/)).toBeInTheDocument();
   });
 

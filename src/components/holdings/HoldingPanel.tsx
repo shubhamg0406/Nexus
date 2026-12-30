@@ -1,22 +1,30 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { Asset } from '../../store/db';
 import { usePortfolio } from '../../store/PortfolioContext';
-import { toRows } from '../../lib/figures';
-import type { Row } from '../../lib/figures';
-import { change, money, percent, share } from '../../lib/money';
+import { hasUnknownCost, toRows } from '../../lib/figures';
+import type { Row, Valued } from '../../lib/figures';
+import { describeAge } from '../../lib/freshness';
+import { HIDDEN_DIGITS, useHiddenAmounts } from '../../lib/hideAmounts';
+import { NOT_KNOWN, percent, share } from '../../lib/money';
 import { getAssetXirr } from '../../lib/portfolioMetrics';
 import type { DisplayCurrency } from '../../lib/portfolioMetrics';
 import { formatPriceDate } from '../../lib/priceStatus';
 import { MainButton, messageOf, PlainButton } from '../sources/parts';
-import { LINK, toneOf } from '../view/controls';
+import { TickerRepairModal } from '../TickerRepairModal';
+import { Amount, Change, LINK, toneOf } from '../view/controls';
 import { Sheet } from '../view/Sheet';
+import type { Household } from '../view/useHousehold';
 
-export const describeAccount = ({ asset, className }: Row['main']) => asset.accountType?.trim() || className;
-export const formatUnits = (quantity: number) => quantity.toLocaleString('en-CA', { maximumFractionDigits: 4 });
+const describeAccount = ({ asset, className }: Row['main']) => asset.accountType?.trim() || className;
+
+/** Hidden with the amounts: with the price of the day, a quantity gives the value away. */
+export function Units({ quantity }: { quantity: number }) {
+  return useHiddenAmounts() ? <><span aria-hidden>{HIDDEN_DIGITS}</span><span className="sr-only">quantity hidden</span></> : <>{quantity.toLocaleString('en-CA', { maximumFractionDigits: 4 })}</>;
+}
 
 const PRICE_SOURCES: Record<string, string> = { yahoo: 'Yahoo Finance', alphavantage: 'Alpha Vantage', finnhub: 'Finnhub', amfi: 'AMFI', massive: 'Massive', upstox: 'Upstox', gold: 'gold price', google: 'your Google sheet' };
 
-export interface PanelProps {
+interface PanelProps {
   key?: React.Key;
   row: Row;
   total: number;
@@ -26,11 +34,48 @@ export interface PanelProps {
   onClose: () => void;
   onOpen: (row: Row) => void;
   onEdit: (asset: Asset) => void;
+  onOpenUpdate: () => void;
   onRepair: (asset: Asset) => void;
 }
 
+interface DetailsProps {
+  /** A holding, or several accounts with the same one. null shows nothing. */
+  openKey: string | null;
+  onKey: (key: string | null) => void;
+  household: Household;
+  /** Those that count as accounts of the same holding. */
+  holdings: Valued[];
+  total: number;
+  currency: DisplayCurrency;
+  onEdit: (asset: Asset) => void;
+  onOpenUpdate: () => void;
+}
+
+/** The details that open from a row, on Home and on Holdings. */
+export function HoldingDetails({ openKey, onKey, household, holdings, total, currency, onEdit, onOpenUpdate }: DetailsProps) {
+  const { assets } = usePortfolio();
+  const [repairId, setRepairId] = useState<string | null>(null);
+  // Looked up again each time, so it follows a price check or an edit.
+  const row = useMemo(() => {
+    if (!openKey) return null;
+    const single = household.all.find(({ asset }) => asset.id === openKey);
+    return single ? toRows([single], false)[0] : toRows(holdings, true).find(({ key }) => key === openKey) ?? null;
+  }, [openKey, household.all, holdings]);
+  return (
+    <>
+      {row && (
+        <HoldingPanel
+          key={openKey} row={row} total={total} currency={currency} rates={household.rates} isSample={household.isSample} onClose={() => onKey(null)}
+          onOpen={(item) => onKey(item.main.asset.id)} onEdit={(asset) => { onKey(null); onEdit(asset); }} onOpenUpdate={onOpenUpdate} onRepair={(asset) => { onKey(null); setRepairId(asset.id); }}
+        />
+      )}
+      <TickerRepairModal asset={assets.find(({ id }) => id === repairId)} open={repairId !== null} onOpenChange={(open) => { if (!open) setRepairId(null); }} />
+    </>
+  );
+}
+
 /** Everything about one holding, and what can be done with it. */
-export function HoldingPanel({ row, total, currency, rates, isSample, onClose, onOpen, onEdit, onRepair }: PanelProps) {
+function HoldingPanel({ row, total, currency, rates, isSample, onClose, onOpen, onEdit, onOpenUpdate, onRepair }: PanelProps) {
   const { removeAsset, duplicateAsset, refreshAsset } = usePortfolio();
   const [isDeleting, setIsDeleting] = useState(false);
   const [busy, setBusy] = useState('');
@@ -41,6 +86,8 @@ export function HoldingPanel({ row, total, currency, rates, isSample, onClose, o
   const native = asset.currency;
   const isPriced = asset.autoUpdate && (Boolean(asset.ticker?.trim()) || asset.assetClass === 'Gold');
   const canChange = isOne && !asset.sourceManaged && !isSample;
+  // Typed in here, so it is updated here. The rest comes from a file or a connection.
+  const isByHand = !asset.autoUpdate;
   const yearly = isOne ? getAssetXirr(asset, native, rates) : null;
   const priceDay = formatPriceDate(priced.asset);
 
@@ -59,21 +106,23 @@ export function HoldingPanel({ row, total, currency, rates, isSample, onClose, o
   };
 
   const facts: Array<[string, React.ReactNode]> = [];
-  if (row.quantity !== null) facts.push(['Quantity', formatUnits(row.quantity)]);
-  if (row.quantity !== null && priced.asset.currentPrice != null) facts.push(['Price', <>{money(priced.asset.currentPrice, native, 2)}{priceDay && <Small>{priceDay}{priced.asset.priceProvider ? `, ${PRICE_SOURCES[priced.asset.priceProvider] ?? priced.asset.priceProvider}` : ''}</Small>}</>]);
+  if (row.quantity !== null) facts.push(['Quantity', <Units quantity={row.quantity} />]);
+  if (row.quantity !== null && priced.asset.currentPrice != null) facts.push(['Price', <><Amount value={priced.asset.currentPrice} currency={native} digits={2} />{priceDay && <Small>{priceDay}{priced.asset.priceProvider ? `, ${PRICE_SOURCES[priced.asset.priceProvider] ?? priced.asset.priceProvider}` : ''}</Small>}</>]);
   if (row.dayShare !== null) facts.push(['Last change', <span className={toneOf(row.dayShare * 100)}>{percent(row.dayShare, 2)}</span>]);
   if (row.cost !== null) {
     const paid = items.reduce((sum, item) => sum + (item.cost === null ? 0 : item.asset.costBasis), 0);
-    facts.push(['Paid', money(paid, native, 2)]);
-    if (row.quantity) facts.push(['Average cost', money(items.reduce((sum, item) => sum + item.asset.costBasis, 0) / row.quantity, native, 2)]);
+    facts.push(['Paid', <Amount value={paid} currency={native} digits={2} />]);
+    if (row.quantity) facts.push(['Average cost', <Amount value={items.reduce((sum, item) => sum + item.asset.costBasis, 0) / row.quantity} currency={native} digits={2} />]);
   }
-  if (row.gain !== null) facts.push(['Gain or loss', <span className={toneOf(row.gain)}>{change(row.gain, currency, 2)}<Small>{percent(row.gain / row.cost!)}</Small></span>]);
+  else if (items.some(hasUnknownCost)) facts.push(['Paid', NOT_KNOWN]);
+  if (row.gain !== null) facts.push(['Since you bought', <><Change value={row.gain} currency={currency} digits={2} /><Small>{percent(row.gain / row.cost!)}</Small></>]);
   if (yearly !== null) facts.push(['Gain per year', <>{percent(yearly)}<Small>Estimate from one purchase date</Small></>]);
   facts.push(['Share of the list', share(row.value / total)]);
   if (isOne) {
-    facts.push(['Person', main.person], ['Class', main.className]);
+    facts.push(['Person', main.person], ['Type', main.className]);
     if (asset.accountType) facts.push(['Account', asset.accountType]);
-    facts.push(['Platform', main.platform], ['Country', main.country]);
+    facts.push(['Place', main.platform], ['Country', main.country]);
+    facts.push(['Quantity or balance', <span className={main.isOld ? 'font-semibold text-warn' : ''}>{describeAge(main.updatedAt)}</span>]);
     if (asset.purchaseDate) facts.push(['Bought', asset.purchaseDate]);
     if (asset.sourceManaged) facts.push(['Kept up to date by', asset.connectedProvider === 'splitwise' ? 'Splitwise' : 'Upstox']);
     else if (!asset.autoUpdate) facts.push(['Price', 'Updated by hand']);
@@ -82,7 +131,7 @@ export function HoldingPanel({ row, total, currency, rates, isSample, onClose, o
 
   return (
     <Sheet
-      title={asset.name} detail={[asset.ticker, isOne ? null : `${items.length} accounts`].filter(Boolean).join(' · ') || undefined} onClose={onClose}
+      title={asset.name} detail={[asset.ticker, main.className, isOne ? null : `${items.length} accounts`].filter(Boolean).join(', ') || undefined} onClose={onClose}
       footer={canChange ? (isDeleting ? (
         <div>
           <p className="mb-2">Delete {asset.name} from Nexus? This cannot be undone.</p>
@@ -91,10 +140,15 @@ export function HoldingPanel({ row, total, currency, rates, isSample, onClose, o
             <PlainButton className="flex-1 text-base" onClick={() => setIsDeleting(false)}>Keep it</PlainButton>
           </div>
         </div>
-      ) : <MainButton className="w-full text-base" onClick={() => onEdit(asset)}>Edit holding</MainButton>) : undefined}
+      ) : (
+        <div className="flex gap-2.5">
+          {isByHand ? <PlainButton className="h-12 flex-1 text-base" onClick={onClose}>Close</PlainButton> : <PlainButton className="h-12 flex-1 text-base" onClick={() => onEdit(asset)}>Edit</PlainButton>}
+          <MainButton className="h-12 flex-1 text-base" onClick={() => (isByHand ? onEdit(asset) : onOpenUpdate())}>Update</MainButton>
+        </div>
+      )) : undefined}
     >
-      <p className="text-[34px] font-[680] leading-tight tracking-[-0.02em]">{money(row.value, currency, 2)}</p>
-      {native !== currency && <p className="text-mute">{money(row.native, native, 2)}</p>}
+      <p className="text-[34px] font-[680] leading-tight tracking-[-0.02em]"><Amount value={row.value} currency={currency} digits={2} /></p>
+      {native !== currency && <p className="text-mute"><Amount value={row.native} currency={native} digits={2} /></p>}
       {items.map(({ asset: item, price }) => price.problem && <p key={item.id} className="mt-2 text-warn">{price.problem.title}{isOne ? '' : `, ${item.owner}`}</p>)}
       {note && <p role="status" className="mt-2">{note}</p>}
 
@@ -110,8 +164,8 @@ export function HoldingPanel({ row, total, currency, rates, isSample, onClose, o
             {toRows(items, false).map((item) => (
               <li key={item.key}>
                 <button type="button" onClick={() => onOpen(item)} className="flex min-h-14 w-full items-center justify-between gap-4 py-2 text-left hover:underline">
-                  <span className="min-w-0"><span className="block break-words">{item.main.person}, {describeAccount(item.main)}</span><span className="block text-[15px] text-mute">{item.main.platform}{item.quantity !== null ? ` · ${formatUnits(item.quantity)}` : ''}</span></span>
-                  <span className="font-semibold">{money(item.value, currency)}</span>
+                  <span className="min-w-0"><span className="block break-words">{item.main.person}, {describeAccount(item.main)}</span><span className="block text-[15px] text-mute">{item.main.platform}{item.quantity !== null && <>, <Units quantity={item.quantity} /> units</>}</span><span className={`block text-[15px] ${item.isOld ? 'font-semibold text-warn' : 'text-mute'}`}>{describeAge(item.updatedAt)}</span></span>
+                  <span className="font-semibold"><Amount value={item.value} currency={currency} /></span>
                 </button>
               </li>
             ))}

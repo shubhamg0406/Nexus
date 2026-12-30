@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { useSyncExternalStore } from 'react';
+import { useHiddenAmounts } from '../../lib/hideAmounts';
+import { change, money, percent } from '../../lib/money';
 import type { DisplayCurrency } from '../../lib/portfolioMetrics';
 import { cn } from '../../lib/utils';
 
@@ -10,54 +11,15 @@ export function useMedia(query: string) {
     return () => media.removeEventListener?.('change', onChange);
   }, () => window.matchMedia(query).matches);
 }
-export const useIsPhone = () => useMedia('(max-width: 767px)');
-
-const BOX = 'inline-flex min-h-11 items-center gap-2 rounded-xl border bg-card px-4 text-base font-medium';
-
-/** A button that opens a small panel under itself. Escape or a press elsewhere closes it. */
-export function Menu({ label, name, isActive = false, align = 'left', children }: { key?: React.Key; label: string; name?: string; isActive?: boolean; align?: 'left' | 'right'; children: React.ReactNode }) {
-  const [isOpen, setIsOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const button = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!isOpen) return;
-    const onPress = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) setIsOpen(false); };
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { setIsOpen(false); button.current?.focus(); } };
-    document.addEventListener('pointerdown', onPress);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('pointerdown', onPress); document.removeEventListener('keydown', onKey); };
-  }, [isOpen]);
-  return (
-    <div ref={box} className="relative min-w-0">
-      <button ref={button} type="button" aria-expanded={isOpen} aria-label={name} onClick={() => setIsOpen(!isOpen)} className={cn(BOX, 'max-w-full', isActive ? 'border-action bg-soft text-link' : 'border-line')}>
-        <span className="truncate">{label}</span><ChevronDown aria-hidden className="h-4 w-4 shrink-0 text-mute" />
-      </button>
-      {isOpen && (
-        <div className={cn('absolute top-full z-30 mt-1 max-h-[60vh] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-line bg-card p-2 shadow-lg', align === 'right' ? 'right-0' : 'left-0')}>{children}</div>
-      )}
-    </div>
-  );
-}
-
-export function Checks({ options, chosen, onChange }: { options: string[]; chosen: string[]; onChange: (chosen: string[]) => void }) {
-  return (
-    <>
-      {options.map((option) => (
-        <label key={option} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-page">
-          <input type="checkbox" className="h-5 w-5 shrink-0 accent-action" checked={chosen.includes(option)} onChange={(event) => onChange(event.target.checked ? [...chosen, option] : chosen.filter((other) => other !== option))} />
-          <span className="min-w-0 break-words">{option}</span>
-        </label>
-      ))}
-    </>
-  );
-}
+/** Room for the menu at the side, and for a table. */
+export const useIsWide = () => useMedia('(min-width: 1024px)');
 
 /** One of a few, shown side by side. */
 export function Choice<T extends string>({ label, options, value, onChange, className }: { label: string; options: Array<{ value: T; label: string }>; value: T; onChange: (value: T) => void; className?: string }) {
   return (
-    <div role="group" aria-label={label} className={cn('inline-flex max-w-full overflow-x-auto rounded-xl bg-track p-0.5', className)}>
+    <div role="group" aria-label={label} className={cn('inline-flex max-w-full overflow-x-auto rounded-xl bg-track p-[3px]', className)}>
       {options.map((option) => (
-        <button key={option.value} type="button" aria-pressed={option.value === value} onClick={() => onChange(option.value)} className={cn('min-h-10 shrink-0 rounded-[10px] px-3 text-[15px] font-medium', option.value === value ? 'bg-card text-ink shadow-sm' : 'text-mute hover:text-ink')}>
+        <button key={option.value} type="button" aria-pressed={option.value === value} onClick={() => onChange(option.value)} className={cn('min-h-11 shrink-0 whitespace-nowrap rounded-[9px] px-[11px] text-[15px] font-medium sm:px-3.5', option.value === value ? 'bg-card text-ink shadow-sm' : 'text-mute hover:text-ink')}>
           {option.label}
         </button>
       ))}
@@ -65,16 +27,42 @@ export function Choice<T extends string>({ label, options, value, onChange, clas
   );
 }
 
-const CURRENCIES = (['CAD', 'USD', 'INR'] as const).map((value) => ({ value, label: value }));
-export function CurrencyChoice({ value, onChange }: { value: DisplayCurrency; onChange: (value: DisplayCurrency) => void }) {
-  return <Choice<DisplayCurrency> label="Currency" options={CURRENCIES} value={value} onChange={onChange} />;
-}
+const SELECT = 'h-[50px] shrink-0 rounded-xl border border-line bg-card px-3 text-[15px] font-medium';
+export const EVERYONE = 'Everyone';
 
-export function namePeople(chosen: string[], everyone: string[]) {
-  if (!chosen.length || everyone.every((name) => chosen.includes(name))) return 'Everyone';
-  return chosen.length <= 2 ? chosen.join(' and ') : `${chosen.length} people`;
+/** Whose holdings, and in which currency. The same on Home and Holdings. */
+export function PersonAndCurrency({ people, person, onPerson, currency, onCurrency }: { people: string[]; person: string; onPerson: (person: string) => void; currency: DisplayCurrency; onCurrency: (currency: DisplayCurrency) => void }) {
+  const options = [EVERYONE, ...people];
+  return (
+    <div className="flex items-center gap-2.5">
+      {people.length > 4 ? (
+        <select aria-label="Person" className={cn(SELECT, 'min-w-0 shrink')} value={person} onChange={(event) => onPerson(event.target.value)}>{options.map((name) => <option key={name}>{name}</option>)}</select>
+      ) : people.length > 1 && <Choice className="min-w-0 shrink" label="Person" options={options.map((name) => ({ value: name, label: name }))} value={person} onChange={onPerson} />}
+      <select aria-label="Currency" className={SELECT} value={currency} onChange={(event) => onCurrency(event.target.value as DisplayCurrency)}>{['CAD', 'USD', 'INR'].map((name) => <option key={name}>{name}</option>)}</select>
+    </div>
+  );
 }
 
 export const toneOf = (value: number | null) => (value === null || !Number.isFinite(value) || Math.abs(value) < 0.005 ? '' : value > 0 ? 'text-gain' : 'text-loss');
 export const LINK = 'min-h-11 text-left font-semibold text-link hover:underline';
 export const CARD = 'rounded-2xl border border-line bg-card';
+
+/** An amount, or dots that say nothing about its size. */
+export function Amount({ value, currency, digits }: { value: number; currency: DisplayCurrency; digits?: 0 | 2 }) {
+  const isHidden = useHiddenAmounts() && Number.isFinite(value);
+  return isHidden ? <><span aria-hidden>{money(value, currency)}</span><span className="sr-only">amount hidden</span></> : <>{money(value, currency, digits)}</>;
+}
+
+/** A gain or a loss: an arrow and a sign as well as a colour. */
+export function Change({ value, currency, digits, rate, className }: { value: number; currency: DisplayCurrency; digits?: 0 | 2; rate?: number | null; className?: string }) {
+  const isHidden = useHiddenAmounts() && Number.isFinite(value);
+  const tone = toneOf(value);
+  const word = tone === 'text-gain' ? 'up' : 'down';
+  return (
+    <span className={cn(tone, className)}>
+      {tone && <span aria-hidden className="mr-1 text-[0.75em]">{word === 'up' ? '▲' : '▼'}</span>}
+      {isHidden ? <><span aria-hidden>{money(value, currency)}</span><span className="sr-only">{tone && `${word}, `}amount hidden</span></> : change(value, currency, digits)}
+      {rate !== undefined && rate !== null && Number.isFinite(rate) && ` (${percent(rate)})`}
+    </span>
+  );
+}

@@ -4,16 +4,18 @@ import { getMarket, getMarketDate, getSessionsBehind } from './marketCalendar';
 import { getPlatform } from './platforms';
 import { convertAmount, getCurrentTotal, getDailyTotalChange, getInvestmentTotal, isDebtAssetClass } from './portfolioMetrics';
 import type { DisplayCurrency } from './portfolioMetrics';
-import { formatPriceDate, formatPriceTime, getPriceStatus } from './priceStatus';
+import { getPriceStatus } from './priceStatus';
 import type { PriceStatus } from './priceStatus';
-import { findPerson, sourceKey } from './sources';
+import { daysUntilOld, daysUntilTypedIsOld, findPerson, sourceKey } from './sources';
 import type { Person, SourceRecord } from './sources';
 
-/** Overview and Holdings both add up these, so their totals cannot differ. Every amount is in the chosen currency. */
+/** Home and Holdings both add up these, so their totals cannot differ. Every amount is in the chosen currency. */
 export interface Valued {
   asset: Asset;
   person: string;
   className: string;
+  /** Such as TFSA. */
+  account: string;
   platform: string;
   country: string;
   currency: string;
@@ -26,14 +28,30 @@ export interface Valued {
   /** Since the last close before the latest one; null without a price of the latest trading day. */
   day: number | null;
   price: PriceStatus;
+  /** When the quantity or the balance was last confirmed; null when nobody knows. A price check does not count. */
+  updatedAt: number | null;
+  /** That was too long ago for this kind of holding. */
+  isOld: boolean;
 }
 
-export type Dimension = 'class' | 'country' | 'currency' | 'platform' | 'person';
+export type Dimension = 'class' | 'account' | 'country' | 'currency' | 'platform' | 'person';
 
 const CLASS_NAMES: Record<string, string> = {
   equity: 'Stocks', stock: 'Stocks', stocks: 'Stocks', 'mutual fund': 'Mutual funds', 'mutual funds': 'Mutual funds', 'credit card': 'Credit card', 'real estate': 'Real estate',
 };
 export const nameClass = (assetClass: string) => CLASS_NAMES[assetClass.trim().toLowerCase()] ?? (assetClass.trim() || 'No class');
+
+const DAY = 86_400_000;
+
+/** The platform's own date counts, unless somebody changed the holding here after that update. */
+function confirmedAt(asset: Asset, record: SourceRecord | undefined): number | null {
+  if (asset.sourceManaged) return asset.lastUpdated ?? null;
+  const reported = record?.updatedAt ? Math.min(record.asOf ?? record.updatedAt, record.updatedAt) : null;
+  // A price check moves `lastUpdated` of a priced holding, so it says nothing about the quantity.
+  if (asset.autoUpdate) return reported;
+  const edited = asset.lastUpdated ?? null;
+  return reported !== null && (edited === null || edited <= record!.updatedAt! + 60_000) ? reported : edited;
+}
 
 const isLatest = (asset: Asset, price: PriceStatus, now: number) => {
   if (price.state === 'current') return true;
@@ -41,7 +59,9 @@ const isLatest = (asset: Asset, price: PriceStatus, now: number) => {
   return price.state === 'synced' && at != null && getSessionsBehind(getMarket(asset), at, now) === 0;
 };
 
-export function valueHoldings(assets: Asset[], { currency, rates, people, now = Date.now() }: { currency: DisplayCurrency; rates: Record<string, number> | null; people: Person[]; now?: number }): Valued[] {
+export function valueHoldings(assets: Asset[], { currency, rates, people, records = [], now = Date.now() }: { currency: DisplayCurrency; rates: Record<string, number> | null; people: Person[]; records?: SourceRecord[]; now?: number }): Valued[] {
+  const labels = (owner: string) => findPerson(people, owner)?.label ?? owner;
+  const recordOf = new Map(records.map((record) => [sourceKey(record.platformId, labels(record.owner)), record]));
   return assets.map((asset) => {
     const convert = (amount: number) => convertAmount(amount, asset.currency, currency, rates);
     const native = getCurrentTotal(asset);
@@ -51,11 +71,19 @@ export function valueHoldings(assets: Asset[], { currency, rates, people, now = 
     const price = getPriceStatus(asset, now);
     const day = isLatest(asset, price, now) ? getDailyTotalChange(asset) : null;
     const owner = asset.owner.trim();
+    const person = findPerson(people, owner);
+    const platform = getPlatform(asset.holdingPlatform ?? '');
+    const record = recordOf.get(sourceKey(platform.id, person?.label ?? owner));
+    const updatedAt = confirmedAt(asset, record);
+    const limit = asset.autoUpdate || asset.sourceManaged || (record?.updatedAt && updatedAt !== asset.lastUpdated)
+      ? daysUntilOld(asset.sourceManaged ? 'direct' : record?.method ?? platform.method, platform) : daysUntilTypedIsOld(asset);
     return {
-      asset, native, value, cost, price,
-      person: findPerson(people, owner)?.name ?? (owner || 'Nobody named'),
+      asset, native, value, cost, price, updatedAt,
+      isOld: updatedAt !== null && now - updatedAt > limit * DAY,
+      person: person?.name ?? (owner || 'Nobody named'),
+      account: asset.accountType?.trim() || (isDebtAssetClass(asset.assetClass) ? 'Credit card' : 'No account type'),
       className: nameClass(asset.assetClass),
-      platform: getPlatform(asset.holdingPlatform ?? '').name,
+      platform: platform.name,
       country: asset.country.trim() || 'No country',
       currency: asset.currency,
       gain: cost === null ? null : value - cost,
@@ -79,6 +107,9 @@ export interface Totals {
   day: number | null;
 }
 
+/** Something was paid for it, and nobody has said how much. Money in a bank has no purchase price. */
+export const hasUnknownCost = ({ asset, gain, value }: Valued) => gain === null && value > 0 && asset.connectedProvider !== 'splitwise' && !/^(cash|savings|chequing|checking)\b/i.test(asset.assetClass.trim());
+
 /** Below this much of the priced value, a change for the day would mislead. */
 const DAY_COVERAGE = 0.9;
 
@@ -97,7 +128,7 @@ export function addUp(holdings: Valued[]): Totals {
       totals.gain += holding.gain;
       totals.cost += holding.cost;
       totals.withCost += 1;
-    } else if (value > 0) totals.withoutCost += 1;
+    } else if (hasUnknownCost(holding)) totals.withoutCost += 1;
     if (holding.day !== null) {
       day += holding.day;
       covered += Math.abs(value);
@@ -132,55 +163,6 @@ export function splitBy(holdings: Valued[], by: Dimension) {
   return [...sums].map(([label, value]) => ({ label, value, share: value / all })).sort((left, right) => right.value - left.value);
 }
 
-const DAY = 86_400_000;
-export const OLD_AFTER_DAYS = 30;
-/** Smaller values than this part of everything are not worth a warning. */
-const IMPORTANT = 0.01;
-
-export interface Freshness {
-  text: string;
-  isOld: boolean;
-  /** Important balances that were last confirmed too long ago, or nobody knows when. */
-  oldBalances: Valued[];
-}
-
-/** One line on how far the numbers can be trusted, about the values that matter. */
-export function describeFreshness(holdings: Valued[], records: SourceRecord[], people: Person[], now = Date.now()): Freshness {
-  const size = holdings.reduce((sum, { value }) => sum + (Number.isFinite(value) ? Math.abs(value) : 0), 0);
-  const important = holdings.filter(({ value }) => !Number.isFinite(value) || Math.abs(value) >= size * IMPORTANT);
-  const parts: string[] = [];
-  const count = (many: number, one: string) => `${many} ${one}${many === 1 ? '' : 's'}`;
-
-  const priced = important.filter(({ price }) => price.state !== 'manual' && price.state !== 'synced');
-  const behind = priced.filter(({ price }) => price.state !== 'current');
-  const dated = behind.filter(({ asset }) => asset.priceAsOf != null).sort((left, right) => left.asset.priceAsOf! - right.asset.priceAsOf!);
-  if (priced.length && !behind.length) {
-    const checkedAt = Math.max(...priced.filter(({ price }) => price.state === 'current').map(({ asset }) => asset.priceCheckedAt ?? asset.priceAsOf ?? 0));
-    parts.push(new Date(checkedAt).toDateString() === new Date(now).toDateString() ? 'Prices today' : `Prices from ${formatPriceTime(checkedAt, now)}`);
-  }
-  if (dated.length) parts.push(`${count(dated.length, 'price')} out of date, the oldest from ${formatPriceDate(dated[0].asset, now)}`);
-  if (behind.length > dated.length) parts.push(`${count(behind.length - dated.length, 'price')} with no date`);
-
-  const confirmedAt = ({ asset }: Valued) => {
-    const owner = findPerson(people, asset.owner)?.label ?? asset.owner;
-    const key = sourceKey(getPlatform(asset.holdingPlatform ?? '').id, owner);
-    const record = asset.sourceManaged ? undefined : records.find((candidate) => sourceKey(candidate.platformId, findPerson(people, candidate.owner)?.label ?? candidate.owner) === key);
-    const edited = asset.lastUpdated ?? 0;
-    // The platform's own date counts, unless somebody changed the holding here after that update.
-    return record?.updatedAt && edited <= record.updatedAt + 60_000 ? Math.min(record.asOf ?? record.updatedAt, record.updatedAt) : edited;
-  };
-  const balances = important.filter(({ price }) => price.state === 'manual' || price.state === 'synced').map((holding) => ({ holding, at: confirmedAt(holding) }));
-  const known = balances.filter(({ at }) => at > 0);
-  const old = known.filter(({ at }) => now - at > OLD_AFTER_DAYS * DAY).sort((left, right) => left.at - right.at);
-  const unknown = balances.filter(({ at }) => !at);
-  if (old.length) parts.push(`${count(old.length, 'balance')} older than ${OLD_AFTER_DAYS} days, the oldest ${Math.floor((now - old[0].at) / DAY)}${unknown.length ? `, and ${unknown.length} with no date` : ''}`);
-  else if (unknown.length) parts.push(`${count(unknown.length, 'balance')} with no date`);
-  if (known.length && !old.length && !unknown.length) parts.push(`balances from the last ${OLD_AFTER_DAYS} days`);
-
-  const text = parts.join(old.length || unknown.length || behind.length ? '. ' : ', ');
-  return { text: text && `${text[0].toUpperCase()}${text.slice(1).replace(/\. ([a-z])/g, (_, letter: string) => `. ${letter.toUpperCase()}`)}`, isOld: behind.length + old.length + unknown.length > 0, oldBalances: [...old, ...unknown].map(({ holding }) => holding) };
-}
-
 /** One line of Holdings: a holding, or the same one in several accounts. */
 export interface Row {
   key: string;
@@ -191,11 +173,16 @@ export interface Row {
   priced: Valued;
   /** null when it is a balance, not a number of units. */
   quantity: number | null;
+  /** For one unit, in the chosen currency, so that prices can be compared. */
+  unitPrice: number | null;
   native: number;
   value: number;
   cost: number | null;
   gain: number | null;
   dayShare: number | null;
+  /** The oldest of its accounts; null when nobody knows for one of them. */
+  updatedAt: number | null;
+  isOld: boolean;
 }
 
 const hasUnits = ({ asset }: Valued) => asset.autoUpdate || asset.quantity !== 1;
@@ -211,9 +198,12 @@ function toRow(key: string, items: Valued[]): Row {
   return {
     key, items, main, priced,
     quantity: items.some(hasUnits) ? items.reduce((total, { asset }) => total + asset.quantity, 0) : null,
+    unitPrice: priced.asset.quantity && items.some(hasUnits) && currentPrice != null ? Math.abs(priced.value / priced.asset.quantity) : null,
     native: items.reduce((total, { native }) => total + native, 0),
     value: items.reduce((total, { value }) => total + value, 0),
     cost: sum(({ cost }) => cost), gain: sum(({ gain }) => gain),
+    updatedAt: items.some(({ updatedAt }) => updatedAt === null) ? null : Math.min(...items.map(({ updatedAt }) => updatedAt!)),
+    isOld: items.some(({ isOld }) => isOld),
     dayShare: priced.day !== null && previousClose ? (currentPrice! - previousClose) / previousClose : null,
   };
 }
@@ -238,11 +228,11 @@ export function toRows(holdings: Valued[], isCombined: boolean): Row[] {
   return [...groups].map(([key, items]) => toRow(key, items));
 }
 
-export type SortKey = 'name' | 'quantity' | 'day' | 'value' | 'gain';
+export type SortKey = 'name' | 'quantity' | 'price' | 'value' | 'gain' | 'updated';
 export interface Sort { by: SortKey; isDown: boolean }
 
 export function sortRows(rows: Row[], { by, isDown }: Sort): Row[] {
-  const amount = (row: Row) => ({ quantity: row.quantity, day: row.dayShare, value: row.value, gain: row.gain, name: null })[by];
+  const amount = (row: Row) => ({ quantity: row.quantity, price: row.unitPrice, value: row.value, gain: row.gain, updated: row.updatedAt, name: null })[by];
   return [...rows].sort((left, right) => {
     if (by === 'name') return left.main.asset.name.localeCompare(right.main.asset.name) * (isDown ? -1 : 1);
     const [first, second] = [amount(left), amount(right)];

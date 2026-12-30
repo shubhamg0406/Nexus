@@ -3,7 +3,9 @@ import { RefreshCw } from 'lucide-react';
 import type { Asset } from '../store/db';
 import { usePortfolio } from '../store/PortfolioContext';
 import { isBseCode } from '../lib/exchanges';
-import { formatPriceDate, formatPriceTime, getPriceStatus, summarizePrices } from '../lib/priceStatus';
+import { valueHoldings } from '../lib/figures';
+import { describePrices } from '../lib/freshness';
+import { formatPriceDate, getPriceStatus, summarizePrices } from '../lib/priceStatus';
 import { getCurrentPrice, formatCurrency } from '../lib/portfolioMetrics';
 import { SHEET_PROVIDER } from '../store/priceRefresh';
 import { TickerRepairModal } from './TickerRepairModal';
@@ -12,27 +14,23 @@ import { Dialog, DialogDescription, DialogHeader, DialogTitle } from './ui/dialo
 
 /** One quiet line about prices. It opens the list of what is behind it. */
 export function PriceFreshness({ onEditAsset }: { onEditAsset?: (asset: Asset) => void }) {
-  const { assets, isRefreshing, priceNote, refreshPrices } = usePortfolio();
+  const { assets, rates, isRefreshing, priceNote, refreshPrices } = usePortfolio();
   const [isOpen, setIsOpen] = useState(false);
   // A price goes out of date without the holdings changing, so it is looked at again each minute.
   const minute = Math.floor(Date.now() / 60_000);
   const summary = useMemo(() => summarizePrices(assets), [assets, minute]);
+  const described = useMemo(() => describePrices(valueHoldings(assets, { currency: 'CAD', rates, people: [] })).text, [assets, rates, minute]);
   const tracked = summary.current.length + summary.older.length + summary.attention.length;
   if (tracked === 0) return null;
-
-  const parts = [
-    isRefreshing ? 'Updating prices…' : summary.checkedAt ? `Prices as of ${formatPriceTime(summary.checkedAt)}` : 'No up-to-date prices yet',
-    summary.older.length > 0 && !isRefreshing ? `${summary.older.length} older` : '',
-  ].filter(Boolean);
 
   return (
     <div className="text-[15px] text-mute md:text-base">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <button type="button" onClick={() => setIsOpen(true)} className="rounded text-left hover:text-slate-900 hover:underline dark:hover:text-slate-100">
-          {parts.join(' · ')}
+        <button type="button" onClick={() => setIsOpen(true)} className="min-h-11 rounded text-left hover:text-slate-900 hover:underline dark:hover:text-slate-100">
+          {isRefreshing ? 'Updating prices…' : described}
           {summary.attention.length > 0 && (
             <span className="font-medium text-warn">
-              {' · '}{summary.attention.length} need{summary.attention.length === 1 ? 's' : ''} attention
+              {', '}{summary.attention.length} need{summary.attention.length === 1 ? 's' : ''} attention
             </span>
           )}
         </button>
@@ -42,7 +40,7 @@ export function PriceFreshness({ onEditAsset }: { onEditAsset?: (asset: Asset) =
           disabled={isRefreshing}
           aria-label="Refresh prices"
           title="Refresh prices"
-          className="flex h-11 w-9 items-center justify-center rounded-lg hover:text-ink disabled:opacity-50"
+          className="flex h-11 w-11 items-center justify-center rounded-lg hover:text-ink disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
         </button>

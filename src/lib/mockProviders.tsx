@@ -239,6 +239,7 @@ export function MockApp() {
     },
     savedAssets: portfolio.assets,
     sources: portfolio.sources ?? [],
+    dailyTotals: portfolio.dailyTotals ?? [],
     saveSource: async (record) => { setPortfolio((prev) => saveSource(prev, record)); },
     applyHoldingsUpdate: async (input) => {
       const { portfolio: next, undo } = applyHoldingsUpdate(portfolio, input);

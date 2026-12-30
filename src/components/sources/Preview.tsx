@@ -213,7 +213,7 @@ export function Saved({ undo, applied, title, onDone }: { undo: HoldingsUndo; ap
   };
 
   return (
-    <Step back="Sources" onBack={onDone} title={state === 'undone' ? 'Undone' : 'Saved'} detail={title}>
+    <Step back="Update" onBack={onDone} title={state === 'undone' ? 'Undone' : 'Saved'} detail={title}>
       <p role="status" className="text-lg font-semibold">
         {state === 'undone'
           ? kept > 0 ? `Your holdings are back as they were, except ${kept} you edited since.` : 'Your holdings are back as they were.'

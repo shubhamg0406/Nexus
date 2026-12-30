@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Asset } from '../../store/db';
-import { addUp, describeFreshness, labelOf, missingRates, sortRows, splitBy, toRows, valueHoldings } from '../figures';
+import { addUp, labelOf, missingRates, sortRows, splitBy, toRows, valueHoldings } from '../figures';
 import type { Dimension } from '../figures';
-import { filterHoldings, listChips, NO_FILTER } from '../holdingsFilter';
-import { listNeeds } from '../needs';
-import type { SourceRow } from '../sources';
+import { describeAge, describePlaces, describePrices } from '../freshness';
+import { hideAmounts } from '../hideAmounts';
+import { listPoints } from '../history';
+import { filterHoldings, listChips, listOptions, NO_FILTER, TAX_LOSS, toggleFilter } from '../holdingsFilter';
+import type { HoldingsFilter } from '../holdingsFilter';
+import { change, money } from '../money';
+import { deadlineOf, listRoomReminders } from '../roomReminders';
+import type { SourceRecord } from '../sources';
 
 const NOW = Date.UTC(2026, 5, 17, 18);
 const DAY = 86_400_000;
@@ -37,7 +42,7 @@ describe('totals', () => {
     expect(assets - owed).toBeCloseTo(net, 2);
     expect(owed).toBeGreaterThan(0);
     for (const isCombined of [true, false]) expect(toRows(holdings, isCombined).reduce((sum, row) => sum + row.value, 0)).toBeCloseTo(net, 2);
-    for (const by of ['class', 'country', 'currency', 'platform', 'person'] as Dimension[]) {
+    for (const by of ['class', 'account', 'country', 'currency', 'platform', 'person'] as Dimension[]) {
       const labels = [...new Set(holdings.map((holding) => labelOf(holding, by)))];
       expect(labels.reduce((sum, label) => sum + addUp(holdings.filter((holding) => labelOf(holding, by) === label)).net, 0)).toBeCloseTo(net, 2);
       expect(splitBy(holdings, by).reduce((sum, part) => sum + part.value, 0)).toBeCloseTo(assets, 2);
@@ -51,7 +56,7 @@ describe('totals', () => {
   });
 
   it('leave a debt and a holding without a cost out of the gain', () => {
-    const totals = addUp(value([asset('A'), asset('Unknown', { costBasis: 0 }), card()]));
+    const totals = addUp(value([asset('A'), asset('Unknown', { assetClass: 'Gold', costBasis: 0 }), asset('Savings', { costBasis: 0 }), card()]));
     expect(totals).toMatchObject({ gain: 20, cost: 80, withCost: 1, withoutCost: 1 });
   });
 
@@ -83,45 +88,81 @@ describe('rows', () => {
   });
 });
 
-describe('describeFreshness', () => {
-  const describeAll = (assets: Asset[]) => describeFreshness(value(assets), [], [], NOW);
-  it('says when all is well', () => expect(describeAll([asset('A', { ticker: 'AAA' }), asset('Savings')])).toMatchObject({ text: 'Prices today, balances from the last 30 days', isOld: false }));
-  it('names the oldest price and balance, and those nobody dated', () => {
-    const { text, oldBalances } = describeAll([asset('A', { ticker: 'AAA', priceAsOf: NOW - 9 * DAY, priceCheckedAt: NOW - 9 * DAY }), asset('Savings', { lastUpdated: NOW - 46 * DAY }), asset('Home', { lastUpdated: undefined })]);
-    expect(text).toBe('1 price out of date, the oldest from Jun 8. 1 balance older than 30 days, the oldest 46, and 1 with no date');
-    expect(oldBalances.map(({ asset: { name } }) => name)).toEqual(['Savings', 'Home']);
+describe('freshness', () => {
+  const old = { priceAsOf: NOW - 9 * DAY, priceCheckedAt: NOW - 9 * DAY };
+  it('names the date of the prices, and the oldest when some are out of date', () => {
+    expect(describePrices(value([asset('A', { ticker: 'AAA' })]), NOW)).toEqual({ text: 'Prices are from today', old: 0 });
+    expect(describePrices(value([asset('A', { ticker: 'AAA', ...old }), asset('B', { ticker: 'BBB', ...old })]), NOW)).toEqual({ text: '2 prices are out of date, the oldest from Jun 8', old: 2 });
+    expect(describePrices(value([asset('Savings')]), NOW).text).toBe('');
   });
-  it('does not raise the alarm over a small value', () => expect(describeAll([asset('Savings', { currentPrice: 100_000 }), asset('Coins', { currentPrice: 20, lastUpdated: NOW - 400 * DAY })]).isOld).toBe(false));
+  it('does not raise the alarm over a small value', () => expect(describePrices(value([asset('Savings', { currentPrice: 100_000 }), asset('Coin', { ticker: 'AAA', currentPrice: 20, ...old }), asset('A', { ticker: 'AAB' })]), NOW).old).toBe(0));
+  it.each([
+    ['Savings', { lastUpdated: NOW - 91 * DAY }, true], ['Savings', { lastUpdated: NOW - 89 * DAY }, false], ['Gold', { assetClass: 'Gold', lastUpdated: NOW - 900 * DAY }, false],
+    ['Home', { assetClass: 'Real estate', lastUpdated: NOW - 300 * DAY }, false], ['Home', { assetClass: 'Real estate', lastUpdated: NOW - 370 * DAY }, true],
+  ] as Array<[string, Partial<Asset>, boolean]>)('says when a typed value is old: %s %j', (name, extra, isOld) => expect(value([asset(name, extra)])[0].isOld).toBe(isOld));
+  it('dates a quantity by the update of its place, never by a price check', () => {
+    const records: SourceRecord[] = [{ platformId: 'wealthsimple', platformName: 'Wealthsimple', owner: 'Alex', method: 'file', updatedAt: NOW - 40 * DAY }];
+    const holdings = [asset('A', { ticker: 'AAA', holdingPlatform: 'Wealthsimple', lastUpdated: NOW }), asset('B', { ticker: 'BBB', holdingPlatform: 'Webull', lastUpdated: NOW })];
+    const [known, unknown] = valueHoldings(holdings, { currency: 'CAD', rates, people: [], records, now: NOW });
+    expect(known).toMatchObject({ updatedAt: NOW - 40 * DAY, isOld: true });
+    expect(unknown).toMatchObject({ updatedAt: null, isOld: false });
+    expect(describeAge(null)).toBe('date not known');
+  });
+  it('names three places, or two and how many more', () => {
+    expect(describePlaces(['A'])).toBe('1 place needs an update: A');
+    expect(describePlaces(['A', 'B', 'C'])).toBe('3 places need an update: A, B and C');
+    expect(describePlaces(['A', 'B', 'C', 'D'])).toBe('4 places need an update: A, B and 2 more');
+  });
 });
 
-describe('listNeeds', () => {
-  const none = { due: [], nameOf: (owner: string) => owner, attention: [], oldBalances: [] };
-  it('names each thing once', () => {
-    const [savings, gold] = value([asset('Savings'), asset('Gold')]);
-    const due = [{ key: 'w', owner: 'Sam', platform: { id: 'wealthsimple', name: 'Wealthsimple' }, method: 'file', headline: 'Last updated 46 days ago', holdings: [savings.asset] }] as unknown as SourceRow[];
-    expect(listNeeds({ ...none, due, oldBalances: [savings, gold] }).map(({ title, detail }) => [title, detail])).toEqual([['Update Wealthsimple', 'Sam. Last updated 46 days ago'], ['Check 1 balance', 'Gold']]);
+describe('hidden amounts', () => {
+  it('say nothing about size or sign, and never make an unknown amount look known', () => {
+    hideAmounts(true);
+    try {
+      expect(new Set([money(5, 'CAD'), money(-9_000_000, 'CAD', 2), change(120, 'CAD')])).toEqual(new Set(['$ •••••']));
+      expect(money(Number.NaN, 'CAD')).toBe('Not known');
+    } finally { hideAmounts(false); }
+    expect(money(5, 'CAD')).toBe('$5');
   });
-  it('is empty when nothing is due', () => expect(listNeeds(none)).toEqual([]));
+});
+
+describe('listPoints', () => {
+  it('uses saved days at their own rates, for the chosen people, and today from the screen', () => {
+    const at = new Date(2026, 5, 17, 12).getTime();
+    const saved = { currency: 'USD' as const, net: 30, owed: 0, owners: [{ owner: 'Alex', net: 10, owed: 0 }, { owner: 'Sam', net: 20, owed: 0 }], rates: { CAD: 1.5, INR: 80 }, oldShare: 0 };
+    const points = listPoints([{ ...saved, day: '2026-06-15' }, { ...saved, day: '2026-06-17' }], { currency: 'CAD', isCounted: (owner) => owner === 'Alex', today: 99, now: at });
+    expect(points.map((point) => point.value)).toEqual([15, 99]);
+  });
+});
+
+describe('contribution reminders', () => {
+  it('know the last day of each period', () => {
+    expect(deadlineOf({ programCode: 'CA_RRSP', periodKey: '2026' })).toEqual(new Date(2027, 2, 1));
+    expect(deadlineOf({ programCode: 'IN_PPF', periodKey: '2026-27' })).toEqual(new Date(2027, 2, 31));
+    expect(deadlineOf({ programCode: 'CA_TFSA', periodKey: '2026' })).toBeNull();
+  });
+  it('show only close to the deadline, while there is room', () => {
+    const finance = (openingRoom: number) => ({ people: [{ id: 'p', displayName: 'Alex', sourceOwnerLabel: 'Alex' }], contributionEvents: [], roomRecords: [{ id: 'r', personId: 'p', programCode: 'CA_RRSP', periodKey: '2026', currency: 'CAD', openingRoom, adjustments: 0 }] }) as unknown as Parameters<typeof listRoomReminders>[0];
+    expect(listRoomReminders(finance(5000), new Date(2027, 1, 1).getTime())).toMatchObject([{ name: 'Alex', program: 'RRSP', remaining: 5000 }]);
+    for (const [room, day] of [[5000, new Date(2026, 11, 1)], [5000, new Date(2027, 2, 3)], [0, new Date(2027, 1, 1)]] as Array<[number, Date]>) expect(listRoomReminders(finance(room), day.getTime())).toEqual([]);
+  });
 });
 
 describe('filterHoldings', () => {
   const holdings = value([
     asset('Winner', { costBasis: 50, comments: 'Keep' }), asset('Small loss', { costBasis: 102 }), asset('Big loss', { costBasis: 200 }),
-    asset('Rupees', { currency: 'INR', country: 'India', currentPrice: 9000, costBasis: 9000, owner: 'Sam' }), card(),
+    asset('Rupees', { currency: 'INR', country: 'India', currentPrice: 9000, costBasis: 9000, owner: 'Sam' }), asset('Unknown', { assetClass: 'Gold', costBasis: 0 }), card(),
   ]);
-  const names = (change: Partial<typeof NO_FILTER>) => filterHoldings(holdings, { ...NO_FILTER, ...change }).map(({ asset: { name } }) => name);
+  const names = (filter: Partial<HoldingsFilter>) => filterHoldings(holdings, { ...NO_FILTER, ...filter }).map(({ asset: { name } }) => name);
   it.each([
-    [{ show: 'gains' as const }, ['Winner']], [{ show: 'losses' as const }, ['Small loss', 'Big loss']], [{ show: 'down5' as const }, ['Big loss']], [{ hasNotes: true }, ['Winner']],
-    [{ text: 'loss big' }, ['Big loss']], [{ text: 'sam' }, ['Rupees']], [{ valueTo: '0' }, ['Card']], [{ valueFrom: '99', valueTo: '120' }, ['Winner', 'Small loss', 'Big loss']], [{ gainFrom: '1' }, ['Winner']],
-    [{ only: { ...NO_FILTER.only, country: ['Canada'], person: ['Alex'], class: ['Credit card'] } }, ['Card']],
-  ])('%j', (change, expected) => expect(names(change)).toEqual(expected));
-  it('ranks the largest by converted value', () => {
-    const many = value([...Array.from({ length: 10 }, (_, index) => asset(`Fund ${index}`, { currentPrice: 500 })), asset('Rupees', { currency: 'INR', currentPrice: 9000 })]);
-    expect(filterHoldings(many, { ...NO_FILTER, show: 'top10' }).map(({ asset: { name } }) => name)).not.toContain('Rupees');
-  });
-  it('gives each filter a chip that removes only that one', () => {
-    const chips = listChips({ ...NO_FILTER, show: 'gains', only: { ...NO_FILTER.only, person: ['Sam'] } });
-    expect(chips.map(({ label }) => label)).toEqual(['Sam', 'Gains']);
-    expect(chips[0].without).toMatchObject({ show: 'gains', only: { person: [] } });
+    [{ only: { result: ['In profit'] } }, ['Winner']], [{ only: { result: ['At a loss'] } }, ['Small loss', 'Big loss']], [{ only: { result: [TAX_LOSS] } }, ['Big loss']], [{ only: { result: ['No purchase price'] } }, ['Unknown']],
+    [{ only: { more: ['With notes'] } }, ['Winner']], [{ text: 'keep' }, ['Winner']], [{ text: 'loss big' }, ['Big loss']], [{ text: 'sam' }, ['Rupees']],
+    [{ only: { country: ['Canada'], class: ['Credit card'] } }, ['Card']], [{ only: { country: ['Canada', 'India'], result: ['No gain or loss'] } }, ['Rupees', 'Card']],
+  ] as Array<[Partial<HoldingsFilter>, string[]]>)('%j', (filter, expected) => expect(names(filter)).toEqual(expected));
+  it('gives each filter a chip that takes only that one away', () => {
+    const filter = toggleFilter(toggleFilter(NO_FILTER, 'country', 'India'), 'result', 'In profit');
+    expect(listChips(filter)).toEqual([{ key: 'country', label: 'India' }, { key: 'result', label: 'In profit' }]);
+    expect(listChips(toggleFilter(filter, 'country', 'India'))).toEqual([{ key: 'result', label: 'In profit' }]);
+    expect(listOptions(holdings, 'country')).toEqual(['Canada', 'India']);
   });
 });

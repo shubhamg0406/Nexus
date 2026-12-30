@@ -98,6 +98,6 @@ export function getPlatform(name: string): Platform {
   const words = name.toLowerCase().split(/[^a-z0-9]+/);
   const known = PLATFORMS.find((platform) => platform.id === key || platform.aliases.some((alias) => (alias.length > 4 ? key.includes(alias) : words.includes(alias))));
   if (known) return known;
-  if (!key) return { id: '', name: 'No platform', aliases: [], method: 'hand', everyDays: HALF_YEAR, why: 'Property, gold and similar things have no file to upload.' };
+  if (!key) return { id: '', name: 'No place named', aliases: [], method: 'hand', everyDays: HALF_YEAR, why: 'Property, gold and similar things have no file to upload.' };
   return { id: key, name: name.trim(), aliases: [key], method: 'hand', everyDays: QUARTER, why: 'Nexus has no reader made for this platform.' };
 }

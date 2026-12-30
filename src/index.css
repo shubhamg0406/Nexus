@@ -19,6 +19,7 @@
   --nx-gain: #0B6B4F;
   --nx-loss: #B3261E;
   --nx-warn: #8A5200;
+  --nx-warn-soft: #FBF1E1;
   --nx-dot: #C77700;
 }
 
@@ -35,6 +36,7 @@
   --nx-gain: #6CCBA5;
   --nx-loss: #F28B82;
   --nx-warn: #E7B15C;
+  --nx-warn-soft: #33270F;
   --nx-dot: #E7A03C;
 }
 
@@ -53,5 +55,6 @@
   --color-gain: var(--nx-gain);
   --color-loss: var(--nx-loss);
   --color-warn: var(--nx-warn);
+  --color-warn-soft: var(--nx-warn-soft);
   --color-dot: var(--nx-dot);
 }

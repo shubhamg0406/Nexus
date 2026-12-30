@@ -33,8 +33,8 @@ describe('listSources', () => {
   });
   it('asks only when the usual time has passed', () => {
     const state = (days: number) => listSources({ assets: [], records: [record({ updatedAt: NOW - days * DAY })], now: NOW })[0];
-    expect(state(29)).toMatchObject({ state: 'fine' });
-    expect(state(30)).toMatchObject({ state: 'due', headline: 'Last updated 30 days ago' });
+    expect(state(34)).toMatchObject({ state: 'fine' });
+    expect(state(35)).toMatchObject({ state: 'due', headline: 'Last updated 35 days ago' });
   });
   it('says when access ends before it does', () => {
     const headline = (days: number) => listSources({ assets: [], records: [record({ platformId: 'ibkr', platformName: 'Interactive Brokers', method: 'direct', updatedAt: NOW, accessEndsAt: NOW + days * DAY })], now: NOW })[0].headline;
