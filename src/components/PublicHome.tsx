@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Wallet, ArrowRight, Sparkles, Github, BookOpen, Shield, FileText, Users, LayoutDashboard, CheckCircle2, Globe2, Server, Cloud, ExternalLink } from 'lucide-react';
 import { Button } from './ui/button';
+import { SignInNotice, useSignInButtons } from './SignInNotice';
 
 interface PublicHomeProps {
   authError: string | null;
@@ -11,7 +12,7 @@ interface PublicHomeProps {
 const REPO_URL = 'https://github.com/shubhamg0406/Nexus';
 
 const HOW_IT_WORKS = [
-  { icon: FileText, title: 'Add your assets', desc: 'Import screenshots, enter manually, or connect Upstox and Splitwise. Sample mode to explore first.' },
+  { icon: FileText, title: 'Add your assets', desc: 'Upload your spreadsheet, import screenshots, add assets by hand, or connect Upstox and Splitwise. You can explore with sample data first.' },
   { icon: Users, title: 'Family workspace', desc: 'Invite household members into a shared portfolio book. One view for everyone.' },
   { icon: LayoutDashboard, title: 'Dashboard & AI insights', desc: 'Net worth across currencies, trends over time, and ask Gemini or DeepSeek about your holdings.' },
 ];
@@ -41,6 +42,7 @@ const COMPARISON_ROWS = [
 
 export function PublicHome({ authError, onLaunch, signedOut }: PublicHomeProps) {
   const pricingRef = useRef<HTMLElement>(null);
+  const { launchFrom, messageAt } = useSignInButtons('top', authError, onLaunch);
 
   useEffect(() => {
     if (window.location.pathname === '/pricing' && pricingRef.current) {
@@ -77,14 +79,15 @@ export function PublicHome({ authError, onLaunch, signedOut }: PublicHomeProps) 
             <a href="/pricing" onClick={handlePricingNav} className="text-sm font-medium text-slate-600 hover:text-slate-900">
               Pricing
             </a>
-            <Button onClick={onLaunch} className="rounded-full bg-[#00875A] px-5 text-white hover:bg-[#007A51]">
+            <Button onClick={launchFrom('header')} className="rounded-full bg-[#00875A] px-5 text-white hover:bg-[#007A51]">
               Get Started
             </Button>
           </nav>
-          <Button onClick={onLaunch} className="rounded-full bg-[#00875A] px-4 text-white hover:bg-[#007A51] md:hidden">
+          <Button onClick={launchFrom('header')} className="rounded-full bg-[#00875A] px-4 text-white hover:bg-[#007A51] md:hidden">
             Get Started
           </Button>
         </div>
+        <SignInNotice message={messageAt('header')} className="mb-3 max-w-[calc(100%-2rem)] sm:max-w-2xl" />
       </header>
 
       <main>
@@ -111,7 +114,7 @@ export function PublicHome({ authError, onLaunch, signedOut }: PublicHomeProps) 
               Open-source wealth tracking for families who don't trust black boxes.
             </p>
             <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
-              <Button onClick={onLaunch} className="h-12 rounded-full bg-[#00875A] px-7 text-base text-white hover:bg-[#007A51]">
+              <Button onClick={launchFrom('top')} className="h-12 rounded-full bg-[#00875A] px-7 text-base text-white hover:bg-[#007A51]">
                 Get Started
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
@@ -132,22 +135,15 @@ export function PublicHome({ authError, onLaunch, signedOut }: PublicHomeProps) 
                 Read self-host guide
               </a>
             </div>
+            <SignInNotice message={messageAt('top')} className="mt-6" />
           </div>
         </section>
-
-        {authError && (
-          <div className="mx-auto max-w-6xl px-4 pb-4 sm:px-6 lg:px-8">
-            <div className="mx-auto max-w-2xl rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm text-rose-700">
-              {authError}
-            </div>
-          </div>
-        )}
 
         <section className="border-t border-slate-100 bg-slate-50/60">
           <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
             <h2 className="text-center text-2xl font-bold text-slate-900 sm:text-3xl">How it works</h2>
             <p className="mx-auto mt-3 max-w-xl text-center text-slate-600">
-              Import, connect, or manually enter your assets — then share them with your family in one workspace.
+              Upload a spreadsheet, connect an account or add assets by hand. Then share them with your family in one workspace.
             </p>
             <div className="mt-10 grid gap-6 sm:grid-cols-3">
               {HOW_IT_WORKS.map(({ icon: Icon, title, desc }, i) => (
@@ -301,7 +297,7 @@ export function PublicHome({ authError, onLaunch, signedOut }: PublicHomeProps) 
                 Deploy via Docker in minutes, or sign in with Google for the hosted version.
               </p>
               <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
-                <Button onClick={onLaunch} className="h-12 rounded-full bg-[#00875A] px-7 text-base text-white hover:bg-[#007A51]">
+                <Button onClick={launchFrom('bottom')} className="h-12 rounded-full bg-[#00875A] px-7 text-base text-white hover:bg-[#007A51]">
                   Get Started
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
@@ -315,6 +311,7 @@ export function PublicHome({ authError, onLaunch, signedOut }: PublicHomeProps) 
                   View on GitHub
                 </a>
               </div>
+              <SignInNotice message={messageAt('bottom')} className="mt-6" />
               <p className="mt-6 text-xs text-slate-400">
                 No credit card required. Open source under MIT license.
               </p>

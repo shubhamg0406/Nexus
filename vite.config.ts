@@ -92,6 +92,10 @@ export default defineConfig(({ mode }) => {
           enabled: false,
         },
         workbox: {
+          // Without these an open or restored tab keeps the old version, even after a reload, until every
+          // Nexus tab is closed. The plugin only sets them when it registers the service worker itself.
+          skipWaiting: true,
+          clientsClaim: true,
           // Sign-in and OAuth callbacks must reach the server, not the cached app shell.
           navigateFallbackDenylist: [/^\/api\//, /^\/__\//],
         },

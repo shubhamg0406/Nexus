@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Wallet, ArrowRight, CheckCircle2, Sparkles, ChevronDown, Github, BookOpen, ExternalLink, Server, Cloud, Building2, Download, Shield } from 'lucide-react';
 import { Button } from './ui/button';
+import { SignInNotice, useSignInButtons } from './SignInNotice';
 import { Dialog, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
 
 interface PricingPageProps {
+  authError?: string | null;
   onLaunch: () => void;
 }
 
@@ -118,7 +120,8 @@ function FaqItem({ question, answer }: { question: string; answer: string }) {
   );
 }
 
-export function PricingPage({ onLaunch }: PricingPageProps) {
+export function PricingPage({ authError, onLaunch }: PricingPageProps) {
+  const { launchFrom, messageAt } = useSignInButtons('header', authError, onLaunch);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
 
   return (
@@ -141,11 +144,12 @@ export function PricingPage({ onLaunch }: PricingPageProps) {
             <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-slate-600 hover:text-slate-900">
               GitHub
             </a>
-            <Button onClick={onLaunch} className="rounded-full bg-[#00875A] px-5 text-white hover:bg-[#007A51]">
+            <Button onClick={launchFrom('header')} className="rounded-full bg-[#00875A] px-5 text-white hover:bg-[#007A51]">
               Get Started
             </Button>
           </nav>
         </div>
+        <SignInNotice message={messageAt('header')} className="mb-3 max-w-[calc(100%-2rem)] sm:max-w-2xl" />
       </header>
 
       <main>
@@ -223,7 +227,7 @@ export function PricingPage({ onLaunch }: PricingPageProps) {
                   <div className="mt-8">
                     {'onClick' in tier ? (
                       <Button
-                        onClick={onLaunch}
+                        onClick={launchFrom('plan')}
                         className="w-full rounded-full bg-[#00875A] text-white hover:bg-[#007A51]"
                       >
                         {tier.cta}
@@ -240,6 +244,7 @@ export function PricingPage({ onLaunch }: PricingPageProps) {
                         <ExternalLink className="ml-2 h-4 w-4" />
                       </a>
                     )}
+                    {'onClick' in tier && <SignInNotice message={messageAt('plan')} className="mt-4" />}
                   </div>
                   {tier.popular && (
                     <div className="mt-4 text-center">
@@ -279,11 +284,12 @@ export function PricingPage({ onLaunch }: PricingPageProps) {
               Create a Nexus account, then choose hosted or self-owned setup. No credit card required.
             </p>
             <div className="mt-6 flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
-              <Button onClick={onLaunch} className="h-12 rounded-full bg-[#00875A] px-7 text-base text-white hover:bg-[#007A51]">
+              <Button onClick={launchFrom('bottom')} className="h-12 rounded-full bg-[#00875A] px-7 text-base text-white hover:bg-[#007A51]">
                 Get Started
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             </div>
+            <SignInNotice message={messageAt('bottom')} className="mt-6" />
           </div>
         </section>
       </main>
