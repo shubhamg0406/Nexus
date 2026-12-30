@@ -65,7 +65,8 @@ export function usePriceRefresh(options: {
 
   const quotes = connection?.quotes ?? NO_QUOTES;
   const rates = useMemo(() => mergeSheetRates(baseRates, quotes), [baseRates, quotes]);
-  const shownAssets = useMemo(() => applySheetQuotes(assets, quotes, rates), [assets, quotes, rates]);
+  const withDevicePrices = useCallback((rows: Asset[]) => applySheetQuotes(rows, quotes, rates), [quotes, rates]);
+  const shownAssets = useMemo(() => withDevicePrices(assets), [assets, withDevicePrices]);
 
   const storeTries = useCallback((change: (current: PriceTries) => PriceTries) => {
     const { uid: currentUid } = latest.current;
@@ -212,5 +213,5 @@ export function usePriceRefresh(options: {
     disconnect,
   }), [connect, connection, disconnect]);
 
-  return { shownAssets, rates, isRefreshing, priceNote: note, refreshPrices, refreshRow, retrySoon, priceSheet };
+  return { shownAssets, withDevicePrices, rates, isRefreshing, priceNote: note, refreshPrices, refreshRow, retrySoon, priceSheet };
 }
