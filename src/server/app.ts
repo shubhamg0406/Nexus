@@ -9,6 +9,7 @@ import { createSharedIntegrationsRouter } from './integrations/sharedRoutes.js';
 import { createCasRouter } from './providers/cas/casRoutes.js';
 import { createScreenshotRouter } from './providers/screenshot/screenshotRoutes.js';
 import { createUpstoxRouter } from './providers/upstox/upstoxRoutes.js';
+import { createIbkrRouter } from './providers/ibkr/ibkrRoutes.js';
 import { createSetupStatusRouter } from './setup/setupStatusRoutes.js';
 import { createSplitwiseRouter } from './splitwise/splitwiseRoutes.js';
 import { getStorageAdapterAsync } from './storage/index.js';
@@ -62,6 +63,8 @@ export function createApiApp() {
     ['/api/splitwise/sync', '/api/integrations/splitwise/sync', '/api/connections/upstox/refresh', '/api/upstox/refresh', '/api/integrations/shared/refresh'],
     rateLimit({ max: 20, windowMs: 10 * MINUTE }),
   );
+  // Interactive Brokers itself allows ten requests a minute.
+  app.use('/api/connections/ibkr', rateLimit({ max: 20, windowMs: MINUTE }));
   app.use('/api/user/account', rateLimit({ max: 10, windowMs: 60 * MINUTE }));
 
   app.use('/api', express.json({ limit: '2mb' }));
@@ -82,6 +85,7 @@ export function createApiApp() {
   app.use(['/api/splitwise', '/api/integrations/splitwise'], createSplitwiseRouter());
   app.use('/api/integrations', createSharedIntegrationsRouter());
   app.use(['/api/connections/upstox', '/api/upstox'], createUpstoxRouter());
+  app.use('/api/connections/ibkr', createIbkrRouter());
   app.use(['/api/connections/screenshot', '/api/import'], createScreenshotRouter());
   app.use(['/api/connections/cas', '/api/cas'], createCasRouter());
   app.use('/api/ai', createAiRouter());

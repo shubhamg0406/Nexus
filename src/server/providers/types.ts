@@ -1,4 +1,4 @@
-export type ExternalProvider = 'upstox' | 'groww' | 'canada_aggregator';
+export type ExternalProvider = 'upstox' | 'groww' | 'canada_aggregator' | 'ibkr';
 
 export type ExternalConnectionStatus =
   | 'connected'
@@ -22,6 +22,8 @@ export type ExternalConnection = {
   tokenBlob?: Record<string, unknown>;
   scopes?: string[];
   connectedAt: number;
+  /** When access ends by itself, when the provider lets the user choose. */
+  accessEndsAt?: number;
   updatedAt: number;
   lastSyncAt?: number;
   lastSuccessfulSyncAt?: number;

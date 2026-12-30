@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PriceProviderSettings } from '../lib/api';
 import { applySheetQuotes, refreshAssetPrices, SHEET_PROVIDER } from './priceRefresh';
-import { getPriceStatus, needsPriceRefresh } from '../lib/priceStatus';
+import { getPriceStatus, isForPerson, needsPriceRefresh } from '../lib/priceStatus';
 import { listSheetSymbols, mergeSheetRates, type SheetQuotes } from '../lib/priceSheet';
 import {
   PriceSheetError, forgetGoogleToken, getGoogleClientId, getPriceSheetUrl, hasGoogleToken, openPriceSheet, preloadGoogleSignIn, readPriceSheet,
   requestGoogleToken,
 } from '../lib/priceSheetClient';
 import { readPriceSheetConnection, savePriceSheetConnection, type PriceSheetConnection } from '../lib/priceSheetStorage';
+import { isWaiting, readPriceTries, savePriceTries, type PriceTries } from './priceTries';
 import type { Asset } from './db';
 
 type Rates = Record<string, number> | null;
@@ -21,8 +22,6 @@ export interface PriceSheetState {
 }
 
 const NO_QUOTES: SheetQuotes = {};
-/** How long a row waits before Nexus looks it up again by itself. */
-const AUTO_RETRY_MS = 30 * 60 * 1000;
 const AUTO_CHECK_MS = 5 * 60 * 1000;
 
 export function usePriceRefresh(options: {
@@ -46,7 +45,7 @@ export function usePriceRefresh(options: {
   const connectionRef = useRef(connection);
   const runs = useRef<Promise<void>>(Promise.resolve());
   const pendingRuns = useRef(0);
-  const triedAt = useRef(new Map<string, number>());
+  const tries = useRef<PriceTries>({});
 
   const storeConnection = useCallback((next: PriceSheetConnection | null) => {
     connectionRef.current = next;
@@ -58,7 +57,7 @@ export function usePriceRefresh(options: {
     const saved = uid && getGoogleClientId() ? readPriceSheetConnection(uid) : null;
     connectionRef.current = saved;
     setConnection(saved);
-    triedAt.current.clear();
+    tries.current = uid ? readPriceTries(uid) : {};
     if (saved) preloadGoogleSignIn().catch(() => {});
     // The next person to sign in on this device must not inherit the Google session.
     return forgetGoogleToken;
@@ -67,6 +66,13 @@ export function usePriceRefresh(options: {
   const quotes = connection?.quotes ?? NO_QUOTES;
   const rates = useMemo(() => mergeSheetRates(baseRates, quotes), [baseRates, quotes]);
   const shownAssets = useMemo(() => applySheetQuotes(assets, quotes, rates), [assets, quotes, rates]);
+
+  const storeTries = useCallback((change: (current: PriceTries) => PriceTries) => {
+    const { uid: currentUid } = latest.current;
+    // Another tab may have looked some prices up since this one last read the list.
+    tries.current = change(currentUid ? { ...tries.current, ...readPriceTries(currentUid) } : tries.current);
+    if (currentUid) savePriceTries(currentUid, tries.current);
+  }, []);
 
   /** Runs one refresh after another, so two never write the sheet or the portfolio at once. */
   const enqueue = useCallback((run: () => Promise<void>) => {
@@ -104,9 +110,18 @@ export function usePriceRefresh(options: {
   }, [storeConnection]);
 
   /** Google first when connected, then the ordinary sources for every row Google did not price. */
-  const refreshRows = useCallback((ids: Set<string>, tokenRequest: Promise<string> | null, force = false) => {
+  const refreshRows = useCallback((ids: Set<string>, tokenRequest: Promise<string> | null, { force = false, isAutomatic = false } = {}) => {
     const startedAt = Date.now();
-    for (const id of ids) triedAt.current.set(id, startedAt);
+    // Counted as a miss until a good price arrives, so a visit that ends midway still waits next time.
+    storeTries((current) => ({
+      ...Object.fromEntries(latest.current.assets.filter((asset) => current[asset.id]).map((asset) => [asset.id, current[asset.id]])),
+      ...Object.fromEntries([...ids].map((id) => [id, { at: startedAt, misses: (current[id]?.misses ?? 0) + 1 }])),
+    }));
+    const forgetMisses = (priced: Set<string>) => storeTries((current) => {
+      const next = { ...current };
+      for (const id of priced) if (next[id]) next[id] = { ...next[id], misses: 0 };
+      return next;
+    });
     // Handled in `readSheet`; without this, a refusal while another run is going would be reported as unhandled.
     tokenRequest?.catch(() => {});
     return enqueue(async () => {
@@ -120,12 +135,17 @@ export function usePriceRefresh(options: {
           .filter((asset) => asset.priceProvider === SHEET_PROVIDER && (asset.priceCheckedAt ?? 0) >= startedAt && getPriceStatus(asset).state === 'current')
           .map((asset) => asset.id)
         : []);
+      if (isPricedByGoogle.size > 0) forgetMisses(isPricedByGoogle);
       const currentRates = await loadRates() ?? savedRates;
       const rows = saved.filter((asset) => ids.has(asset.id) && !isPricedByGoogle.has(asset.id));
       if (rows.length === 0) return;
-      await savePrices(await refreshAssetPrices(rows, currentRates, settings, force));
+      // A person's own keys have small free limits, so only a tap may use them.
+      const usable = isAutomatic ? { ...settings, alphaVantageApiKey: '', finnhubApiKey: '' } : settings;
+      const refreshed = await refreshAssetPrices(rows, currentRates, usable, force);
+      forgetMisses(new Set(refreshed.filter((asset) => !needsPriceRefresh(asset)).map((asset) => asset.id)));
+      await savePrices(refreshed);
     });
-  }, [enqueue, readSheet]);
+  }, [enqueue, readSheet, storeTries]);
 
   /** From a tap, so that Google may show its sign-in window when the last session ended. */
   const refreshPrices = useCallback(() => {
@@ -133,7 +153,7 @@ export function usePriceRefresh(options: {
     return refreshRows(new Set(latest.current.assets.filter((asset) => asset.autoUpdate).map((asset) => asset.id)), tokenRequest);
   }, [refreshRows]);
 
-  const refreshRow = useCallback((id: string) => refreshRows(new Set([id]), null, true), [refreshRows]);
+  const refreshRow = useCallback((id: string) => refreshRows(new Set([id]), null, { force: true }), [refreshRows]);
 
   const connect = useCallback(async () => {
     setNote(null);
@@ -152,9 +172,9 @@ export function usePriceRefresh(options: {
     storeConnection(null);
     setNote(null);
     // The saved prices show again, so look the old ones up now.
-    triedAt.current.clear();
+    storeTries(() => ({}));
     setTick((value) => value + 1);
-  }, [storeConnection]);
+  }, [storeConnection, storeTries]);
 
   useEffect(() => {
     if (!ready) return;
@@ -170,18 +190,20 @@ export function usePriceRefresh(options: {
   useEffect(() => {
     if (!ready || document.hidden || pendingRuns.current > 0) return;
     const now = Date.now();
-    const due = shownAssets.filter((asset) => needsPriceRefresh(asset, now) && now - (triedAt.current.get(asset.id) ?? 0) > AUTO_RETRY_MS);
+    if (latest.current.uid) tries.current = { ...tries.current, ...readPriceTries(latest.current.uid) };
+    const due = shownAssets.filter((asset) => needsPriceRefresh(asset, now) && !isWaiting(tries.current, asset.id, now, isForPerson(asset)));
     if (due.length === 0) return;
     void refreshRows(
       new Set(due.map((asset) => asset.id)),
       connectionRef.current && hasGoogleToken() ? requestGoogleToken() : null,
+      { isAutomatic: true },
     );
   }, [ready, refreshRows, shownAssets, tick, isRefreshing]);
 
   /** Lets an edited row be looked up at once instead of at the next check. */
   const retrySoon = useCallback((id: string) => {
-    triedAt.current.delete(id);
-  }, []);
+    storeTries(({ [id]: _tried, ...others }) => others);
+  }, [storeTries]);
 
   const priceSheet = useMemo<PriceSheetState>(() => ({
     status: !getGoogleClientId() ? 'unavailable' : connection ? 'connected' : 'off',

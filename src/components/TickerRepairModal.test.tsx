@@ -23,7 +23,7 @@ it('prices an uncertain fund only after the user picks the plan', async () => {
       error: 'Confirm which fund this is', provider: 'amfi', currency: 'INR', normalizedTicker: 'MUTF_IN:SAMP_FUND_1',
       candidates: [
         { schemeCode: '900001', name: 'Sample Fund - Direct Plan - Growth', nav: 50, date: '28-Dec-2026' },
-        { schemeCode: '900002', name: 'Sample Fund - Regular Plan - Growth', nav: 45, date: '28-Dec-2026' },
+        { schemeCode: '900002', name: 'Sample Fund - Regular Plan - Growth', nav: 45, date: '28-Dec-2026', asOf: 1000 },
       ],
     }),
   }));
@@ -41,5 +41,7 @@ it('prices an uncertain fund only after the user picks the plan', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(updateAsset).toHaveBeenCalledWith(expect.objectContaining({
     ticker: 'AMFI:900002', currentPrice: 45, priceProvider: 'amfi', priceSourceCurrency: 'INR',
+    // The day of the NAV, not the day it was picked.
+    priceAsOf: 1000,
   })));
 });

@@ -1,6 +1,7 @@
 import { DEFAULT_PRICE_PROVIDER_SETTINGS } from '../lib/api';
 import type { Asset, AssetClassDef } from './db';
 import { normalizeHouseholdFinance, type HouseholdFinanceState } from '../lib/householdFinance';
+import type { HoldingsUpdateRecord, RestorePoint, SourceRecord } from '../lib/sources';
 
 export type PortfolioCurrency = 'CAD' | 'INR' | 'USD';
 export type PortfolioBaseCurrency = PortfolioCurrency | 'ORIGINAL';
@@ -16,6 +17,8 @@ export interface PortfolioSummary {
   name: string;
   ownerEmail: string;
   isPersonal: boolean;
+  /** Kept on this device only, and in no total. */
+  isTest?: boolean;
 }
 
 export function isLegacySelfPortfolioCandidate<
@@ -95,6 +98,9 @@ export interface PortfolioDocument {
   isPersonal?: boolean;
   supersededByPortfolioId?: string;
   householdFinance?: HouseholdFinanceState;
+  sources?: SourceRecord[];
+  holdingsUpdates?: HoldingsUpdateRecord[];
+  restorePoints?: RestorePoint[];
   priceProviderSettings: typeof DEFAULT_PRICE_PROVIDER_SETTINGS;
   updatedAt?: unknown;
 }
@@ -218,6 +224,9 @@ export function normalizePortfolio(data: Partial<PortfolioDocument>): PortfolioD
     isPersonal: Boolean(data.isPersonal),
     supersededByPortfolioId: typeof data.supersededByPortfolioId === 'string' ? data.supersededByPortfolioId : undefined,
     householdFinance: normalizeHouseholdFinance(data.householdFinance),
+    ...(Array.isArray(data.sources) ? { sources: data.sources } : {}),
+    ...(Array.isArray(data.holdingsUpdates) ? { holdingsUpdates: data.holdingsUpdates } : {}),
+    ...(Array.isArray(data.restorePoints) ? { restorePoints: data.restorePoints } : {}),
     priceProviderSettings: {
       ...DEFAULT_PRICE_PROVIDER_SETTINGS,
       ...(data.priceProviderSettings || {}),

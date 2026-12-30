@@ -1,6 +1,7 @@
 import { fetchAutoMatchedPriceForAsset, fetchGoldSystemQuote, type PriceFetchResult, type PriceProviderSettings } from '../lib/api';
 import { getFxRate } from '../lib/fx';
 import { getMarket, getMarketDate } from '../lib/marketCalendar';
+import { parseListing } from '../lib/exchanges';
 import { applyPriceFormula } from '../lib/priceFormula';
 import { getSheetQuoteMismatch, getSheetSymbol, type SheetQuotes } from '../lib/priceSheet';
 import type { Asset } from './db';
@@ -34,7 +35,7 @@ export async function refreshAssetPrices(
     if (!asset.ticker) return fetchGoldSystemQuote();
     const key = [asset.ticker, asset.name, asset.assetClass, asset.country, asset.preferredPriceProvider ?? '']
       .map((part) => part.trim().toUpperCase()).join('::');
-    const request = inFlight.get(key) ?? fetchAutoMatchedPriceForAsset(asset, settings);
+    const request = inFlight.get(key) ?? fetchAutoMatchedPriceForAsset(asset, settings).then((result) => tryNeo(asset, result, settings));
     inFlight.set(key, request);
     return request;
   };
@@ -48,6 +49,21 @@ export async function refreshAssetPrices(
       return failLookup(asset, 'temporary', error instanceof Error ? error.message : `Price refresh failed for ${asset.ticker}.`);
     }
   });
+}
+
+/** How far a price on the other exchange may be from the last known one. */
+const NEO_TOLERANCE = 0.25;
+
+/**
+ * Canadian receipts of U.S. companies are often written as Toronto listings (`TSE:GOOG`) but trade on NEO.
+ * The price there counts only in Canadian dollars and near the known one; the U.S. share is never used.
+ */
+async function tryNeo(asset: Asset, result: PriceFetchResult, settings: PriceProviderSettings): Promise<PriceFetchResult> {
+  const listing = parseListing(asset.ticker ?? '');
+  if (result.price != null || result.issue !== 'not_found' || listing?.exchange !== 'TSE' || asset.currency !== 'CAD' || !asset.currentPrice) return result;
+  const other = await fetchAutoMatchedPriceForAsset({ ...asset, ticker: `NEOE:${listing.symbol}` }, settings).catch(() => null);
+  const isClose = other?.price != null && Math.abs(other.price / asset.currentPrice - 1) <= NEO_TOLERANCE;
+  return isClose && other.currency === 'CAD' ? other : result;
 }
 
 function failLookup(asset: Asset, issue: Asset['priceIssue'], message: string | undefined): Asset {
@@ -72,8 +88,8 @@ function applyQuote(asset: Asset, result: PriceFetchResult, rates: Rates): Asset
   return {
     ...asset,
     ...converted,
-    // A source without its own time has just answered with its latest price.
-    priceAsOf: result.asOf ?? now,
+    // A source that does not say when leaves the date unknown: it may have answered with an old price.
+    priceAsOf: result.asOf ?? undefined,
     priceCheckedAt: now,
     lastUpdated: now,
     priceFetchStatus: 'success',

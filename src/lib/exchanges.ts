@@ -83,6 +83,12 @@ export function parseListing(ticker: string): Listing | null {
   return null;
 }
 
+/** `BOM:500001`: BSE's own number for a stock. Yahoo does not know all of them, so a miss does not mean a typo. */
+export function isBseCode(ticker?: string) {
+  const listing = parseListing(ticker ?? '');
+  return listing?.exchange === 'BOM' && /^\d{6}$/.test(listing.symbol);
+}
+
 /** The provider's own symbol for a listing, or null when it cannot price that exchange. */
 export function getProviderSymbol(listing: Listing, provider: QuoteProvider): string | null {
   if (!listing.supported) return null;

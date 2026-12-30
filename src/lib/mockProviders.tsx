@@ -16,6 +16,8 @@ import {
   linkPersonToMember as linkFinancePersonToMember,
   upsertRoomRecord as upsertFinanceRoomRecord,
 } from './householdFinance';
+import { copyForTest, TEST_PORTFOLIO_ID, TEST_SUMMARY } from '../store/testPortfolio';
+import { applyHoldingsUpdate, saveSource, undoHoldingsUpdate } from './sources';
 
 const MOCK_USER = {
   uid: 'mock-user-1',
@@ -51,7 +53,19 @@ const MOCK_PORTFOLIO_DOC: PortfolioDocument = {
     { id: 'asset-9', name: 'Primary Residence', quantity: 1, costBasis: 650000, currency: 'CAD', owner: 'Demo User', country: 'Canada', assetClass: 'Real Estate', autoUpdate: false, currentPrice: 685000, priceFetchStatus: 'success' },
     { id: 'asset-10', name: 'PPF Account', quantity: 1, costBasis: 150000, currency: 'INR', owner: 'Demo User', country: 'India', assetClass: 'Fixed Income', autoUpdate: false, currentPrice: 162000, priceFetchStatus: 'success' },
     { id: 'asset-11', name: 'NPS Tier 1', quantity: 1, costBasis: 80000, currency: 'INR', owner: 'Partner', country: 'India', assetClass: 'Fixed Income', autoUpdate: false, currentPrice: 88000, priceFetchStatus: 'success' },
+    { id: 'asset-12', name: 'iShares Core Equity ETF', ticker: 'TSE:XEQT', quantity: 120, costBasis: 3300, currency: 'CAD', owner: 'Partner', country: 'Canada', assetClass: 'TFSA', autoUpdate: true, currentPrice: 34.1, priceAsOf: Date.now(), priceCheckedAt: Date.now(), holdingPlatform: 'Wealthsimple' },
+    { id: 'asset-13', name: 'Example Pipeline Inc', ticker: 'TSE:EPL', quantity: 80, costBasis: 3900, currency: 'CAD', owner: 'Partner', country: 'Canada', assetClass: 'TFSA', autoUpdate: true, currentPrice: 60, priceAsOf: Date.now(), priceCheckedAt: Date.now(), holdingPlatform: 'Wealthsimple' },
+    { id: 'asset-14', name: 'Example Shops Inc', ticker: 'TSE:ESH', quantity: 12, costBasis: 1100, currency: 'CAD', owner: 'Partner', country: 'Canada', assetClass: 'TFSA', autoUpdate: true, currentPrice: 140, priceAsOf: Date.now(), priceCheckedAt: Date.now(), holdingPlatform: 'Wealthsimple' },
+    { id: 'asset-15', name: 'Workplace pension', quantity: 1, costBasis: 21000, currency: 'CAD', owner: 'Demo User', country: 'Canada', assetClass: 'Pension', autoUpdate: false, currentPrice: 24800, holdingPlatform: 'Sun Life' },
+    { id: 'asset-16', name: 'Pension growth fund', quantity: 1, costBasis: 8000, currency: 'CAD', owner: 'Demo User', country: 'Canada', assetClass: 'Pension', autoUpdate: false, currentPrice: 9150, holdingPlatform: 'Sun Life' },
+    { id: 'asset-17', name: 'U.S. dollar cash', quantity: 1, costBasis: 900, currency: 'USD', owner: 'Demo User', country: 'Canada', assetClass: 'Cash', autoUpdate: false, currentPrice: 900, holdingPlatform: 'Interactive Brokers' },
+    { id: 'asset-18', name: 'Example Fund', quantity: 40, costBasis: 1600, currency: 'CAD', owner: 'Partner', country: 'Canada', assetClass: 'Mutual fund', autoUpdate: false, currentPrice: 44, holdingPlatform: 'Webull' },
   ] as Asset[],
+  sources: [
+    { platformId: 'wealthsimple', platformName: 'Wealthsimple', owner: 'Partner', method: 'file', updatedAt: Date.now() - 46 * 86_400_000 },
+    { platformId: 'ibkr', platformName: 'Interactive Brokers', owner: 'Demo User', method: 'direct', updatedAt: Date.now() - 86_400_000, accessEndsAt: Date.now() + 9 * 86_400_000, connectedUid: 'mock-user-1' },
+    { platformId: 'sunlife', platformName: 'Sun Life', owner: 'Demo User', method: 'hand', updatedAt: Date.now() - 32 * 86_400_000 },
+  ],
   assetClasses: [
     { id: 'ac-1', country: 'Canada', name: 'US Total Market ETF' },
     { id: 'ac-2', country: 'Canada', name: 'International Equity ETF' },
@@ -92,8 +106,12 @@ const noop = async () => {};
 export function MockApp() {
   const [user, setUser] = useState<User | null>(MOCK_USER);
   const [sheetConnected, setSheetConnected] = useState(false);
-  const [portfolio, setPortfolio] = useState<PortfolioDocument>(MOCK_PORTFOLIO_DOC);
+  const [mainPortfolio, setMainPortfolio] = useState<PortfolioDocument>(MOCK_PORTFOLIO_DOC);
+  const [testPortfolio, setTestPortfolio] = useState<PortfolioDocument | null>(null);
   const [activePortfolioId, setActivePortfolioIdState] = useState<string | null>(MOCK_PORTFOLIO_ID);
+  const isTestPortfolio = activePortfolioId === TEST_PORTFOLIO_ID && testPortfolio !== null;
+  const portfolio = isTestPortfolio ? testPortfolio : mainPortfolio;
+  const setPortfolio = (isTestPortfolio ? setTestPortfolio : setMainPortfolio) as React.Dispatch<React.SetStateAction<PortfolioDocument>>;
   const [userProviderOverrides, setUserProviderOverrides] = useState<UserProviderOverrides>(DEFAULT_USER_PROVIDER_OVERRIDES);
   const [userBrokerConnections, setUserBrokerConnections] = useState<UserBrokerConnections>(DEFAULT_BROKER_CONNECTIONS);
 
@@ -139,7 +157,7 @@ export function MockApp() {
     assets: mergedAssets,
     assetClasses: portfolio.assetClasses,
     members: portfolio.members,
-    portfolios: MOCK_SUMMARIES,
+    portfolios: testPortfolio ? [...MOCK_SUMMARIES, TEST_SUMMARY] : MOCK_SUMMARIES,
     activePortfolioId,
     setActivePortfolioId: setActivePortfolioIdState,
     currentUserRole,
@@ -183,7 +201,7 @@ export function MockApp() {
       });
     },
     sharedIntegrationMembers: [],
-    membersWaitingToJoin: ['partner@nexus.local'],
+    membersWaitingToJoin: isTestPortfolio ? [] : ['partner@nexus.local'],
     refreshSharedIntegrations: noop,
     disconnectMemberIntegration: async () => {},
     refreshMemberIntegration: async () => {},
@@ -218,6 +236,32 @@ export function MockApp() {
     importAssets: async (assets) => {
       setPortfolio((prev) => ({ ...prev, assets }));
     },
+    savedAssets: portfolio.assets,
+    sources: portfolio.sources ?? [],
+    saveSource: async (record) => { setPortfolio((prev) => saveSource(prev, record)); },
+    applyHoldingsUpdate: async (input) => {
+      const { portfolio: next, undo } = applyHoldingsUpdate(portfolio, input);
+      setPortfolio(next);
+      return undo;
+    },
+    undoHoldingsUpdate: async (undo) => {
+      const { portfolio: next, kept } = undoHoldingsUpdate(portfolio, undo);
+      setPortfolio(next);
+      return kept;
+    },
+    restorePoints: portfolio.restorePoints ?? [],
+    isTestPortfolio,
+    tryInTestPortfolio: async (input) => {
+      const { portfolio: next, undo } = applyHoldingsUpdate(copyForTest(mainPortfolio, MOCK_USER), input);
+      setTestPortfolio(next);
+      setActivePortfolioIdState(TEST_PORTFOLIO_ID);
+      return undo;
+    },
+    closeTestPortfolio: () => setActivePortfolioIdState(MOCK_PORTFOLIO_ID),
+    removeTestPortfolio: async () => {
+      setActivePortfolioIdState(MOCK_PORTFOLIO_ID);
+      setTestPortfolio(null);
+    },
     importAssetClasses: async (classes) => {
       setPortfolio((prev) => ({ ...prev, assetClasses: classes }));
     },
@@ -250,7 +294,7 @@ export function MockApp() {
     accessError: null,
     importProgress: EMPTY_PROGRESS,
     setImportProgress: () => {},
-  }), [mergedAssets, portfolio, activePortfolioId, currentUserRole, userProviderOverrides, userBrokerConnections, sheetConnected]);
+  }), [mergedAssets, portfolio, mainPortfolio, testPortfolio, activePortfolioId, currentUserRole, userProviderOverrides, userBrokerConnections, sheetConnected]);
 
   const MockMainApp = lazy(() => import('../App').then((m) => ({ default: m.MainApp })));
 

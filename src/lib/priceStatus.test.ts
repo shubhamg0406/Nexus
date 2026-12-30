@@ -45,6 +45,8 @@ describe('getPriceStatus', () => {
   it.each([
     ['no ticker', { ticker: '' }, 'Add ticker'],
     ['an unknown ticker', { priceIssue: 'not_found' }, 'Check ticker'],
+    ['a BSE code without a source', { ticker: 'BOM:599999', priceIssue: 'not_found' }, 'Enter price'],
+    ['a BSE name that is unknown', { ticker: 'BOM:SAMPLE', priceIssue: 'not_found' }, 'Check ticker'],
     ['an unsupported exchange', { priceIssue: 'unsupported' }, 'Change ticker'],
     ['an unconfirmed fund', { priceIssue: 'confirm_fund' }, 'Choose fund'],
     ['a price that failed for weeks', { priceAsOf: at('2026-11-20T21:00:00Z'), priceFetchStatus: 'failed', priceIssue: 'temporary' }, 'Check ticker'],
