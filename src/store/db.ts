@@ -44,6 +44,8 @@ export interface Asset {
   positionSide?: 'long' | 'short' | 'unknown';
   hiddenFromDashboard?: boolean;
   possibleDuplicateOf?: string;
+  /** What a platform's file calls this holding (`isin:…`, `symbol:…`), so the next file finds it. */
+  statementIds?: string[];
   splitwiseOriginalBreakdown?: Array<{ currency: string; amount: number }>;
   splitwiseConvertedCurrency?: 'CAD' | 'INR' | 'USD';
   splitwiseConversionNote?: string;
