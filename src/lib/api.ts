@@ -1,3 +1,10 @@
+import {
+  getExpectedQuoteCurrencies,
+  getProviderSymbol,
+  getQuoteMismatch,
+  isIndianFundTicker,
+  parseListing,
+} from './exchanges.js';
 import { fetchWithTimeout } from './fetchWithTimeout.js';
 
 export type PriceProvider = 'yahoo' | 'alphavantage' | 'finnhub';
@@ -18,6 +25,15 @@ export interface PriceFetchResult {
   currency?: string;
   sourceUrl?: string;
   error?: string;
+  /** Indian funds that might be this holding; the user has to pick one before it can be priced. */
+  candidates?: FundCandidate[];
+}
+
+export interface FundCandidate {
+  schemeCode: string;
+  name: string;
+  nav: number;
+  date: string;
 }
 
 interface CachedPriceResult {
@@ -111,16 +127,32 @@ export async function fetchPriceWithFallback(ticker: string, settings: PriceProv
   return fetchPriceWithProviderOrder(ticker, [settings.primaryProvider, settings.secondaryProvider], settings);
 }
 
+interface PricedAsset {
+  ticker?: string;
+  name: string;
+  assetClass: string;
+  country: string;
+  preferredPriceProvider?: PriceProvider;
+}
+
 export async function fetchAutoMatchedPriceForAsset(
-  asset: {
-    ticker?: string;
-    name: string;
-    assetClass: string;
-    country: string;
-    preferredPriceProvider?: PriceProvider;
-  },
+  asset: PricedAsset,
   settings: PriceProviderSettings = DEFAULT_PRICE_PROVIDER_SETTINGS,
-) {
+): Promise<PriceFetchResult> {
+  const result = await lookUpPriceForAsset(asset, settings);
+  return rejectMismatchedQuote(result, asset.ticker || '', result.provider === 'amfi' ? 'India' : asset.country);
+}
+
+/** Drops a quote that cannot belong to the holding, so the saved price stays. */
+function rejectMismatchedQuote(result: PriceFetchResult, ticker: string, country?: string): PriceFetchResult {
+  if (result.price == null) return result;
+  const error = result.price > 0
+    ? getQuoteMismatch(ticker, result.currency, country)
+    : `No usable price was returned for ${ticker}.`;
+  return error ? { ...result, price: null, previousClose: null, error } : result;
+}
+
+async function lookUpPriceForAsset(asset: PricedAsset, settings: PriceProviderSettings): Promise<PriceFetchResult> {
   const ticker = asset.ticker?.trim() || '';
   if (!ticker) {
     return {
@@ -154,6 +186,7 @@ export async function fetchAutoMatchedPriceForAsset(
       currency: typeof data?.currency === 'string' ? data.currency : undefined,
       sourceUrl: typeof data?.sourceUrl === 'string' ? data.sourceUrl : undefined,
       error: typeof data?.error === 'string' ? data.error : data ? undefined : failure,
+      ...(Array.isArray(data?.candidates) ? { candidates: data.candidates as FundCandidate[] } : {}),
     } satisfies PriceFetchResult;
 
     // The server already tried Yahoo, so only the user's own keys are left to try.
@@ -226,6 +259,7 @@ function isProviderConfigured(provider: PriceProvider, settings: PriceProviderSe
 function shouldAutoMatchWithServer(asset: { ticker?: string; assetClass: string; country: string }) {
   const ticker = asset.ticker?.trim() || '';
   return (
+    ticker.includes(':') ||
     isIndianMutualFundAsset(asset.assetClass, asset.country, ticker) ||
     isIndianStockAsset(asset.assetClass, asset.country, ticker) ||
     isMassiveCandidateTicker(ticker) ||
@@ -238,12 +272,23 @@ export async function fetchStockPrice(
   provider: PriceProvider,
   settings: PriceProviderSettings = DEFAULT_PRICE_PROVIDER_SETTINGS,
 ): Promise<PriceFetchResult> {
+  const result = await fetchQuoteFromProvider(ticker, provider, settings);
+  // Alpha Vantage and Finnhub quotes do not state a currency; the exchange decides it.
+  const currency = provider === 'yahoo' ? result.currency : getExpectedQuoteCurrencies(ticker)?.[0] ?? result.currency;
+  return rejectMismatchedQuote({ ...result, currency }, ticker);
+}
+
+async function fetchQuoteFromProvider(
+  ticker: string,
+  provider: PriceProvider,
+  settings: PriceProviderSettings,
+): Promise<PriceFetchResult> {
   const normalizedTicker = normalizeTickerForProvider(ticker, provider);
   if (!normalizedTicker) {
     return {
       price: null,
       provider,
-      error: `Ticker format not recognized for ${provider}. ${getTickerRecommendation(ticker, provider)}`,
+      error: getTickerRecommendation(ticker, provider),
     };
   }
 
@@ -273,76 +318,16 @@ export async function fetchStockPrice(
   }
 }
 
-const EXCHANGE_BY_TRAILING_CODE: Record<string, string> = { TO: 'TSE', V: 'CVE', NS: 'NSE', BO: 'BOM' };
-
+/** The provider's symbol for a ticker, or '' when the provider cannot price that exchange. */
 export function normalizeTickerForProvider(ticker: string, provider: PriceProvider) {
-  const rawTicker = ticker.trim();
-  if (!rawTicker) return '';
-  if (!rawTicker.includes(':')) {
-    return rawTicker;
-  }
-
-  const [left, right] = rawTicker.split(':').map((part) => part.trim());
-  if (!left || !right) return rawTicker;
-
-  // `XIC:TO` is the same listing as `TSE:XIC`.
-  const trailingExchange = EXCHANGE_BY_TRAILING_CODE[right.toUpperCase()];
-  const symbol = trailingExchange ? left : right;
-  const upperExchange = trailingExchange ?? left.toUpperCase();
-  const mappingByProvider: Record<PriceProvider, Record<string, string>> = {
-    yahoo: {
-      NASDAQ: symbol,
-      NYSE: symbol,
-      AMEX: symbol,
-      NSE: `${symbol}.NS`,
-      BOM: `${symbol}.BO`,
-      TSE: `${symbol}.TO`,
-      CVE: `${symbol}.V`,
-      LON: `${symbol}.L`,
-      FRA: `${symbol}.F`,
-      TYO: `${symbol}.T`,
-    },
-    alphavantage: {
-      NASDAQ: symbol,
-      NYSE: symbol,
-      AMEX: symbol,
-      NSE: `${symbol}.NSE`,
-      BOM: `${symbol}.BSE`,
-      TSE: `${symbol}.TO`,
-      CVE: `${symbol}.V`,
-      LON: `${symbol}.LON`,
-      FRA: `${symbol}.FRA`,
-      TYO: `${symbol}.TYO`,
-    },
-    finnhub: {
-      NASDAQ: symbol,
-      NYSE: symbol,
-      AMEX: symbol,
-      NSE: `${symbol}.NS`,
-      BOM: `${symbol}.BO`,
-      TSE: `${symbol}.TO`,
-      CVE: `${symbol}.V`,
-      LON: `${symbol}.L`,
-      FRA: `${symbol}.F`,
-      TYO: `${symbol}.T`,
-    },
-  };
-
-  return mappingByProvider[provider][upperExchange] || symbol;
+  const listing = parseListing(ticker);
+  return listing ? getProviderSymbol(listing, provider) ?? '' : ticker.trim();
 }
 
 export function inferCurrencyFromTicker(ticker: string) {
-  const upperTicker = ticker.toUpperCase();
-  if (upperTicker === 'GOLD' || upperTicker.includes('XAU')) {
-    return 'USD';
-  }
-  if (upperTicker.endsWith('.NS') || upperTicker.endsWith('.BO') || upperTicker.includes('.NSE') || upperTicker.includes('.BSE')) {
-    return 'INR';
-  }
-  if (upperTicker.endsWith('.TO') || upperTicker.endsWith('.V')) {
-    return 'CAD';
-  }
-  return 'USD';
+  const upperTicker = ticker.trim().toUpperCase();
+  if (/\.(NSE|BSE)$/.test(upperTicker)) return 'INR';
+  return getExpectedQuoteCurrencies(upperTicker)?.[0] ?? 'USD';
 }
 
 export function isIndianMutualFundAsset(assetClass: string, country: string, ticker?: string) {
@@ -350,6 +335,7 @@ export function isIndianMutualFundAsset(assetClass: string, country: string, tic
   const normalizedCountry = country.trim().toLowerCase();
   const normalizedTicker = ticker?.trim().toUpperCase() || '';
 
+  if (isIndianFundTicker(normalizedTicker)) return true;
   if (normalizedCountry !== 'india' || normalizedAssetClass === 'stocks') return false;
 
   if (
@@ -407,6 +393,9 @@ export function getTickerRecommendation(ticker: string, provider: PriceProvider)
   const normalized = normalizeTickerForProvider(ticker, provider);
   if (!ticker) {
     return 'Add a ticker to enable live price fetching.';
+  }
+  if (!normalized) {
+    return `${provider.toUpperCase()} cannot price the exchange in ${ticker}.`;
   }
   if (normalized === ticker) {
     return `Verify the ticker exists on ${provider}.`;

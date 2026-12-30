@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchAutoMatchedPrice, parseAmfiNavText } from './financeServer';
+import { fetchAutoMatchedPrice, matchAmfiScheme, parseAmfiNavText } from './financeServer';
 
 describe('financeServer refresh policy', () => {
   afterEach(() => {
@@ -244,6 +244,107 @@ describe('financeServer refresh policy', () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(chart(12595, 'GBp', 12705)));
       const result = await fetchAutoMatchedPrice({ ticker: 'LON:AZN', country: 'United Kingdom', assetClass: 'Stocks' });
       expect(result).toMatchObject({ price: 125.95, previousClose: 127.05, currency: 'GBP' });
+    });
+  });
+
+  describe('exchange safety', () => {
+    const quote = (price: number, currency: string) => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ chart: { result: [{ meta: { regularMarketPrice: price, currency } }] } }),
+    });
+
+    it.each([
+      ['NEOE:QQAA', 'QQAA.NE'],
+      ['CNSX:QQAB', 'QQAB.CN'],
+    ])('asks only for the Canadian listing of %s', async (ticker, yahooTicker) => {
+      const fetchMock = vi.fn().mockResolvedValue(quote(10, 'CAD'));
+      vi.stubGlobal('fetch', fetchMock);
+      const result = await fetchAutoMatchedPrice({ ticker, country: 'Canada', assetClass: 'ETF' });
+      expect(result).toMatchObject({ price: 10, currency: 'CAD', normalizedTicker: yahooTicker });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(String(fetchMock.mock.calls[0][0])).toContain(`/chart/${yahooTicker}?`);
+    });
+
+    it('returns no price when the Canadian listing is missing, without trying the U.S. symbol', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => null });
+      vi.stubGlobal('fetch', fetchMock);
+      const result = await fetchAutoMatchedPrice({ ticker: 'NEOE:QQAC', country: 'Canada', assetClass: 'ETF' });
+      expect(result.price).toBeNull();
+      expect(fetchMock.mock.calls.every(([url]) => String(url).includes('/QQAC.NE?'))).toBe(true);
+    });
+
+    it('makes no request for an unsupported exchange', async () => {
+      process.env.MASSIVE_API_KEY = 'massive-test-key';
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      const result = await fetchAutoMatchedPrice({ ticker: 'ASX:QQAD', country: 'Canada', assetClass: 'Stocks' });
+      expect(result.price).toBeNull();
+      expect(result.error).toContain('no price source');
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['NEOE:QQAE', 'Canada', 'USD'],
+      ['BOM:QQAF', 'India', 'USD'],
+      ['QQAG', 'India', 'USD'],
+    ])('rejects a quote for %s held in %s when it is in %s', async (ticker, country, currency) => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(quote(37, currency)));
+      const result = await fetchAutoMatchedPrice({ ticker, country, assetClass: 'ETF' });
+      expect(result.price).toBeNull();
+      expect(result.error).toContain(`in ${currency}`);
+    });
+  });
+
+  describe('fund matching', () => {
+    const entries = parseAmfiNavText([
+      'Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date',
+      '900001;INF000A00001;-;Sample House Flexi Cap Fund;Direct Plan;Growth;50;28-Dec-2026',
+      '900002;INF000A00002;-;Sample House Flexi Cap Fund;Regular Plan;Growth;45;28-Dec-2026',
+      '900003;-;INF000A00003;Sample House Flexi Cap Fund;Direct Plan;Monthly IDCW;20;28-Dec-2026',
+      '900004;INF000A00004;-;Sample House Growth Fund;Direct Plan;Growth Option;70;28-Dec-2026',
+      '900005;INF000A00005;-;Sample House Growth Fund;Direct Plan;IDCW Option;30;28-Dec-2026',
+      '900006;INF000A00006;-;Closed House Bond Fund;Direct Plan;Growth;12;01-Jan-2020',
+    ].join('\n'));
+    const match = (ticker: string, name = '') => matchAmfiScheme(entries, { ticker, name });
+
+    it.each([
+      ['AMFI:900002', '', '900002'],
+      ['900001', 'Any name', '900001'],
+      ['INF000A00003', '', '900003'],
+      ['MUTF_IN:SAMP_HOUS_FLEX_1ABCDE', 'Sample House Flexi Cap Fund Direct Growth', '900001'],
+      ['MUTF_IN:SAMP_HOUS_FLEX_1ABCDE', 'Sample House Flexi Cap Fund - Regular Plan - Growth Option', '900002'],
+      ['MUTF_IN:X_1', 'Sample House Flexi Cap Direct Plan Monthly Dividend', '900003'],
+      ['MUTF_IN:X_1', 'Sample House Growth Fund Direct Growth', '900004'],
+    ])('matches %s with name "%s" to %s', (ticker, name, code) => {
+      expect(match(ticker, name).scheme?.schemeCode).toBe(code);
+    });
+
+    it.each([
+      ['the plan is missing', 'Sample House Flexi Cap Fund Growth'],
+      ['the option is missing', 'Sample House Flexi Cap Fund Direct'],
+      ['the option may be part of the name', 'Sample House Growth Fund Direct Plan'],
+      ['the name is shortened', 'Sample Flexi Cap Direct Growth'],
+    ])('asks for confirmation when %s', (_reason, name) => {
+      const result = match('MUTF_IN:X_1', name);
+      expect(result.scheme).toBeUndefined();
+      expect(result.candidates.length).toBeGreaterThan(1);
+    });
+
+    it('suggests funds from a Google code alone but never picks one', () => {
+      const result = match('MUTF_IN:SAMP_HOUS_FLEX_1ABCDE');
+      expect(result.scheme).toBeUndefined();
+      expect(result.candidates.slice(0, 3).map((fund) => fund.schemeCode).sort()).toEqual(['900001', '900002', '900003']);
+    });
+
+    it('does not guess from the name when a confirmed scheme code is unknown', () => {
+      expect(match('AMFI:999999', 'Sample House Flexi Cap Fund Direct Growth')).toEqual({ candidates: [] });
+    });
+
+    it('does not use the last NAV of a closed scheme', () => {
+      expect(match('AMFI:900006').scheme).toBeUndefined();
+      expect(match('AMFI:900006').outdated?.date).toBe('01-Jan-2020');
+      expect(match('X', 'Closed House Bond Fund Direct Growth')).toEqual({ candidates: [] });
     });
   });
 

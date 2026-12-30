@@ -228,6 +228,10 @@ Provider-specific notes:
 
 - Upstox credentials may be required for India stock pricing through Upstox-backed flows.
 - Logo.dev keys are for branding, not prices.
+- Supported exchange prefixes: `NASDAQ`, `NYSE`, `AMEX`, `NYSEARCA`, `BATS`, `TSE`/`TSX`, `CVE`/`TSXV`, `NEOE` (Cboe Canada), `CNSX` (CSE), `NSE`, `BOM`/`BSE`, `LON`, `FRA` and `TYO`. A ticker on any other exchange gets no price; it is never looked up as a U.S. symbol.
+- `NEOE`, `CNSX` and `LON` listings are priced through Yahoo only.
+- A quote in a currency the exchange does not use is dropped, and the saved price stays.
+- Indian mutual funds are priced by AMFI scheme code or ISIN, or by a name that states the exact scheme, plan (Direct or Regular) and option (Growth or IDCW). Otherwise, including for Google Finance `MUTF_IN:` codes, open **Edit Ticker**, choose **Check quote** and pick the fund. Nexus saves it as `AMFI:<scheme code>`.
 - Numeric BSE codes such as `BOM:500325` have no free price source. Use the symbol: `BOM:RELIANCE` or `NSE:RELIANCE`.
 - Server-only price keys should not be exposed in browser-visible variables.
 

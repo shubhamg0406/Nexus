@@ -1419,7 +1419,7 @@ function isTemporaryPriceProviderIssue(message: string) {
   );
 }
 
-async function refreshAssetPrices(
+export async function refreshAssetPrices(
   sourceAssets: Asset[],
   currentRates: Record<string, number> | null,
   priceProviderSettings: PriceProviderSettings,
@@ -1462,8 +1462,8 @@ async function refreshAssetPrices(
           const hasLegacyFactor = Boolean(asset.priceConversionFactor && asset.priceConversionFactor > 0);
           const usesLegacyFactor = hasLegacyFactor
             && !(asset.priceSourceCurrency || asset.priceTargetCurrency || asset.priceUnitConversionFactor);
-          // The quote's own currency wins unless the user chose one, so a USD quote is never stored as CAD.
-          const quotedCurrency = asset.priceSourceCurrency || result.currency || sourceCurrency;
+          // The quote's own currency wins over the saved one, which may come from an earlier wrong listing.
+          const quotedCurrency = result.currency || sourceCurrency;
           const fxRate = getFxRate(quotedCurrency, targetCurrency, currentRates);
           if (fxRate == null && (!usesLegacyFactor || asset.priceFormula)) {
             throw new Error(`Exchange rate ${quotedCurrency}/${targetCurrency} is temporarily unavailable.`);
