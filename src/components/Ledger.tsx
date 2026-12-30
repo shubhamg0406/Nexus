@@ -15,6 +15,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 import { Input } from './ui/input';
 import { Button } from './ui/button';
+import { HouseholdPendingNote } from './HouseholdPendingNote';
 import { TickerRepairModal } from './TickerRepairModal';
 import { useSampleMode } from '../lib/samplePortfolio';
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -78,9 +79,23 @@ function getAssetCountryForFilter(asset: Asset): 'Canada' | 'India' {
 function buildAssetClassFilterValue(country: 'Canada' | 'India', assetClass: string): string {
   return `${country}::${assetClass}`;
 }
+type CountryFilter = 'ALL' | 'Canada' | 'India';
+type QuickFilter = 'all' | 'gainers' | 'losers' | 'top10' | 'taxloss';
+
+const QUICK_FILTER_OPTIONS: Array<{ value: QuickFilter; label: string }> = [
+  { value: 'all', label: 'All holdings' },
+  { value: 'gainers', label: 'Gainers' },
+  { value: 'losers', label: 'Losers' },
+  { value: 'top10', label: 'Top 10' },
+  { value: 'taxloss', label: 'Tax loss' },
+];
+
+/** A holding counts as a tax-loss candidate when it is down more than 5%. */
+const TAX_LOSS_THRESHOLD = -0.05;
+
 export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asset) => void; onAddAsset?: () => void }) {
   const { user } = useAuth();
-  const { assets: realAssets, assetClasses: realClasses, baseCurrency, rates: realRates, priceProviderSettings, removeAsset, duplicateAsset, refreshAsset, refreshPrices, refreshFailedPrices, isRefreshing, refreshQueue, bulkRefreshState } = usePortfolio();
+  const { assets: realAssets, assetClasses: realClasses, baseCurrency, rates: realRates, membersWaitingToJoin, priceProviderSettings, removeAsset, duplicateAsset, refreshAsset, refreshPrices, refreshFailedPrices, isRefreshing, refreshQueue, bulkRefreshState } = usePortfolio();
   const { isSampleMode, sampleData } = useSampleMode();
   const assets = isSampleMode ? sampleData.assets : realAssets;
   const assetClasses = isSampleMode ? sampleData.assetClasses : realClasses;
@@ -90,6 +105,8 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
   const [sortMode, setSortMode] = useState<LedgerSortMode>('default');
   const [memberFilter, setMemberFilter] = useState('ALL');
   const [assetClassFilter, setAssetClassFilter] = useState('ALL');
+  const [countryFilter, setCountryFilter] = useState<CountryFilter>('ALL');
+  const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [tickerRepairAsset, setTickerRepairAsset] = useState<Asset | undefined>(undefined);
   const [refreshingRowIds, setRefreshingRowIds] = useState<string[]>([]);
@@ -185,6 +202,7 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
     () => assets.filter((asset) => {
       const matchesMember = memberFilter === 'ALL' || (memberOwnerSetByKey.get(memberFilter)?.has(asset.owner) ?? false);
       const matchesClass = assetClassFilter === 'ALL' || buildAssetClassFilterValue(getAssetCountryForFilter(asset), getCanonicalAssetClass(asset.assetClass)) === assetClassFilter;
+      const matchesCountry = countryFilter === 'ALL' || getAssetCountryForFilter(asset) === countryFilter;
       const normalizedSearch = searchQuery.trim().toLowerCase();
       const matchesSearch =
         !normalizedSearch ||
@@ -192,9 +210,9 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
           .filter(Boolean)
           .some((value) => String(value).toLowerCase().includes(normalizedSearch));
 
-      return matchesMember && matchesClass && matchesSearch;
+      return matchesMember && matchesClass && matchesCountry && matchesSearch;
     }),
-    [assetClassFilter, assets, memberFilter, memberOwnerSetByKey, searchQuery],
+    [assetClassFilter, assets, countryFilter, memberFilter, memberOwnerSetByKey, searchQuery],
   );
 
   useEffect(() => {
@@ -268,7 +286,7 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
     };
   }, [baseFilteredAssets, getTextFilterTokens]);
 
-  const filteredAssets = useMemo(() => baseFilteredAssets.filter((asset) => {
+  const matchingAssets = useMemo(() => baseFilteredAssets.filter((asset) => {
     return (Object.entries(columnFilters) as [FilterColumnId, FilterState[FilterColumnId]][]).every(([columnId, filter]) => {
       const hasSelected = filter.selected.length > 0;
       const hasRange = filter.min.trim() !== '' || filter.max.trim() !== '';
@@ -289,6 +307,45 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
       return true;
     });
   }), [baseFilteredAssets, columnFilters, getNumericFilterValue, getTextFilterTokens]);
+
+  const totalsCurrency = baseCurrency === 'ORIGINAL' ? 'CAD' : baseCurrency;
+  const filteredAssets = useMemo(() => {
+    switch (quickFilter) {
+      case 'gainers':
+        return matchingAssets.filter((asset) => getGrowthTotal(asset) > 0);
+      case 'losers':
+        return matchingAssets.filter((asset) => getGrowthTotal(asset) < 0);
+      case 'taxloss':
+        return matchingAssets.filter((asset) => {
+          const invested = getInvestmentTotal(asset);
+          return invested > 0 && getGrowthTotal(asset) / invested < TAX_LOSS_THRESHOLD;
+        });
+      case 'top10':
+        // Sizes in different currencies only compare after conversion, so holdings without a rate cannot be ranked.
+        return matchingAssets
+          .map((asset) => ({ asset, value: convertAmount(getCurrentTotal(asset), asset.currency, totalsCurrency, rates) }))
+          .filter(({ value }) => Number.isFinite(value))
+          .sort((left, right) => right.value - left.value)
+          .slice(0, 10)
+          .map(({ asset }) => asset);
+      default:
+        return matchingAssets;
+    }
+  }, [matchingAssets, quickFilter, rates, totalsCurrency]);
+
+  const totals = useMemo(() => {
+    // One missing rate makes the sum NaN, shown as a dash: a partial total would look like a real one.
+    const sum = (getAmount: (asset: Asset) => number) => filteredAssets.reduce(
+      (total, asset) => total + convertAmount(getAmount(asset), asset.currency, totalsCurrency, rates),
+      0,
+    );
+    return { value: sum(getCurrentTotal), invested: sum(getInvestmentTotal), gain: sum(getGrowthTotal) };
+  }, [filteredAssets, rates, totalsCurrency]);
+  const currenciesWithoutRate = useMemo(
+    () => Array.from(new Set<string>(matchingAssets.map((asset) => asset.currency)))
+      .filter((currency) => !Number.isFinite(convertAmount(1, currency, totalsCurrency, rates))),
+    [matchingAssets, rates, totalsCurrency],
+  );
 
   const setColumnFilterSelected = React.useCallback((columnId: FilterColumnId, selected: string[]) => {
     setColumnFilters((current) => ({
@@ -330,13 +387,17 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
   const hasActiveFilters = useMemo(() => {
     if (memberFilter !== 'ALL') return true;
     if (assetClassFilter !== 'ALL') return true;
+    if (countryFilter !== 'ALL') return true;
+    if (quickFilter !== 'all') return true;
     if (searchQuery.trim() !== '') return true;
     return (Object.values(columnFilters) as FilterState[keyof FilterState][]).some((filter) => filter.selected.length > 0 || filter.min.trim() !== '' || filter.max.trim() !== '');
-  }, [memberFilter, assetClassFilter, searchQuery, columnFilters]);
+  }, [memberFilter, assetClassFilter, countryFilter, quickFilter, searchQuery, columnFilters]);
 
   const clearAllFilters = React.useCallback(() => {
     setMemberFilter('ALL');
     setAssetClassFilter('ALL');
+    setCountryFilter('ALL');
+    setQuickFilter('all');
     setSearchQuery('');
     setColumnFilters(EMPTY_FILTER_STATE);
   }, []);
@@ -765,6 +826,33 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
         </div>
       </div>
 
+      {!isSampleMode && <HouseholdPendingNote emails={membersWaitingToJoin} />}
+
+      <section aria-label="Holdings totals" className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-950">
+        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            {filteredAssets.length} of {assets.length} holdings, in {totalsCurrency}
+          </p>
+          <div className="flex flex-wrap gap-x-8 gap-y-3">
+            <LedgerTotal label="Total value" value={formatCurrency(totals.value, totalsCurrency)} />
+            <LedgerTotal label="Invested" value={formatCurrency(totals.invested, totalsCurrency)} />
+            <LedgerTotal
+              label="Gain / loss"
+              value={formatCurrency(totals.gain, totalsCurrency)}
+              detail={totals.invested > 0 && Number.isFinite(totals.gain) ? formatPercent(totals.gain / totals.invested) : undefined}
+              tone={totals.gain > 0 ? 'positive' : totals.gain < 0 ? 'negative' : 'neutral'}
+            />
+          </div>
+        </div>
+        {currenciesWithoutRate.length > 0 && (
+          <p role="status" className="mt-3 text-sm text-amber-700 dark:text-amber-300">
+            No exchange rate for {currenciesWithoutRate.join(' or ')} right now. {quickFilter === 'top10'
+              ? 'Those holdings are left out of the top 10.'
+              : 'Totals that need it are not shown.'}
+          </p>
+        )}
+      </section>
+
       <div className="flex flex-col gap-4">
         <div className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-950">
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(360px,0.8fr)]">
@@ -786,6 +874,28 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
                   {memberFilterOptions.map((member) => (
                     <FilterChip key={member.key} active={memberFilter === member.key} onClick={() => setMemberFilter(member.key)}>
                       {member.label}
+                    </FilterChip>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500 dark:text-slate-400">Country</p>
+                <div role="group" aria-label="Country filter" className="flex flex-wrap gap-2">
+                  {(['ALL', 'Canada', 'India'] as const).map((country) => (
+                    <FilterChip key={country} active={countryFilter === country} onClick={() => setCountryFilter(country)}>
+                      {country === 'ALL' ? 'All countries' : country}
+                    </FilterChip>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500 dark:text-slate-400">Quick filters</p>
+                <div role="group" aria-label="Quick filters" className="flex flex-wrap gap-2">
+                  {QUICK_FILTER_OPTIONS.map((option) => (
+                    <FilterChip key={option.value} active={quickFilter === option.value} onClick={() => setQuickFilter(option.value)}>
+                      {option.label}
                     </FilterChip>
                   ))}
                 </div>
@@ -902,36 +1012,40 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
             </Select>
           </div>
         </div>
-        <CountryTableSection
-          title="Canada Assets"
-          subtitle="Group totals update automatically with your current filters and sort mode."
-          table={canadaTable}
-          displayGroups={canadaDisplayGroups}
-          columnsLength={columns.length}
-          columnFilters={columnFilters}
-          openColumnFilter={openColumnFilter}
-          setOpenColumnFilter={setOpenColumnFilter}
-          columnFilterOptions={columnFilterOptions}
-          setColumnFilterSelected={setColumnFilterSelected}
-          setColumnFilterRange={setColumnFilterRange}
-          setColumnFilterSearch={setColumnFilterSearch}
-          clearColumnFilter={clearColumnFilter}
-        />
-        <CountryTableSection
-          title="India Assets"
-          subtitle="Group totals update automatically with your current filters and sort mode."
-          table={indiaTable}
-          displayGroups={indiaDisplayGroups}
-          columnsLength={columns.length}
-          columnFilters={columnFilters}
-          openColumnFilter={openColumnFilter}
-          setOpenColumnFilter={setOpenColumnFilter}
-          columnFilterOptions={columnFilterOptions}
-          setColumnFilterSelected={setColumnFilterSelected}
-          setColumnFilterRange={setColumnFilterRange}
-          setColumnFilterSearch={setColumnFilterSearch}
-          clearColumnFilter={clearColumnFilter}
-        />
+        {countryFilter !== 'India' && (
+          <CountryTableSection
+            title="Canada Assets"
+            subtitle="Group totals update automatically with your current filters and sort mode."
+            table={canadaTable}
+            displayGroups={canadaDisplayGroups}
+            columnsLength={columns.length}
+            columnFilters={columnFilters}
+            openColumnFilter={openColumnFilter}
+            setOpenColumnFilter={setOpenColumnFilter}
+            columnFilterOptions={columnFilterOptions}
+            setColumnFilterSelected={setColumnFilterSelected}
+            setColumnFilterRange={setColumnFilterRange}
+            setColumnFilterSearch={setColumnFilterSearch}
+            clearColumnFilter={clearColumnFilter}
+          />
+        )}
+        {countryFilter !== 'Canada' && (
+          <CountryTableSection
+            title="India Assets"
+            subtitle="Group totals update automatically with your current filters and sort mode."
+            table={indiaTable}
+            displayGroups={indiaDisplayGroups}
+            columnsLength={columns.length}
+            columnFilters={columnFilters}
+            openColumnFilter={openColumnFilter}
+            setOpenColumnFilter={setOpenColumnFilter}
+            columnFilterOptions={columnFilterOptions}
+            setColumnFilterSelected={setColumnFilterSelected}
+            setColumnFilterRange={setColumnFilterRange}
+            setColumnFilterSearch={setColumnFilterSearch}
+            clearColumnFilter={clearColumnFilter}
+          />
+        )}
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:hidden">
@@ -1295,10 +1409,31 @@ function getVisiblePriceFetchMessage(asset: Asset, priceProviderSettings: { alph
   return rawMessage;
 }
 
+function LedgerTotal({ label, value, detail, tone = 'neutral' }: {
+  label: string;
+  value: string;
+  detail?: string;
+  tone?: 'positive' | 'negative' | 'neutral';
+}) {
+  const color = tone === 'positive'
+    ? 'text-emerald-600 dark:text-emerald-400'
+    : tone === 'negative' ? 'text-red-600 dark:text-red-400' : 'text-slate-900 dark:text-slate-100';
+  return (
+    <div>
+      <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</div>
+      <div className={`text-xl font-bold tabular-nums ${color}`}>
+        {value}
+        {detail ? <span className="ml-2 text-sm font-semibold">{detail}</span> : null}
+      </div>
+    </div>
+  );
+}
+
 function FilterChip({ active, children, onClick }: React.PropsWithChildren<{ active: boolean; onClick: () => void }>) {
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
       className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${active ? 'bg-slate-900 text-white shadow-sm dark:bg-slate-100 dark:text-slate-900' : 'bg-slate-100 text-slate-500 hover:bg-slate-200 hover:text-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-200'}`}
     >

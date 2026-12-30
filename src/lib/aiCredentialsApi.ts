@@ -8,6 +8,7 @@ export type AiCredentialsResponse = {
   model: string | null;
   apiKeyLast4: string | null;
   source: 'user' | 'server-default' | 'none';
+  serverKeyRestricted?: boolean;
   defaultUsageCap: string | null;
 };
 

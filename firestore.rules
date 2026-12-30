@@ -16,34 +16,57 @@ service cloud.firestore {
 
     // Old portfolios can lack ownerEmail; there, every member counts as an owner.
     function ownerOf(data) {
-      return data.get('ownerEmail', '');
+      return data.get('ownerEmail', '') is string ? data.get('ownerEmail', '').lower() : '';
+    }
+
+    function ownerUidOf(data) {
+      return data.get('ownerUid', '') is string ? data.get('ownerUid', '') : '';
+    }
+
+    // Old portfolios can hold addresses in mixed case; the app writes them back in lower case.
+    function emailsOf(data) {
+      return data.memberEmails.join(',').lower().split(',').toSet();
+    }
+
+    function membersOf(data) {
+      return data.get('members', []);
     }
 
     function isMember(data) {
-      return hasVerifiedEmail() && myEmail() in data.memberEmails;
+      return hasVerifiedEmail() && myEmail() in emailsOf(data);
     }
 
     function isOwner(data) {
       return isMember(data) && (
         ownerOf(data) == ''
-        || ownerOf(data).lower() == myEmail()
-        || data.get('members', []).hasAny([
+        || ownerOf(data) == myEmail()
+        || membersOf(data).hasAny([
           { 'email': myEmail(), 'role': 'owner' },
           { 'email': myEmail(), 'role': 'owner', 'uid': request.auth.uid }
         ])
       );
     }
 
-    function addsOwnRole() {
-      return isOwner(request.resource.data);
+    // On first sign-in the app adds the user's uid to their own entry. Nothing else about it may change.
+    function onlyAddsOwnUid(before, after) {
+      let removed = before.removeAll(after);
+      let added = after.removeAll(before);
+      return before.size() == after.size()
+        && removed.size() == 1
+        && added.size() == 1
+        && added[0].email.lower() == myEmail()
+        && added[0].uid == request.auth.uid
+        && added[0].diff(removed[0]).affectedKeys().hasOnly(['uid'])
+        && removed[0].get('uid', '') == '';
     }
 
     // People who are not the owner can edit holdings, but not who has access or who owns the portfolio.
     function keepsAccess() {
-      return request.resource.data.get('memberEmails', []).toSet() == resource.data.get('memberEmails', []).toSet()
+      return emailsOf(request.resource.data) == emailsOf(resource.data)
         && ownerOf(request.resource.data) == ownerOf(resource.data)
-        && request.resource.data.get('ownerUid', '') == resource.data.get('ownerUid', '')
-        && !addsOwnRole();
+        && ownerUidOf(request.resource.data) == ownerUidOf(resource.data)
+        && (membersOf(request.resource.data) == membersOf(resource.data)
+          || onlyAddsOwnUid(membersOf(resource.data), membersOf(request.resource.data)));
     }
 
     match /portfolios/{portfolioId} {
@@ -52,7 +75,9 @@ service cloud.firestore {
         && ((resource == null && portfolioId == 'user-' + request.auth.uid)
           || (resource != null && isMember(resource.data)));
 
-      allow list: if isMember(resource.data);
+      // The app asks for portfolios whose memberEmails contain its lower-case address. This condition has
+      // to stay this simple: Firestore must be able to tell from the query alone that it holds.
+      allow list: if hasVerifiedEmail() && myEmail() in resource.data.memberEmails;
 
       // The browser only ever creates the user's own personal portfolio.
       allow create: if portfolioId == 'user-' + request.auth.uid

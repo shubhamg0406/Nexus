@@ -5,7 +5,7 @@ import { requireFirebaseUser } from '../../auth/requireFirebaseUser.js';
 import { resolveAiApiKey } from '../../user/aiCredentialsStore.js';
 import { askAi, type AiProviderConfig } from '../../ai/providerClient.js';
 import { UserFacingError } from '../../http/userFacingError.js';
-import { isVisionCapable } from '../../user/aiCredentialsTypes.js';
+import { getMissingAiKeyMessage, isVisionCapable } from '../../user/aiCredentialsTypes.js';
 
 export type ExtractedAsset = {
   name: string;
@@ -174,7 +174,7 @@ export function createScreenshotRouter() {
       if (!aiConfig) {
         return res.status(400).json({
           candidates: [],
-          errors: ['AI API key is not configured. Add your own key in Settings.'],
+          errors: [getMissingAiKeyMessage(user.email)],
         });
       }
 

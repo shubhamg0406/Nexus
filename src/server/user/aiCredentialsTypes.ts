@@ -20,6 +20,8 @@ export type AiCredentialsResponse = {
   model: string | null;
   apiKeyLast4: string | null;
   source: 'user' | 'server-default' | 'none';
+  /** The server has a key, but this person is not on its list. */
+  serverKeyRestricted?: boolean;
   defaultUsageCap: string | null;
 };
 
@@ -156,6 +158,17 @@ export function getServerDefaultModel(): string {
 export function mayUseServerAiKey(email?: string): boolean {
   const allowed = (process.env.NEXUS_AI_SERVER_KEY_EMAILS || '').split(',').map((entry) => entry.trim().toLowerCase());
   return allowed.includes('*') || Boolean(email && allowed.includes(email.trim().toLowerCase()));
+}
+
+export function isServerAiKeyRestrictedFor(email?: string): boolean {
+  return Boolean(getServerDefaultApiKey()) && !mayUseServerAiKey(email);
+}
+
+/** What to tell someone who has no usable AI key. */
+export function getMissingAiKeyMessage(email?: string): string {
+  return isServerAiKeyRestrictedFor(email)
+    ? 'The shared AI key is limited to approved people, and your email is not on the list. Add your own key in Settings, or ask whoever runs this Nexus to add you.'
+    : 'AI API key is not configured. Add your own key in Settings.';
 }
 
 export function getServerDefaultApiKey(): string | null {

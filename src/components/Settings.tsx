@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import Papa from 'papaparse';
 import { usePortfolio } from '../store/PortfolioContext';
 import { Button } from './ui/button';
+import { HouseholdPendingNote } from './HouseholdPendingNote';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './ui/card';
 import { Cloud, Download, Edit3, Upload, Trash2, Users, PieChart, TrendingUp, Plus, RefreshCw, UserPlus, Shield, UserX, Link2, Unlink2, ScanLine, Camera, Globe2, RotateCw, FileJson, FlaskConical, Wand2, AlertTriangle } from 'lucide-react';
 import {
@@ -2808,6 +2809,8 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                       <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200">
                         This member has not logged into Nexus yet. Ask them to sign in once to activate personal integration setup.
                       </div>
+                    ) : !selectedMemberIsSelf && !selectedSharedIntegration ? (
+                      <HouseholdPendingNote emails={[selectedIntegrationMember.label]} />
                     ) : (
                       <>
                         <div className="flex flex-wrap items-center gap-2 text-xs">

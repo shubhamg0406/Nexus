@@ -8,6 +8,7 @@ import {
   type AiProvider,
   AI_CREDENTIALS_COLLECTION,
   getDefaultUsageCap,
+  isServerAiKeyRestrictedFor,
   mayUseServerAiKey,
   toCurrentModel,
   getServerDefaultProvider,
@@ -102,6 +103,7 @@ export async function resolveAiCredentialsResponse(user: AiUser): Promise<AiCred
     model: hasServerKey ? getServerDefaultModel() : null,
     apiKeyLast4: null,
     source: hasServerKey ? 'server-default' : 'none',
+    ...(isServerAiKeyRestrictedFor(user.email) ? { serverKeyRestricted: true } : {}),
     defaultUsageCap: getDefaultUsageCap(),
   };
 }

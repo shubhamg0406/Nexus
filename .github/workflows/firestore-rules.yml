@@ -1,0 +1,34 @@
+name: Firestore rules
+
+on:
+  pull_request:
+    paths:
+      - firestore.rules
+      - firebase.json
+      - tests/firestore/**
+      - vitest.rules.config.ts
+      - src/store/portfolioHelpers.ts
+      - .github/workflows/firestore-rules.yml
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      # A "demo-" project only exists in the emulator, so nothing here can reach a real database.
+      - run: npm run test:rules

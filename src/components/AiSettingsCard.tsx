@@ -132,7 +132,7 @@ export function AiSettingsCard() {
     setStatus({ type: null, message: '' });
     try {
       await deleteAiCredentials();
-      setSavedConfig(null);
+      setSavedConfig(await getAiCredentials().catch(() => null));
       setApiKey('');
       setShowKey(false);
       setProvider('gemini');
@@ -265,9 +265,11 @@ export function AiSettingsCard() {
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                 <div className="flex items-center gap-2 mb-1">
                   <Info className="h-4 w-4 shrink-0" />
-                  <span className="font-medium">No API key configured</span>
+                  <span className="font-medium">{savedConfig?.serverKeyRestricted ? 'You cannot use the shared AI key' : 'No API key configured'}</span>
                 </div>
-                <p>Add your own API key below, or configure a server default key via environment variables to enable all AI features.</p>
+                <p>{savedConfig?.serverKeyRestricted
+                  ? 'The shared AI key is limited to approved people, and your email is not on the list. Add your own key above, or ask whoever runs this Nexus to add you.'
+                  : 'Add your own API key above, or configure a server default key via environment variables to enable all AI features.'}</p>
               </div>
             )}
 

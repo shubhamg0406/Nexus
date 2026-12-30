@@ -90,4 +90,25 @@ describe('household integrations', () => {
     currentUser = OWNER;
     expect((await disconnect()).status).toBe(200);
   });
+
+  it('names the members who still have to open the portfolio', async () => {
+    const waitingFor = async () => (await request(app).get('/api/integrations/shared?portfolioId=household')).body.waitingFor;
+    currentUser = OWNER;
+    expect(await waitingFor()).toEqual(['victim@example.com']);
+    await openAs(VICTIM);
+    expect(await waitingFor()).toEqual([]);
+    currentUser = OWNER;
+    expect(await waitingFor()).toEqual([]);
+  });
+
+  it('counts a member who has never signed in as waiting, but not the reader', async () => {
+    mockGetPortfolioById.mockResolvedValue({
+      id: 'household',
+      members: [{ email: 'Owner@Example.com', role: 'owner' }, { email: 'new@example.com', role: 'partner' }],
+      memberEmails: ['owner@example.com', 'new@example.com'],
+    });
+    currentUser = OWNER;
+    const response = await request(app).get('/api/integrations/shared?portfolioId=household');
+    expect(response.body.waitingFor).toEqual(['new@example.com']);
+  });
 });

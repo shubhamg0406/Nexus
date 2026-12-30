@@ -6,6 +6,7 @@ import { writeAiRun } from './aiRunStore.js';
 import { buildPortfolioSnapshot } from './contextBuilder.js';
 import { generatePortfolioAnswer } from './geminiClient.js';
 import { resolveAiApiKey } from '../user/aiCredentialsStore.js';
+import { getMissingAiKeyMessage } from '../user/aiCredentialsTypes.js';
 import { getPersonalPortfolioByUid, getPortfolioById, isPortfolioMember } from '../portfolioAccess.js';
 import { validateAiChatBody } from './validation.js';
 
@@ -102,7 +103,7 @@ export function createAiRouter() {
     try {
       const aiConfig = await resolveAiApiKey(user);
       if (!aiConfig) {
-        return res.status(400).json({ error: 'AI API key is not configured. Add your own key in Settings.' });
+        return res.status(400).json({ error: getMissingAiKeyMessage(user.email) });
       }
 
       let portfolio = await getPortfolioById(portfolioId);

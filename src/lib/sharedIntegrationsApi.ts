@@ -25,6 +25,8 @@ export type SharedIntegrationMember = {
 export type SharedIntegrationsResponse = {
   portfolioId: string;
   members: SharedIntegrationMember[];
+  /** Emails of members who have not opened the portfolio yet. */
+  waitingFor?: string[];
 };
 
 async function requireAuthHeaders() {

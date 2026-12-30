@@ -96,6 +96,7 @@ export interface PortfolioContextType {
   upsertContributionRoom: (record: Omit<ContributionRoomRecord, 'id' | 'updatedAt'>) => Promise<void>;
   recordContributionEvent: (event: Omit<ContributionEvent, 'id' | 'createdAt'>) => Promise<void>;
   sharedIntegrationMembers: SharedIntegrationMember[];
+  membersWaitingToJoin: string[];
   refreshSharedIntegrations: () => Promise<void>;
   disconnectMemberIntegration: (provider: 'upstox' | 'splitwise', targetUid: string) => Promise<void>;
   refreshMemberIntegration: (provider: 'upstox' | 'splitwise', targetUid: string) => Promise<void>;
@@ -279,6 +280,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const [accessError, setAccessError] = useState<string | null>(null);
   const [importProgress, setImportProgress] = useState<ImportProgress>(EMPTY_PROGRESS);
   const [sharedIntegrationMembers, setSharedIntegrationMembers] = useState<SharedIntegrationMember[]>([]);
+  const [membersWaitingToJoin, setMembersWaitingToJoin] = useState<string[]>([]);
   const effectivePriceProviderSettings = useMemo(
     () => mergePriceProviderSettings(portfolio.priceProviderSettings, userProviderOverrides),
     [portfolio.priceProviderSettings, userProviderOverrides],
@@ -516,16 +518,21 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const refreshSharedIntegrations = React.useCallback(async () => {
     if (!user?.uid || !activePortfolioId) {
       setSharedIntegrationMembers([]);
+      setMembersWaitingToJoin([]);
       return;
     }
 
     try {
       const payload = await getSharedIntegrations(activePortfolioId);
       setSharedIntegrationMembers(payload.members || []);
+      setMembersWaitingToJoin(payload.waitingFor || []);
       sharedIntegrationsPortfolioRef.current = activePortfolioId;
     } catch {
       // Keep the last known balances: dropping them would show a wrong net worth.
-      if (sharedIntegrationsPortfolioRef.current !== activePortfolioId) setSharedIntegrationMembers([]);
+      if (sharedIntegrationsPortfolioRef.current !== activePortfolioId) {
+        setSharedIntegrationMembers([]);
+        setMembersWaitingToJoin([]);
+      }
     }
   }, [activePortfolioId, user?.uid]);
 
@@ -1225,6 +1232,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       upsertContributionRoom,
       recordContributionEvent,
       sharedIntegrationMembers,
+      membersWaitingToJoin,
       refreshSharedIntegrations,
       disconnectMemberIntegration,
       refreshMemberIntegration,

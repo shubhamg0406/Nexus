@@ -100,6 +100,15 @@ export function createSharedIntegrationsRouter() {
         .filter((member): member is PortfolioMember & { uid: string } =>
           typeof member.uid === 'string' && linkedUids.has(member.uid.trim()));
 
+      // Members whose accounts are left out until they open the portfolio, so the app can say who.
+      const waitingFor = (Array.isArray(portfolio.members) ? portfolio.members : [])
+        .filter((member) => {
+          const uid = typeof member.uid === 'string' ? member.uid.trim() : '';
+          const isSelf = uid === user.uid || (Boolean(user.email) && normalize(member.email) === normalize(user.email));
+          return Boolean(normalize(member.email)) && !isSelf && !linkedUids.has(uid);
+        })
+        .map((member) => normalize(member.email));
+
       const envelopes = await Promise.all(members.map(async (member) => {
         const uid = member.uid.trim();
 
@@ -158,6 +167,7 @@ export function createSharedIntegrationsRouter() {
       return res.json({
         portfolioId,
         members: envelopes,
+        waitingFor,
       });
     } catch (error) {
       return res.status(400).json({ error: safeError(error) });

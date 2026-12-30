@@ -187,6 +187,7 @@ export function MockApp() {
       });
     },
     sharedIntegrationMembers: [],
+    membersWaitingToJoin: ['partner@nexus.local'],
     refreshSharedIntegrations: noop,
     disconnectMemberIntegration: async () => {},
     refreshMemberIntegration: async () => {},

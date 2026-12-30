@@ -29,6 +29,7 @@ import {
   WalletCards,
 } from 'lucide-react';
 import { Button } from './ui/button';
+import { HouseholdPendingNote } from './HouseholdPendingNote';
 import { Select } from './ui/select';
 import {
   convertAmount,
@@ -88,7 +89,7 @@ type ChartAnalytics = {
 };
 
 export function Dashboard({ onAddAsset, onManageLimits }: { onAddAsset?: () => void; onManageLimits?: () => void } = {}) {
-  const { assets: realAssets, rates, refreshQueue, primaryCurrency } = usePortfolio();
+  const { assets: realAssets, rates, refreshQueue, primaryCurrency, membersWaitingToJoin } = usePortfolio();
   const { isSampleMode, sampleData, enableSampleMode } = useSampleMode();
   const assets = isSampleMode ? sampleData.assets : realAssets;
   const showEmptyState = !isSampleMode && realAssets.length === 0;
@@ -665,6 +666,7 @@ export function Dashboard({ onAddAsset, onManageLimits }: { onAddAsset?: () => v
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{isSampleMode ? 'Sample household portfolio' : 'Household position and what needs attention'}</p>
         </div>
       </div>
+      {!isSampleMode && <HouseholdPendingNote emails={membersWaitingToJoin} />}
       {refreshQueue.pending > 0 && refreshQueue.nextRunAt ? (
         <div className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-200">
           {refreshQueue.pending} U.S. stock row{refreshQueue.pending === 1 ? '' : 's'} are queued for the next Massive window at {new Date(refreshQueue.nextRunAt).toLocaleTimeString([], {
