@@ -2,11 +2,12 @@ import { readFileSync } from 'node:fs';
 import { assertFails, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { doc, getDoc, setDoc, type Firestore } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { totalOfToday } from '../../src/lib/dailyTotals';
 import { planByHand } from '../../src/lib/holdingsUpdate';
 import { applyHoldingsUpdate, MAX_RESTORE_BYTES, savedSize, undoHoldingsUpdate, type HoldingsUpdateInput, type RestorePoint } from '../../src/lib/sources';
 import type { Asset } from '../../src/store/db';
 import { normalizePortfolio, type PortfolioDocument } from '../../src/store/portfolioHelpers';
-import { changeSavedPortfolio, savePortfolio, saveRefreshedPrices } from '../../src/store/portfolioSaves';
+import { changeSavedPortfolio, saveDailyTotal, savePortfolio, saveRefreshedPrices } from '../../src/store/portfolioSaves';
 
 /** The app's own saving code against the real rules and the real size limit. */
 const OWNER = { uid: 'owner-uid', email: 'owner@example.com' };
@@ -149,4 +150,19 @@ it('ordinary edits and prices still save when undo data has filled the portfolio
   await saveRefreshedPrices(db, ID, saved.assets.map((item) => ({ ...item, currentPrice: 7, priceFetchMessage: 'm'.repeat(10_000) })));
   saved = await load(db);
   expect([saved.assets[0].currentPrice, saved.restorePoints!.length]).toEqual([7, 0]);
+});
+
+it('any member can save the day, and edits from an older screen keep it', async () => {
+  const rates = { CAD: 1.4, INR: 90 };
+  const noon = new Date(2026, 11, 16, 12).getTime();
+  const total = (now: number) => (assets: Asset[]) => totalOfToday(assets, 'CAD', rates, now);
+  await seed([asset(1, { autoUpdate: false })]);
+  const old = await load(as(OWNER));
+  await Promise.all([saveDailyTotal(as(OWNER), ID, total(noon)), saveDailyTotal(as(PARTNER), ID, total(noon))]);
+  await saveDailyTotal(as(PARTNER), ID, total(noon + 86_400_000));
+  await savePortfolio(as(OWNER), ID, { ...old, name: 'Renamed' }, old);
+  await apply(as(OWNER), update(old.assets, { [asset(1).id]: { quantity: 50 } }));
+  const saved = await load(as(OWNER));
+  expect([saved.name, saved.assets[0].quantity, saved.dailyTotals?.map(({ day }) => day)]).toEqual(['Renamed', 50, ['2026-12-16', '2026-12-17']]);
+  await assertFails(saveDailyTotal(as(STRANGER), ID, total(noon)));
 });

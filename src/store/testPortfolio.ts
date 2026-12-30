@@ -13,7 +13,7 @@ const storageKey = (uid: string) => `testPortfolio:${uid}`;
 export const TEST_SUMMARY: PortfolioSummary = { id: TEST_PORTFOLIO_ID, name: 'Test portfolio', ownerEmail: '', isPersonal: true, isTest: true };
 
 export function copyForTest(portfolio: PortfolioDocument, user: Pick<User, 'uid' | 'email'>): PortfolioDocument {
-  const { restorePoints: _points, updatedAt: _at, ...rest } = portfolio;
+  const { restorePoints: _points, dailyTotals: _days, updatedAt: _at, ...rest } = portfolio;
   const email = user.email?.toLowerCase() ?? '';
   return { ...rest, name: TEST_SUMMARY.name, isPersonal: true, ownerEmail: email, ownerUid: user.uid, members: [{ email, role: 'owner', uid: user.uid }], memberEmails: [email] };
 }

@@ -9,6 +9,7 @@ const SECTIONS: Array<{ title: string; items: string[] }> = [
     items: [
       'Your Google account name, email address and user ID, used to sign you in and to decide which portfolios you can open.',
       'What you enter or import: holdings, accounts, liabilities, contribution room, notes, and the email addresses of people you invite.',
+      'On days you open Nexus: that day\u2019s total, what is owed, the total for each person and the exchange rates used, so that Nexus can show how the total changed.',
       'If you connect Upstox or Splitwise: the access token, your account name with that service, and the last holdings or balances that were read. The connection is read-only.',
       'If you add an AI key: the key and its last four characters. If you use the AI assistant: a record of each question and answer.',
     ],
