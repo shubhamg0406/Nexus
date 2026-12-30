@@ -70,15 +70,15 @@ export function HandStep({ platform, person, holdings, source, back, onBack, onS
               <div key={asset.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                 <div className="min-w-0 flex-1 basis-48">
                   <p className={draft.remove ? 'font-semibold line-through' : 'font-semibold'}>{asset.name}</p>
-                  <p className="text-sm text-slate-500 dark:text-slate-400">{asset.assetClass}</p>
+                  <p className="text-sm text-mute">{asset.assetClass}</p>
                 </div>
                 {!draft.remove && (
-                  <label className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                  <label className="flex items-center gap-2 text-sm text-mute">
                     {field === 'quantity' ? 'Quantity' : `Value, ${asset.currency}`}
                     <input inputMode="decimal" aria-label={`${field === 'quantity' ? 'Quantity' : 'Value'} of ${asset.name}`} className={`${FIELD} w-32 text-right tabular-nums sm:w-36`} value={draft[field] ?? String(saved)} onChange={(event) => edit(asset.id, { [field]: event.target.value })} />
                   </label>
                 )}
-                <button type="button" className="min-h-11 px-1 text-sm font-medium text-slate-600 underline dark:text-slate-300" aria-label={draft.remove ? `Keep ${asset.name}` : `Remove ${asset.name}`} onClick={() => edit(asset.id, { remove: !draft.remove })}>{draft.remove ? 'Keep' : 'Remove'}</button>
+                <button type="button" className="min-h-11 px-1 text-sm font-medium text-mute underline" aria-label={draft.remove ? `Keep ${asset.name}` : `Remove ${asset.name}`} onClick={() => edit(asset.id, { remove: !draft.remove })}>{draft.remove ? 'Keep' : 'Remove'}</button>
               </div>
             );
           })}

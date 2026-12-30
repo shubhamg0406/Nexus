@@ -44,7 +44,7 @@ export function HistoryChart({ points: all, currency }: { points: Point[]; curre
       <div
         role="slider" tabIndex={0} aria-label="Net worth by day" aria-valuemin={0} aria-valuemax={points.length - 1} aria-valuenow={picked ?? points.length - 1}
         aria-valuetext={point ? `${nameDay(point.at)}, ${spokenMoney(point.value, currency)}` : `From ${spokenMoney(first.value, currency)} on ${nameDay(first.at)} to ${spokenMoney(last.value, currency)} today`}
-        className="relative touch-pan-y rounded-lg" onPointerMove={pickNearest} onPointerDown={pickNearest} onPointerLeave={({ pointerType }) => { if (pointerType === 'mouse') setPicked(null); }} onKeyDown={onKey} onBlur={() => setPicked(null)}
+        className="relative touch-pan-y rounded-part" onPointerMove={pickNearest} onPointerDown={pickNearest} onPointerLeave={({ pointerType }) => { if (pointerType === 'mouse') setPicked(null); }} onKeyDown={onKey} onBlur={() => setPicked(null)}
       >
         <svg aria-hidden viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" className="block h-[130px] w-full sm:h-[150px]">
           <polygon points={`0,${HEIGHT} ${line} ${WIDTH},${HEIGHT}`} className="fill-soft" />

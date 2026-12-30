@@ -15,25 +15,25 @@ interface PressProps {
   'aria-label'?: string;
 }
 
-export const GREEN = 'bg-action text-white hover:bg-action-strong dark:bg-action dark:text-white dark:hover:bg-action-strong';
+export const GREEN = 'bg-action text-on-action hover:bg-action-strong';
 
 export function MainButton({ className, ...props }: PressProps) {
-  return <Button className={cn('h-11 rounded-lg px-5', GREEN, className)} {...props} />;
+  return <Button className={cn('h-11 rounded-control px-5', GREEN, className)} {...props} />;
 }
 
 export function PlainButton({ className, ...props }: PressProps) {
-  return <Button variant="outline" className={cn('h-11 rounded-lg px-5', className)} {...props} />;
+  return <Button variant="outline" className={cn('h-11 rounded-control px-5', className)} {...props} />;
 }
 
 /** One step of an update: a way back, a title and the content in a narrow column. */
 export function Step({ back, onBack, title, detail, children }: { back: string; onBack: () => void; title: string; detail?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-2xl">
-      <button type="button" onClick={onBack} className="-ml-1 flex min-h-11 items-center gap-1 text-sm font-medium text-link hover:underline dark:text-emerald-300">
+      <button type="button" onClick={onBack} className="-ml-1 flex min-h-11 items-center gap-1 text-sm font-medium text-link hover:underline">
         <ChevronLeft className="h-4 w-4" />{back}
       </button>
       <h2 className="mt-1 text-2xl font-bold tracking-tight">{title}</h2>
-      {detail && <p className="mt-1 text-slate-500 dark:text-slate-400">{detail}</p>}
+      {detail && <p className="mt-1 text-mute">{detail}</p>}
       <div className="mt-6 space-y-6">{children}</div>
     </div>
   );
@@ -43,16 +43,16 @@ export function Panel({ title, children, className }: { key?: React.Key; title?:
   return (
     <section>
       {title && <h3 className="mb-2 font-semibold">{title}</h3>}
-      <div className={cn('divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-card', className)}>{children}</div>
+      <div className={cn('divide-y divide-line overflow-hidden rounded-control border border-line bg-card', className)}>{children}</div>
     </section>
   );
 }
 
 export function Notice({ children, tone = 'quiet', role }: { children: React.ReactNode; tone?: 'quiet' | 'warn'; role?: 'alert' | 'status' }) {
   return (
-    <div role={role} className={cn('rounded-xl border px-4 py-3 text-sm', tone === 'warn'
-      ? 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100'
-      : 'border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-card dark:text-slate-300')}
+    <div role={role} className={cn('rounded-control border px-4 py-3 text-sm', tone === 'warn'
+      ? 'border-warn/40 bg-warn-soft text-warn'
+      : 'border-line bg-card text-mute')}
     >{children}</div>
   );
 }
@@ -64,23 +64,23 @@ export function Answers<T extends string>({ label, options, value, onChange }: {
       {options.map((option) => (
         <button
           key={option.value} type="button" role="radio" aria-checked={value === option.value} onClick={() => onChange(option.value)}
-          className={cn('min-h-11 rounded-lg border px-4 py-2 text-left text-sm font-medium', value === option.value
-            ? 'border-action bg-soft text-link dark:bg-soft dark:text-emerald-200'
-            : 'border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-900')}
+          className={cn('min-h-11 rounded-control border px-4 py-2 text-left text-sm font-medium', value === option.value
+            ? 'border-action bg-soft text-link'
+            : 'border-line hover:bg-page')}
         >{option.label}</button>
       ))}
     </div>
   );
 }
 
-export const FIELD = 'h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 sm:text-sm';
+export const FIELD = 'h-11 w-full rounded-control border border-line bg-card px-3 text-base text-ink sm:text-sm';
 
 export function Field({ label, hint, children }: { key?: React.Key; label: string; hint?: string; children: React.ReactNode }) {
   return (
     <label className="block text-sm">
-      <span className="mb-1 block text-slate-600 dark:text-slate-300">{label}</span>
+      <span className="mb-1 block text-mute">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-mute">{hint}</span>}
     </label>
   );
 }
@@ -91,7 +91,7 @@ export function Steps({ steps }: { steps: string[] }) {
     <ol className="space-y-4">
       {steps.map((step, index) => (
         <li key={step} className="flex gap-3">
-          <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-soft text-sm font-semibold text-link dark:bg-soft dark:text-emerald-200">{index + 1}</span>
+          <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-soft text-sm font-semibold text-link">{index + 1}</span>
           <span className="pt-0.5">{step.split('**').map((part, position) => (position % 2 ? <strong key={position}>{part}</strong> : part))}</span>
         </li>
       ))}
@@ -108,6 +108,6 @@ export function CanadianValue({ value, currency }: { value: number; currency: st
   const { rates } = usePortfolio();
   if (currency !== 'USD' || !value) return null;
   const canadian = convertAmount(value, 'USD', 'CAD', rates);
-  return Number.isFinite(canadian) ? <p className="text-sm text-slate-500 dark:text-slate-400">{formatMoney(canadian, 'CAD')} CAD</p> : null;
+  return Number.isFinite(canadian) ? <p className="text-sm text-mute">{formatMoney(canadian, 'CAD')} CAD</p> : null;
 }
 export const messageOf = (error: unknown) => (error instanceof Error && error.message ? error.message : 'Something went wrong. Please try again.');

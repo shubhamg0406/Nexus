@@ -26,14 +26,14 @@ function ChangeRow({ change, isDone, children }: { key?: React.Key; change: Hold
     <div className="px-4 py-3">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="font-semibold">{symbol ?? asset.name} <span className="font-normal text-slate-500 dark:text-slate-400">{change.accountLabel}</span></p>
-          {symbol && symbol !== asset.name && <p className="text-sm text-slate-500 dark:text-slate-400">{asset.name}</p>}
+          <p className="font-semibold">{symbol ?? asset.name} <span className="font-normal text-mute">{change.accountLabel}</span></p>
+          {symbol && symbol !== asset.name && <p className="text-sm text-mute">{asset.name}</p>}
         </div>
         <div className="shrink-0 text-right tabular-nums">
           <p className="font-semibold">{kind === 'added' ? show(after) : isRemoval ? (isDone ? 'Removed' : 'Will be removed') : kind === 'missing' ? show(before) : <>{show(before)} <span aria-hidden>→</span><span className="sr-only">to</span> {show(after)}</>}</p>
-          {isRemoval && <p className="text-sm text-slate-500 dark:text-slate-400">{isDone ? 'Was' : 'Now'} {show(before)}</p>}
-          {difference !== 0 && <p className="text-sm text-slate-500 dark:text-slate-400">{difference > 0 ? '+' : '−'}{formatQuantity(Math.abs(difference))}</p>}
-          {kind === 'added' && !isMoney && amount(after) > 0 && <p className="text-sm text-slate-500 dark:text-slate-400">{formatMoney(amount(after), asset.currency)}</p>}
+          {isRemoval && <p className="text-sm text-mute">{isDone ? 'Was' : 'Now'} {show(before)}</p>}
+          {difference !== 0 && <p className="text-sm text-mute">{difference > 0 ? '+' : '−'}{formatQuantity(Math.abs(difference))}</p>}
+          {kind === 'added' && !isMoney && amount(after) > 0 && <p className="text-sm text-mute">{formatMoney(amount(after), asset.currency)}</p>}
           {(isMoney || kind === 'added') && <CanadianValue value={amount(after ?? before)} currency={asset.currency} />}
         </div>
       </div>
@@ -88,7 +88,7 @@ export function ReviewChanges({ changes, choices, onChoose, source, notes = [], 
             <ChangeRow key={change.id} change={change}>
               {change.selected === null && (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm text-slate-500 dark:text-slate-400">Not in this update. Remove it from Nexus?</span>
+                  <span className="text-sm text-mute">Not in this update. Remove it from Nexus?</span>
                   <Answers
                     label={`Remove or keep ${change.name}`} value={choices[change.id] === undefined ? undefined : choices[change.id] ? 'remove' : 'keep'}
                     options={[{ value: 'remove', label: 'Remove' }, { value: 'keep', label: 'Keep' }]} onChange={(answer) => onChoose(change.id, answer === 'remove')}
@@ -102,7 +102,7 @@ export function ReviewChanges({ changes, choices, onChoose, source, notes = [], 
       {asksMoney && (
         <section>
           <h3 className="font-semibold">Did new money go in?</h3>
-          <p className="mb-2 text-sm text-slate-500 dark:text-slate-400">This keeps deposits apart from growth. It changes nothing else.</p>
+          <p className="mb-2 text-sm text-mute">This keeps deposits apart from growth. It changes nothing else.</p>
           <Answers label="Did new money go in?" value={newMoney} onChange={setNewMoney} options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No, from money already there' }, { value: 'unsure', label: 'Not sure' }]} />
         </section>
       )}
@@ -113,7 +113,7 @@ export function ReviewChanges({ changes, choices, onChoose, source, notes = [], 
           {isSaving ? 'Saving…' : count === 0 ? 'Mark as up to date' : `Apply ${count} ${count === 1 ? 'change' : 'changes'}`}
         </MainButton>
         <PlainButton onClick={onCancel} disabled={isSaving}>Cancel</PlainButton>
-        <span className="text-sm text-slate-500 dark:text-slate-400">{undecided > 0 ? `${undecided} unanswered ${undecided === 1 ? 'holding stays' : 'holdings stay'}.` : count > 0 ? 'You can undo this for up to 30 days.' : ''}</span>
+        <span className="text-sm text-mute">{undecided > 0 ? `${undecided} unanswered ${undecided === 1 ? 'holding stays' : 'holdings stay'}.` : count > 0 ? 'You can undo this for up to 30 days.' : ''}</span>
       </div>
     </>
   );

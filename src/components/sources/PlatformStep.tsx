@@ -50,12 +50,12 @@ export function PlatformStep({ person, holdings, source, onBack, onSaved }: { pe
         {holdings.map((asset) => (
           <label key={asset.id} className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2">
             <input type="checkbox" className="h-5 w-5 shrink-0 accent-action" checked={chosen.has(asset.id)} onChange={() => toggle(asset.id)} />
-            <span className="min-w-0 flex-1"><span className="block break-words font-medium">{asset.name}</span><span className="text-sm text-slate-500 dark:text-slate-400">{asset.assetClass}</span></span>
+            <span className="min-w-0 flex-1"><span className="block break-words font-medium">{asset.name}</span><span className="text-sm text-mute">{asset.assetClass}</span></span>
             <div className="shrink-0 text-right tabular-nums">{formatMoney(getCurrentTotal(asset), asset.currency)}<CanadianValue value={getCurrentTotal(asset)} currency={asset.currency} /></div>
           </label>
         ))}
       </Panel>
-      <div className="sticky bottom-0 -mx-4 space-y-3 border-t border-slate-200 bg-[#f7f8f6]/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-[#0f1110]/95 sm:mx-0 sm:px-0">
+      <div className="sticky bottom-0 -mx-4 space-y-3 border-t border-line bg-page/95 px-4 py-3 backdrop-blur sm:mx-0 sm:px-0">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Platform">
             <select className={FIELD} value={platformId} onChange={(event) => setPlatformId(event.target.value)}>

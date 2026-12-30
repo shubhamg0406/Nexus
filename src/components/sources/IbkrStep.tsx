@@ -70,7 +70,7 @@ export function IbkrStep({ person, isConnected, isEnding, back, onBack, onRead, 
           <PlainButton disabled={isBusy} onClick={() => setShowsForm(true)}>Use a new key</PlainButton>
           <PlainButton disabled={isBusy} onClick={() => void disconnect()}>Disconnect</PlainButton>
         </div>
-        <p className="text-sm text-slate-500 dark:text-slate-400">Disconnecting deletes the key from Nexus and keeps your holdings. To end the key itself, switch off Flex Web Service in the Client Portal.</p>
+        <p className="text-sm text-mute">Disconnecting deletes the key from Nexus and keeps your holdings. To end the key itself, switch off Flex Web Service in the Client Portal.</p>
       </Step>
     );
   }
@@ -78,7 +78,7 @@ export function IbkrStep({ person, isConnected, isEnding, back, onBack, onRead, 
   return (
     <Step back={back} onBack={onBack} title={`${isConnected ? 'Renew' : 'Connect'} Interactive Brokers · ${person.name}`} detail="About 10 minutes, once a year. After that, one tap.">
       <Steps steps={STEPS} />
-      <p className="text-sm text-slate-500 dark:text-slate-400">Some option names may differ slightly in your account. This key hands out reports; it is not your password and it cannot place orders.</p>
+      <p className="text-sm text-mute">Some option names may differ slightly in your account. This key hands out reports; it is not your password and it cannot place orders.</p>
       <form className="space-y-4" autoComplete="off" onSubmit={(event) => { event.preventDefault(); void run(() => connectIbkr({ token, queryId, days })); }}>
         <Field label="Query ID"><input required inputMode="numeric" className={FIELD} value={queryId} onChange={(event) => setQueryId(event.target.value)} /></Field>
         <Field label="Current Token" hint="Kept encrypted on the Nexus server. It is never shown again."><input required type="password" autoComplete="off" className={FIELD} value={token} onChange={(event) => setToken(event.target.value)} /></Field>

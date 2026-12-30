@@ -2,8 +2,25 @@
 
 @import "tailwindcss";
 
-/* The colours of Nexus, once for light and once for dark. Use them as `bg-card`, `text-mute`, `border-line` and so on. */
+/*
+ * The whole look of Nexus. Colours once for light and once for dark, then type, corners and shadow.
+ * Components use only these names (`bg-card`, `text-mute`, `rounded-box`, `font-title`), which look.test.ts checks.
+ * The colour of the installed app's window is the one other place: `theme_color` in vite.config.ts.
+ */
 :root {
+  --nx-font: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --nx-font-title: var(--nx-font);
+  --nx-title-weight: 660;
+  /* Cards, then fields and buttons, then the parts inside them, then logos. */
+  --nx-box: 1rem;
+  --nx-control: 0.75rem;
+  --nx-part: 0.5625rem;
+  --nx-logo: 0.625rem;
+  --nx-raised: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --nx-shade: rgb(0 0 0 / 0.45);
+  /* Logos are drawn for white, in dark too. */
+  --nx-logo-back: #FFFFFF;
+  --nx-on-action: #FFFFFF;
   --nx-page: #F5F6F4;
   --nx-card: #FFFFFF;
   --nx-ink: #17201C;
@@ -41,6 +58,16 @@
 }
 
 @theme inline {
+  --font-sans: var(--nx-font);
+  --font-weight-title: var(--nx-title-weight);
+  --radius-box: var(--nx-box);
+  --radius-control: var(--nx-control);
+  --radius-part: var(--nx-part);
+  --radius-logo: var(--nx-logo);
+  --shadow-raised: var(--nx-raised);
+  --color-shade: var(--nx-shade);
+  --color-logo-back: var(--nx-logo-back);
+  --color-on-action: var(--nx-on-action);
   --color-page: var(--nx-page);
   --color-card: var(--nx-card);
   --color-ink: var(--nx-ink);
@@ -57,4 +84,8 @@
   --color-warn: var(--nx-warn);
   --color-warn-soft: var(--nx-warn-soft);
   --color-dot: var(--nx-dot);
+}
+
+@layer base {
+  h1, h2, h3 { font-family: var(--nx-font-title); }
 }

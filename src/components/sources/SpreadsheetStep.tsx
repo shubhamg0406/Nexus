@@ -17,7 +17,7 @@ import { cn } from '../../lib/utils';
 import { Answers, CanadianValue, Field, FIELD, formatMoney, formatQuantity, MainButton, messageOf, Notice, Panel, PlainButton, Step, Steps } from './parts';
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
-const MUTED = 'text-slate-500 dark:text-slate-400';
+const MUTED = 'text-mute';
 const FIRST_ROWS = 8;
 const count = (number: number, one: string, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
 
@@ -92,7 +92,7 @@ export function SpreadsheetStep({ people, onBack, onSaved }: { people: Person[];
       <div
         onDragOver={(event) => { event.preventDefault(); setIsOver(true); }} onDragLeave={() => setIsOver(false)}
         onDrop={(event) => { event.preventDefault(); setIsOver(false); void open(event.dataTransfer.files[0]); }}
-        className={cn('rounded-xl border-2 border-dashed p-8 text-center', isOver ? 'border-action bg-soft dark:bg-soft' : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-card')}
+        className={cn('rounded-control border-2 border-dashed p-8 text-center', isOver ? 'border-action bg-soft' : 'border-line bg-card')}
       >
         <p className="mb-3 hidden font-semibold sm:block">Drop the file here</p>
         <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" aria-label="Excel file" tabIndex={-1} onChange={(event) => void open(event.target.files?.[0])} />
@@ -176,9 +176,9 @@ function Totals({ totals, hasLeftOut }: { totals: PersonTotal[]; hasLeftOut: boo
   return (
     <section>
       <h3 className="mb-2 font-semibold">Totals</h3>
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-card">
+      <div className="overflow-x-auto rounded-control border border-line bg-card">
         <table className="w-full text-sm">
-          <thead className={MUTED}><tr className="border-b border-slate-200 dark:border-slate-800">
+          <thead className={MUTED}><tr className="border-b border-line">
             <th scope="col" className={cn(cell, 'pb-2.5 text-left font-medium')}>Person</th>
             <th scope="col" className={cn(cell, 'hidden pb-2.5 font-medium sm:table-cell')}>Nexus now</th>
             <th scope="col" className={cn(cell, 'pb-2.5 font-medium')}>Your sheet</th>
@@ -187,7 +187,7 @@ function Totals({ totals, hasLeftOut }: { totals: PersonTotal[]; hasLeftOut: boo
           {totals.map((total) => {
             const whole = (value: number) => (Number.isFinite(value) ? value.toLocaleString('en-CA', { style: 'currency', currency: total.currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }) : 'No rate');
             return (
-              <tbody key={`${total.person}|${total.currency}`} className="border-b border-slate-200 last:border-0 dark:border-slate-800">
+              <tbody key={`${total.person}|${total.currency}`} className="border-b border-line last:border-0">
                 <tr>
                   <th scope="row" className={cn(cell, 'text-left font-medium')}>{total.person} <span className={cn('font-normal', MUTED)}>{total.currency}</span></th>
                   <td className={cn(cell, 'hidden sm:table-cell', MUTED)}>{whole(total.before)}</td>
@@ -211,7 +211,7 @@ function Rows<T>({ title, items, render }: { title?: string; items: T[]; render:
   return (
     <Panel title={title && `${title} (${items.length})`}>
       {(isAll ? items : items.slice(0, FIRST_ROWS)).map(render)}
-      {!isAll && items.length > FIRST_ROWS && <button type="button" onClick={() => setIsAll(true)} className="min-h-11 w-full px-4 text-left text-sm font-medium text-link hover:underline dark:text-emerald-300">Show all {items.length}</button>}
+      {!isAll && items.length > FIRST_ROWS && <button type="button" onClick={() => setIsAll(true)} className="min-h-11 w-full px-4 text-left text-sm font-medium text-link hover:underline">Show all {items.length}</button>}
     </Panel>
   );
 }
@@ -326,7 +326,7 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
   return (
     <Step back="Choose tabs" onBack={onBack} title={isAsking ? 'A quick question' : 'Check the changes'} detail={`${fileName}: ${count(reading.lots.length, 'purchase')}, ${count(plan.holdings.length, 'holding')}`}>
       {isAsking ? (
-        <section className="space-y-3 rounded-xl border-2 border-action bg-white p-5 dark:bg-card">
+        <section className="space-y-3 rounded-control border-2 border-action bg-card p-5">
           <p className={cn('text-sm', MUTED)}>{questions.length === 1 ? 'Last question' : `${questions.length} questions left`}</p>
           <QuestionCard key={questions[0].id} question={questions[0]} people={people} onSheetAnswer={setSheetAnswers} onMatchAnswer={setMatchAnswers} />
         </section>
@@ -369,7 +369,7 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
       {answered > 0 && <button type="button" className="min-h-11 text-sm font-medium underline" onClick={() => { setSheetAnswers({}); setMatchAnswers({}); }}>Change my answers</button>}
       {error && <Notice tone="warn" role="alert">{error}</Notice>}
       {!isAsking && (
-        <div className="sticky bottom-0 -mx-4 border-t border-slate-200 bg-[#f7f8f6]/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-[#0f1110]/95 sm:mx-0 sm:px-0">
+        <div className="sticky bottom-0 -mx-4 border-t border-line bg-page/95 px-4 py-3 backdrop-blur sm:mx-0 sm:px-0">
           {backup !== 'none' && (
             <div className="mb-3">
               <Notice tone="warn" role="alert">

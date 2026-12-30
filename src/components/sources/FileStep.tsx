@@ -131,19 +131,19 @@ export function FileStep({ platform, person, currency, back, onBack, onRead, onR
       )}
       {note && <Notice role="status">{note}</Notice>}
       <Steps steps={guide.steps} />
-      {guide.url && <a href={guide.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center font-medium text-link underline dark:text-emerald-300">Open {platform.name}</a>}
-      {guide.unsure && <p className="text-sm text-slate-500 dark:text-slate-400">{guide.unsure}</p>}
+      {guide.url && <a href={guide.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center font-medium text-link underline">Open {platform.name}</a>}
+      {guide.unsure && <p className="text-sm text-mute">{guide.unsure}</p>}
       <div
         onDragOver={(event) => { event.preventDefault(); setIsOver(true); }} onDragLeave={() => setIsOver(false)}
         onDrop={(event) => { event.preventDefault(); setIsOver(false); void readFile(event.dataTransfer.files[0]); }}
-        className={cn('rounded-xl border-2 border-dashed p-8 text-center', isOver ? 'border-action bg-soft dark:bg-soft' : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-card')}
+        className={cn('rounded-control border-2 border-dashed p-8 text-center', isOver ? 'border-action bg-soft' : 'border-line bg-card')}
       >
         <p className="mb-3 hidden font-semibold sm:block">Drop the file here</p>
         <input ref={input} type="file" accept=".csv,.txt,.xml,text/csv" className="sr-only" aria-label="Holdings file" tabIndex={-1} onChange={(event) => void readFile(event.target.files?.[0])} />
         <MainButton onClick={() => input.current?.click()}>Choose file</MainButton>
       </div>
       {error && <Notice tone="warn" role="alert">{error}</Notice>}
-      <p className="text-sm text-slate-500 dark:text-slate-400">The file is read on this device, then discarded. You see every change before anything is saved.</p>
+      <p className="text-sm text-mute">The file is read on this device, then discarded. You see every change before anything is saved.</p>
     </Step>
   );
 }

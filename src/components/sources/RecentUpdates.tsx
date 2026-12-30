@@ -37,12 +37,12 @@ export function RecentUpdates({ people, onNote }: { people: Person[]; onNote: (n
         <div key={point.undo.updateId} className="flex items-center justify-between gap-4 px-4 py-3">
           <div className="min-w-0">
             <p className="break-words"><span className="font-semibold">{nameOf(point)}</span> {point.summary}</p>
-            <p className="text-sm text-slate-500 dark:text-slate-400">{describeDay(point.at, Date.now())}. {hasNewerUpdate(restorePoints, point.undo) ? 'To undo this, undo the newer updates first.' : `Undo until ${describeDay(point.at + RESTORE_DAYS * DAY, Date.now())}.`}</p>
+            <p className="text-sm text-mute">{describeDay(point.at, Date.now())}. {hasNewerUpdate(restorePoints, point.undo) ? 'To undo this, undo the newer updates first.' : `Undo until ${describeDay(point.at + RESTORE_DAYS * DAY, Date.now())}.`}</p>
           </div>
           {!hasNewerUpdate(restorePoints, point.undo) && <PlainButton className="w-28 shrink-0 px-2" disabled={busyId !== ''} onClick={() => void takeBack(point)} aria-label={`Undo ${nameOf(point)}: ${point.summary}`}>{busyId === point.undo.updateId ? 'Wait…' : 'Undo'}</PlainButton>}
         </div>
       ))}
-      {!isAll && points.length > FIRST && <button type="button" onClick={() => setIsAll(true)} className="min-h-11 w-full px-4 text-left text-sm font-medium text-link hover:underline dark:text-emerald-300">Show all {points.length}</button>}
+      {!isAll && points.length > FIRST && <button type="button" onClick={() => setIsAll(true)} className="min-h-11 w-full px-4 text-left text-sm font-medium text-link hover:underline">Show all {points.length}</button>}
     </Panel>
   );
 }

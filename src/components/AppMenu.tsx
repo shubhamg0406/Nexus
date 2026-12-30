@@ -15,13 +15,13 @@ export function AppMenu({ current, onOpen }: { current: string; onOpen: (page: P
   const due = listPlaces(rows.filter((row) => row.state === 'due' && !isWaiting(row))).length;
   return (
     <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 gap-1 border-t border-line bg-card px-2 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:inset-y-0 lg:right-auto lg:flex lg:w-[214px] lg:flex-col lg:justify-start lg:gap-1 lg:border-r lg:border-t-0 lg:px-3.5 lg:py-6">
-      <p aria-hidden className="hidden px-3.5 pb-3.5 text-[19px] font-[680] lg:block">Nexus</p>
+      <p aria-hidden className="hidden px-3.5 pb-3.5 text-[19px] font-title lg:block">Nexus</p>
       {PAGES.map(({ page, label, icon: Icon }) => {
         const isOn = page === current;
         return (
           <button
             key={page} type="button" aria-current={isOn ? 'page' : undefined} onClick={() => onOpen(page)}
-            className={cn('relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-[10px] text-[13px] leading-tight lg:flex-row lg:justify-start lg:gap-3 lg:px-3.5 lg:text-base', isOn ? 'font-[680] text-link lg:bg-soft' : 'font-medium text-mute hover:text-ink')}
+            className={cn('relative flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-part text-[13px] leading-tight lg:flex-row lg:justify-start lg:gap-3 lg:px-3.5 lg:text-base', isOn ? 'font-title text-link lg:bg-soft' : 'font-medium text-mute hover:text-ink')}
           >
             <Icon aria-hidden className="h-[21px] w-[21px] shrink-0" strokeWidth={isOn ? 2.3 : 2} />
             {label}

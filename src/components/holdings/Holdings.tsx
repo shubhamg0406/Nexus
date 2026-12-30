@@ -103,8 +103,8 @@ export function Holdings(props: HoldingsProps) {
     <div>
       <PageTop title="Holdings" household={household} choices={props} />
       <div className="mb-2.5 flex gap-2.5">
-        <input type="search" aria-label="Search holdings" placeholder={isWide ? 'Search name, ticker, account or note' : 'Search holdings'} value={filter.text} onChange={(event) => setFilter({ ...filter, text: event.target.value })} className="h-12 min-w-0 flex-1 rounded-xl border border-line bg-card px-3.5 text-base placeholder:text-mute" />
-        <PlainButton aria-label={filterLabel} className={cn('h-12 shrink-0 gap-2 rounded-xl border-line bg-card px-3.5 text-[15px] font-semibold dark:border-line dark:bg-card', (chips.length > 0 || isSorted) && 'border-transparent bg-soft text-link dark:bg-soft')} onClick={() => setIsFiltering(true)}><SlidersHorizontal aria-hidden className="h-5 w-5" /><span className="sm:hidden">Filter{chips.length ? ` (${chips.length})` : ''}</span><span className="hidden sm:inline">{filterLabel}</span></PlainButton>
+        <input type="search" aria-label="Search holdings" placeholder={isWide ? 'Search name, ticker, account or note' : 'Search holdings'} value={filter.text} onChange={(event) => setFilter({ ...filter, text: event.target.value })} className="h-12 min-w-0 flex-1 rounded-control border border-line bg-card px-3.5 text-base placeholder:text-mute" />
+        <PlainButton aria-label={filterLabel} className={cn('h-12 shrink-0 gap-2 rounded-control border-line bg-card px-3.5 text-[15px] font-semibold', (chips.length > 0 || isSorted) && 'border-transparent bg-soft text-link')} onClick={() => setIsFiltering(true)}><SlidersHorizontal aria-hidden className="h-5 w-5" /><span className="sm:hidden">Filter{chips.length ? ` (${chips.length})` : ''}</span><span className="hidden sm:inline">{filterLabel}</span></PlainButton>
       </div>
       <div className="flex flex-wrap items-center gap-2.5">
         <Choice<GroupBy> label="Arrange by" options={GROUPS} value={view.groupBy} onChange={(groupBy) => arrange({ groupBy })} />
@@ -113,7 +113,7 @@ export function Holdings(props: HoldingsProps) {
       {chips.length > 0 && (
         <ul aria-label="Filters that are on" className="mt-2.5 flex flex-wrap gap-2">
           {chips.map(({ key, label }) => (
-            <li key={`${key}:${label}`}><button type="button" onClick={() => setFilter(toggleFilter(filter, key, label))} aria-label={`Remove filter ${label}`} className="inline-flex min-h-11 items-center gap-2 rounded-[10px] bg-soft px-3 text-[15px] font-medium text-link">{label}<X aria-hidden className="h-4 w-4" /></button></li>
+            <li key={`${key}:${label}`}><button type="button" onClick={() => setFilter(toggleFilter(filter, key, label))} aria-label={`Remove filter ${label}`} className="inline-flex min-h-11 items-center gap-2 rounded-part bg-soft px-3 text-[15px] font-medium text-link">{label}<X aria-hidden className="h-4 w-4" /></button></li>
           ))}
         </ul>
       )}
@@ -121,7 +121,7 @@ export function Holdings(props: HoldingsProps) {
       <div className="mt-4 flex items-end justify-between gap-3 px-0.5">
         <p className="min-w-0"><span className="block font-semibold">Total, {totals.count === 1 ? '1 holding' : `${totals.count} holdings`}</span>{prices.text && !isSample && <span className={cn('block text-sm', prices.old ? 'text-warn' : 'text-mute')}>{prices.text}</span>}</p>
         <p className="shrink-0 text-right">
-          <strong aria-label="Total value" title={money(totals.net, currency, 2)} className="block text-lg font-[650]"><Amount value={totals.net} currency={currency} /></strong>
+          <strong aria-label="Total value" title={money(totals.net, currency, 2)} className="block text-lg font-title"><Amount value={totals.net} currency={currency} /></strong>
           {totals.withCost > 0 && <span className="block text-sm"><Change value={totals.gain} currency={currency} rate={totals.gain / totals.cost} /></span>}
         </p>
       </div>
@@ -185,7 +185,7 @@ function Chips({ label, options, isOn, onPress }: { key?: React.Key; label: stri
       <h3 className="mb-2 text-[15px] font-semibold">{label}</h3>
       <div className="flex flex-wrap gap-2">
         {options.map((option) => (
-          <button key={option} type="button" aria-pressed={isOn(option)} onClick={() => onPress(option)} className={cn('min-h-11 max-w-full break-words rounded-[10px] border px-3 text-left text-[15px] font-medium', isOn(option) ? 'border-transparent bg-soft text-link' : 'border-line bg-card')}>{option}</button>
+          <button key={option} type="button" aria-pressed={isOn(option)} onClick={() => onPress(option)} className={cn('min-h-11 max-w-full break-words rounded-part border px-3 text-left text-[15px] font-medium', isOn(option) ? 'border-transparent bg-soft text-link' : 'border-line bg-card')}>{option}</button>
         ))}
       </div>
     </section>
@@ -223,7 +223,7 @@ function HoldingsList({ lines, currency, isGrouped, onOpen, onFold }: { lines: L
       {lines.slice(start, end).map((line) => (line.kind === 'group' ? (
         <li key={line.key} className="flex h-16 items-end justify-between gap-3 px-0.5 font-semibold"><h2 className="min-w-0"><FoldButton line={line} onFold={onFold} /></h2><span className="flex h-11 shrink-0 items-center"><Amount value={line.totals.net} currency={currency} /></span></li>
       ) : (
-        <li key={line.key} className={cn('h-16 overflow-hidden border-x border-t border-line bg-card', line.isFirst && 'rounded-t-[14px]', line.isLast && 'rounded-b-[14px] border-b')}><RowButton row={line.row} currency={currency} onOpen={onOpen} /></li>
+        <li key={line.key} className={cn('h-16 overflow-hidden border-x border-t border-line bg-card', line.isFirst && 'rounded-t-[calc(var(--nx-box)-1px)]', line.isLast && 'rounded-b-[calc(var(--nx-box)-1px)] border-b')}><RowButton row={line.row} currency={currency} onOpen={onOpen} /></li>
       )))}
     </ul>
   );
@@ -242,7 +242,7 @@ function HoldingsTable({ lines, currency, total, sort, onSort, onOpen, onFold }:
     const isOn = sort.by === by;
     return (
       <th scope="col" aria-sort={isOn ? (sort.isDown ? 'descending' : 'ascending') : 'none'} className={cn('px-1 font-medium', by === 'name' ? 'pl-2 text-left' : 'text-right')}>
-        <button type="button" onClick={() => onSort({ by, isDown: isOn ? !sort.isDown : by !== 'name' })} className={cn('inline-flex min-h-11 items-center gap-1 rounded-lg px-2 hover:text-ink', isOn && 'font-semibold text-ink')}>{label}{isOn && (sort.isDown ? <ArrowDown aria-hidden className="h-4 w-4" /> : <ArrowUp aria-hidden className="h-4 w-4" />)}</button>
+        <button type="button" onClick={() => onSort({ by, isDown: isOn ? !sort.isDown : by !== 'name' })} className={cn('inline-flex min-h-11 items-center gap-1 rounded-part px-2 hover:text-ink', isOn && 'font-semibold text-ink')}>{label}{isOn && (sort.isDown ? <ArrowDown aria-hidden className="h-4 w-4" /> : <ArrowUp aria-hidden className="h-4 w-4" />)}</button>
       </th>
     );
   };

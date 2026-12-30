@@ -148,7 +148,7 @@ function HoldingPanel({ row, total, currency, rates, isSample, onClose, onOpen, 
         </div>
       )) : undefined}
     >
-      <p className="text-[34px] font-[680] leading-tight tracking-[-0.02em]"><Amount value={row.value} currency={currency} digits={2} /></p>
+      <p className="text-[34px] font-title leading-tight tracking-[-0.02em]"><Amount value={row.value} currency={currency} digits={2} /></p>
       {native !== currency && <p className="text-mute"><Amount value={row.native} currency={native} digits={2} /></p>}
       {items.map(({ asset: item, price }) => price.problem && <p key={item.id} className="mt-2 text-warn">{price.problem.title}{isOne ? '' : `, ${item.owner}`}</p>)}
       {note && <p role="status" className="mt-2">{note}</p>}

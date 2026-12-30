@@ -14,14 +14,14 @@ export function useMedia(query: string) {
 /** Room for the menu at the side, and for a table. */
 export const useIsWide = () => useMedia('(min-width: 1024px)');
 
-const SEGMENT = 'min-h-11 min-w-11 shrink-0 whitespace-nowrap rounded-[9px] px-[7px] text-[15px] font-medium min-[380px]:px-[9px] sm:px-[11px]';
-const SEGMENT_ON = 'bg-card text-ink shadow-sm';
+const SEGMENT = 'min-h-11 min-w-11 shrink-0 whitespace-nowrap rounded-part px-[7px] text-[15px] font-medium min-[380px]:px-[9px] sm:px-[11px]';
+const SEGMENT_ON = 'bg-card text-ink shadow-raised';
 const SEGMENT_OFF = 'text-mute hover:text-ink';
 
 /** One of a few, shown side by side. */
 export function Choice<T extends string>({ label, options, value, onChange, className }: { label: string; options: Array<{ value: T; label: string; spoken?: string }>; value: T; onChange: (value: T) => void; className?: string }) {
   return (
-    <div role="group" aria-label={label} className={cn('inline-flex max-w-full overflow-x-auto rounded-xl bg-track p-[3px]', className)}>
+    <div role="group" aria-label={label} className={cn('inline-flex max-w-full overflow-x-auto rounded-control bg-track p-[3px]', className)}>
       {options.map((option) => (
         <button key={option.value} type="button" aria-label={option.spoken} aria-pressed={option.value === value} onClick={() => onChange(option.value)} className={cn(SEGMENT, option.value === value ? SEGMENT_ON : SEGMENT_OFF)}>
           {option.label}
@@ -31,7 +31,7 @@ export function Choice<T extends string>({ label, options, value, onChange, clas
   );
 }
 
-const SELECT = 'h-[50px] shrink-0 rounded-xl border border-line bg-card px-3 text-[15px] font-medium';
+const SELECT = 'h-[50px] shrink-0 rounded-control border border-line bg-card px-3 text-[15px] font-medium';
 export const EVERYONE = 'Everyone';
 
 /** Every name side by side, or a menu beside Everyone when they do not fit. */
@@ -54,9 +54,9 @@ function PersonChoice({ people, value, onChange }: { key?: React.Key; people: st
   return (
     <div ref={box} className="min-w-0 flex-1">
       {isTight ? (
-        <div className="inline-flex max-w-full rounded-xl bg-track p-[3px]">
+        <div className="inline-flex max-w-full rounded-control bg-track p-[3px]">
           <button type="button" aria-pressed={value === EVERYONE} onClick={() => onChange(EVERYONE)} className={cn(SEGMENT, value === EVERYONE ? SEGMENT_ON : SEGMENT_OFF)}>{EVERYONE}</button>
-          <select aria-label="One person" className={cn('h-11 min-w-0 rounded-[9px] px-2 text-[15px] font-medium', value === EVERYONE ? 'bg-transparent text-mute' : SEGMENT_ON)} value={value} onChange={(event) => onChange(event.target.value)}>
+          <select aria-label="One person" className={cn('h-11 min-w-0 rounded-part px-2 text-[15px] font-medium', value === EVERYONE ? 'bg-transparent text-mute' : SEGMENT_ON)} value={value} onChange={(event) => onChange(event.target.value)}>
             <option value={EVERYONE} hidden>One person</option>
             {people.map((name) => <option key={name}>{name}</option>)}
           </select>
@@ -78,7 +78,7 @@ export function PersonAndCurrency({ people, person, onPerson, currency, onCurren
 
 export const toneOf = (value: number | null) => (value === null || !Number.isFinite(value) || Math.abs(value) < 0.005 ? '' : value > 0 ? 'text-gain' : 'text-loss');
 export const LINK = 'min-h-11 text-left font-semibold text-link hover:underline';
-export const CARD = 'rounded-2xl border border-line bg-card';
+export const CARD = 'rounded-box border border-line bg-card';
 
 /** An amount, or dots that say nothing about its size. */
 export function Amount({ value, currency, digits }: { value: number; currency: DisplayCurrency; digits?: 0 | 2 }) {

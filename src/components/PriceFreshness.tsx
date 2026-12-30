@@ -26,7 +26,7 @@ export function PriceFreshness({ onEditAsset }: { onEditAsset?: (asset: Asset) =
   return (
     <div className="text-[15px] text-mute md:text-base">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <button type="button" onClick={() => setIsOpen(true)} className="min-h-11 rounded text-left hover:text-slate-900 hover:underline dark:hover:text-slate-100">
+        <button type="button" onClick={() => setIsOpen(true)} className="min-h-11 rounded-part text-left hover:text-ink hover:underline">
           {isRefreshing ? 'Updating prices…' : described}
           {summary.attention.length > 0 && (
             <span className="font-medium text-warn">
@@ -40,7 +40,7 @@ export function PriceFreshness({ onEditAsset }: { onEditAsset?: (asset: Asset) =
           disabled={isRefreshing}
           aria-label="Refresh prices"
           title="Refresh prices"
-          className="flex h-11 w-11 items-center justify-center rounded-lg hover:text-ink disabled:opacity-50"
+          className="flex h-11 w-11 items-center justify-center rounded-control hover:text-ink disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
         </button>
@@ -99,14 +99,14 @@ export function PriceDialog({ open, onOpenChange, onEditAsset }: { open: boolean
             </PriceGroup>
           )}
           {summary.attention.length + summary.older.length === 0 && (
-            <p className="text-sm text-slate-500 dark:text-slate-400">Every price is up to date.</p>
+            <p className="text-sm text-mute">Every price is up to date.</p>
           )}
           {summary.manual.length > 0 && (
             <details>
-              <summary className="cursor-pointer text-sm font-medium text-slate-700 dark:text-slate-200">
+              <summary className="cursor-pointer text-sm font-medium text-ink">
                 {summary.manual.length} valued by hand
               </summary>
-              <ul className="mt-2 divide-y divide-slate-200 dark:divide-slate-800">
+              <ul className="mt-2 divide-y divide-line">
                 {summary.manual.map((asset) => (
                   <PriceRow key={asset.id} asset={asset} hideDate>
                     {onEditAsset && (
@@ -128,9 +128,9 @@ export function PriceDialog({ open, onOpenChange, onEditAsset }: { open: boolean
 function PriceGroup({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
     <section aria-label={title}>
-      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h3>
-      {hint && <p className="text-sm text-slate-500 dark:text-slate-400">{hint}</p>}
-      <ul className="mt-2 divide-y divide-slate-200 dark:divide-slate-800">{children}</ul>
+      <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      {hint && <p className="text-sm text-mute">{hint}</p>}
+      <ul className="mt-2 divide-y divide-line">{children}</ul>
     </section>
   );
 }
@@ -146,13 +146,13 @@ function PriceRow({ asset, detail, hideDate, children }: {
   return (
     <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <div className="min-w-0">
-        <div className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">{asset.name}</div>
-        <div className="text-[15px] text-slate-500 dark:text-slate-400">{[asset.ticker, asset.owner].filter(Boolean).join(' · ')}</div>
-        {detail && <div className="mt-0.5 text-[15px] text-amber-700 dark:text-amber-300">{detail}</div>}
+        <div className="truncate text-sm font-medium text-ink">{asset.name}</div>
+        <div className="text-[15px] text-mute">{[asset.ticker, asset.owner].filter(Boolean).join(' · ')}</div>
+        {detail && <div className="mt-0.5 text-[15px] text-warn">{detail}</div>}
       </div>
       <div className="flex shrink-0 items-center justify-between gap-4">
-        <div className="text-[15px] tabular-nums sm:text-right text-slate-500 dark:text-slate-400">
-          <div className="text-sm text-slate-900 dark:text-slate-100">{price}</div>
+        <div className="text-[15px] tabular-nums sm:text-right text-mute">
+          <div className="text-sm text-ink">{price}</div>
           {!hideDate && asset.currentPrice != null && <PriceAge asset={asset} />}
         </div>
         {children}
@@ -172,7 +172,7 @@ export function PriceMarker({ asset }: { asset: Asset }) {
   if (state !== 'older' && state !== 'attention') return null;
   return (
     <div
-      className={`text-[11px] ${state === 'attention' ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'}`}
+      className={`text-[11px] ${state === 'attention' ? 'text-warn' : 'text-mute'}`}
       title={problem?.title}
     >
       {asset.currentPrice != null ? <PriceAge asset={asset} /> : 'No price yet'}

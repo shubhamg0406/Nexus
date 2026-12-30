@@ -33,7 +33,7 @@ const SPLITS: Array<{ value: Dimension; label: string }> = [
   { value: 'class', label: 'Type' }, { value: 'country', label: 'Country' }, { value: 'platform', label: 'Place' }, { value: 'person', label: 'Person' }, { value: 'currency', label: 'Currency' },
 ];
 const FEW = 6;
-const HEADING = 'mb-2 text-[17px] font-[650]';
+const HEADING = 'mb-2 text-[17px] font-title';
 
 export function Home(props: HomeProps) {
   const { currency, onOpenUpdate } = props;
@@ -78,7 +78,7 @@ export function Home(props: HomeProps) {
 
       <section aria-label="Net worth">
         <p className="text-[15px] text-mute">{isEveryone ? 'Household net worth' : `${person}’s net worth`}</p>
-        <p className="text-[42px] font-[680] leading-[1.1] tracking-[-0.025em] sm:text-[50px]" title={money(totals.net, currency, 2)}><Amount value={totals.net} currency={currency} /></p>
+        <p className="text-[42px] font-title leading-[1.1] tracking-[-0.025em] sm:text-[50px]" title={money(totals.net, currency, 2)}><Amount value={totals.net} currency={currency} /></p>
         <p className="mt-1.5 flex flex-wrap gap-x-5 gap-y-0.5">
           <span>{totals.day === null ? <span className="text-mute">Today’s change is not known yet</span> : <><Change value={totals.day} currency={currency} className="font-semibold" /> {day}</>}</span>
           <span>{totals.withCost === 0 ? <span className="text-mute">Gain since you bought: not known</span> : <><Change value={totals.gain} currency={currency} className="font-semibold" /> since you bought ({percent(totals.gain / totals.cost)})</>}</span>
@@ -90,7 +90,7 @@ export function Home(props: HomeProps) {
           </button>
         )}
         {!isSample && (
-          <button type="button" onClick={onOpenUpdate} className={cn('mt-3 flex min-h-14 w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left', isOld ? 'bg-warn-soft' : 'bg-soft')}>
+          <button type="button" onClick={onOpenUpdate} className={cn('mt-3 flex min-h-14 w-full items-center justify-between gap-3 rounded-control px-4 py-3 text-left', isOld ? 'bg-warn-soft' : 'bg-soft')}>
             <span className="min-w-0">
               <span className="block font-semibold">{isRefreshing ? 'Updating prices…' : prices.text || 'No prices to look up'}</span>
               <span className="block">{places.length ? describePlaces(places) : prices.old ? 'Quantities and balances are up to date' : 'Everything is up to date'}</span>
@@ -100,7 +100,7 @@ export function Home(props: HomeProps) {
         )}
         {priceNote && <p role="status" className="mt-2 text-[15px] text-mute">{priceNote}</p>}
         {reminders.map(({ id, name, program, remaining, currency: own, deadline }) => (
-          <button key={id} type="button" onClick={props.onManageLimits} className="mt-2.5 flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border border-line bg-card px-4 py-2.5 text-left">
+          <button key={id} type="button" onClick={props.onManageLimits} className="mt-2.5 flex min-h-12 w-full items-center justify-between gap-3 rounded-control border border-line bg-card px-4 py-2.5 text-left">
             <span>{name} has <Amount value={remaining} currency={own} /> of {program} room left until {deadline.toLocaleDateString('en-CA', { month: 'long', day: 'numeric' })}</span>
             <span className="shrink-0 font-semibold text-link">View</span>
           </button>
@@ -118,7 +118,7 @@ export function Home(props: HomeProps) {
               <li key={part.label}>
                 <button type="button" onClick={() => { if (split === 'person') { props.onPerson(part.label); props.onOpenHoldings(); } else props.onOpenHoldings({ key: split, label: part.label }); }} className="block w-full px-4 py-3 text-left hover:bg-page">
                   <span className="flex justify-between gap-3"><span className="truncate">{part.label}</span><span className="shrink-0"><span className="font-semibold"><Amount value={part.value} currency={currency} /></span><span className="ml-2 inline-block min-w-11 text-right text-sm text-mute">{share(part.share)}</span></span></span>
-                  <span aria-hidden className="mt-2 block h-[7px] overflow-hidden rounded bg-track"><span className="block h-full rounded bg-bar" style={{ width: `${Math.max(part.share * 100, 0.5)}%` }} /></span>
+                  <span aria-hidden className="mt-2 block h-[7px] overflow-hidden rounded-full bg-track"><span className="block h-full rounded-full bg-bar" style={{ width: `${Math.max(part.share * 100, 0.5)}%` }} /></span>
                 </button>
               </li>
             ))}

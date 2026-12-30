@@ -26,9 +26,9 @@ export function HoldingLogo({ asset }: { asset: Asset }) {
   const src = listLogos(asset, chosen).find((url) => !failed.has(url));
   const remember = (list: Set<string>, url: string) => { list.add(url); redraw((count) => count + 1); };
   return (
-    <span aria-hidden data-logo className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-track text-base font-semibold text-bar">
+    <span aria-hidden data-logo className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-logo bg-track text-base font-semibold text-bar">
       <Tile asset={asset} />
-      {src && <img key={src} src={src} alt="" loading="lazy" onLoad={() => remember(loaded, src)} onError={() => remember(failed, src)} className={`absolute inset-0 h-full w-full rounded-[10px] border border-line bg-white object-contain p-[3px] ${loaded.has(src) ? '' : 'opacity-0'}`} />}
+      {src && <img key={src} src={src} alt="" loading="lazy" onLoad={() => remember(loaded, src)} onError={() => remember(failed, src)} className={`absolute inset-0 h-full w-full rounded-logo border border-line bg-logo-back object-contain p-[3px] ${loaded.has(src) ? '' : 'opacity-0'}`} />}
     </span>
   );
 }

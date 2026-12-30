@@ -37,10 +37,10 @@ function SourceLine({ row, person, button, onPress }: { key?: React.Key; row: So
   const isDue = row.state === 'due';
   return (
     <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 px-4 py-3 sm:grid-cols-[1fr_1fr_auto]">
-      <p className="min-w-0 break-words font-semibold">{row.platform.id ? row.platform.name : 'Other holdings'} <span className="block font-normal text-slate-500 dark:text-slate-400 sm:inline"><span className="hidden sm:inline">· </span>{person.name}</span></p>
+      <p className="min-w-0 break-words font-semibold">{row.platform.id ? row.platform.name : 'Other holdings'} <span className="block font-normal text-mute sm:inline"><span className="hidden sm:inline">· </span>{person.name}</span></p>
       <div className="col-start-1 row-start-2 text-sm sm:col-start-2 sm:row-start-1">
-        <p className={cn('sm:text-base', isDue && 'font-semibold text-amber-800 dark:text-amber-300')}>{row.headline}</p>
-        <p className="text-slate-500 dark:text-slate-400">{row.method === 'direct' && !button ? `${person.name} has to sign in to update it` : row.detail}</p>
+        <p className={cn('sm:text-base', isDue && 'font-semibold text-warn')}>{row.headline}</p>
+        <p className="text-mute">{row.method === 'direct' && !button ? `${person.name} has to sign in to update it` : row.detail}</p>
       </div>
       <div className="col-start-2 row-span-2 row-start-1 sm:col-start-3 sm:row-span-1">
         {button && (isDue
@@ -84,15 +84,15 @@ function AddStep({ people, onBack, onChoose }: { people: Person[]; onBack: () =>
       </div>
       {platform && person && (
         <>
-          <section className="rounded-xl border-2 border-action bg-white p-5 dark:bg-card">
+          <section className="rounded-control border-2 border-action bg-card p-5">
             <h3 className="text-lg font-semibold">{METHOD_TEXT[platform.method].title}</h3>
-            <p className="mb-4 mt-1 text-slate-500 dark:text-slate-400">Recommended. {platform.why}</p>
+            <p className="mb-4 mt-1 text-mute">Recommended. {platform.why}</p>
             <MainButton onClick={() => onChoose(platform, person, platform.method)}>{METHOD_TEXT[platform.method].title}</MainButton>
           </section>
           <Panel title="Other ways">
             {methods.filter((method) => method !== platform.method).map((method) => (
               <div key={method} className="flex items-center justify-between gap-4 px-4 py-3">
-                <div><p>{METHOD_TEXT[method].title}</p><p className="text-sm text-slate-500 dark:text-slate-400">{METHOD_TEXT[method].note}</p></div>
+                <div><p>{METHOD_TEXT[method].title}</p><p className="text-sm text-mute">{METHOD_TEXT[method].note}</p></div>
                 <PlainButton onClick={() => onChoose(platform, person, method)} aria-label={METHOD_TEXT[method].title}>Choose</PlainButton>
               </div>
             ))}
@@ -227,7 +227,7 @@ export function SourcesPage({ prices, onAddAsset, onOpenHoldings }: { key?: Reac
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Update</h2>
-          <p className="mt-1 text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-mute">
             {rows.length === 0 ? 'Add a platform to bring in your holdings.' : due.length === 0 ? 'Nothing needs you now.' : `${due.length} ${due.length === 1 ? 'needs' : 'need'} you.`}
           </p>
         </div>
@@ -244,7 +244,7 @@ export function SourcesPage({ prices, onAddAsset, onOpenHoldings }: { key?: Reac
           <div className="flex items-center justify-between gap-4 px-4 py-3">
             <div>
               <p className="font-semibold">Your whole portfolio in one file</p>
-              <p className="text-sm text-slate-500 dark:text-slate-400">{sheetAt ? `Last updated ${describeDay(sheetAt, Date.now()).replace(/^(To|Yester)day$/, (day) => day.toLowerCase())}` : 'Upload the Excel copy of your Google Sheet'}</p>
+              <p className="text-sm text-mute">{sheetAt ? `Last updated ${describeDay(sheetAt, Date.now()).replace(/^(To|Yester)day$/, (day) => day.toLowerCase())}` : 'Upload the Excel copy of your Google Sheet'}</p>
             </div>
             <PlainButton className="w-28 px-2" onClick={() => { setNote(''); setScreen({ name: 'sheet' }); }} aria-label="Upload my spreadsheet">Upload</PlainButton>
           </div>
