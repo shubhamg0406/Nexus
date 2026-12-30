@@ -59,14 +59,28 @@ describe('history', () => {
   });
 
   it('keeps every recent day, then the last of each month, within its limit', () => {
-    let history: DailyTotal[] = [];
-    const start = Date.UTC(2015, 0, 1, 12);
+    const nameOf = (index: number) => new Date(Date.UTC(2015, 0, 1 + index, 12)).toISOString().slice(0, 10);
+    const names = (days: DailyTotal[]) => days.map(({ day: name }) => name);
+    const daily = Array.from({ length: 460 }, (_, index) => day(nameOf(index)));
+
+    // Day 400 is the last one that takes nothing away.
+    expect(addDay(daily.slice(0, 399), daily[399])).toHaveLength(400);
+    expect(names(addDay(daily.slice(0, 400), daily[400]))).toEqual(names(daily.slice(1, 401)));
+
+    // The last day of a month stays when it leaves the recent days; the first of the next month goes.
+    const january = addDay(daily.slice(0, 430), daily[430]);
+    expect(names(january).slice(0, 2)).toEqual(['2015-01-31', '2015-02-01']);
+    const february = addDay(january, daily[431]);
+    expect(names(february).slice(0, 2)).toEqual(['2015-01-31', '2015-02-02']);
+    expect(february).toHaveLength(401);
+
+    // The oldest go first when it would grow too large.
     const owners = ['Asha', 'Ravi', 'Sample Holdings Limited'].map((owner) => ({ owner, net: 1234567.89, owed: 0 }));
-    for (let index = 0; index < 12 * 365; index += 1) history = addDay(history, day(new Date(start + index * 86_400_000).toISOString().slice(0, 10), { owners }));
-    expect(savedSize(history)).toBeLessThanOrEqual(MAX_HISTORY_BYTES);
-    const older = history.slice(0, -400).map(({ day: name }) => name);
-    expect(older.length).toBeGreaterThan(24);
-    expect(new Set(older.map((name) => name.slice(0, 7))).size).toBe(older.length);
-    expect(older.slice(0, -1).every((name) => Number(name.slice(8)) >= 28)).toBe(true);
+    const years = Array.from({ length: 30 * 12 }, (_, index) => day(new Date(Date.UTC(1985, index + 1, 0, 12)).toISOString().slice(0, 10), { owners }));
+    const full = addDay([...years, ...daily.slice(0, 399).map((one) => ({ ...one, owners }))], { ...daily[399], owners });
+    expect(savedSize(full)).toBeLessThanOrEqual(MAX_HISTORY_BYTES);
+    expect(savedSize(full) + savedSize(full[0])).toBeGreaterThan(MAX_HISTORY_BYTES);
+    expect(full.at(-1)!.day).toBe(nameOf(399));
+    expect(full.length).toBeGreaterThan(400);
   });
 });
