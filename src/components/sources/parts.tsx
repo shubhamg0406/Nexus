@@ -15,7 +15,7 @@ interface PressProps {
   'aria-label'?: string;
 }
 
-export const GREEN = 'bg-[#1f6f50] text-white hover:bg-[#185c43] dark:bg-[#1f6f50] dark:text-white dark:hover:bg-[#185c43]';
+export const GREEN = 'bg-action text-white hover:bg-action-strong dark:bg-action dark:text-white dark:hover:bg-action-strong';
 
 export function MainButton({ className, ...props }: PressProps) {
   return <Button className={cn('h-11 rounded-lg px-5', GREEN, className)} {...props} />;
@@ -29,7 +29,7 @@ export function PlainButton({ className, ...props }: PressProps) {
 export function Step({ back, onBack, title, detail, children }: { back: string; onBack: () => void; title: string; detail?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-2xl">
-      <button type="button" onClick={onBack} className="-ml-1 flex min-h-11 items-center gap-1 text-sm font-medium text-[#185c43] hover:underline dark:text-emerald-300">
+      <button type="button" onClick={onBack} className="-ml-1 flex min-h-11 items-center gap-1 text-sm font-medium text-link hover:underline dark:text-emerald-300">
         <ChevronLeft className="h-4 w-4" />{back}
       </button>
       <h2 className="mt-1 text-2xl font-bold tracking-tight">{title}</h2>
@@ -43,7 +43,7 @@ export function Panel({ title, children, className }: { key?: React.Key; title?:
   return (
     <section>
       {title && <h3 className="mb-2 font-semibold">{title}</h3>}
-      <div className={cn('divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-[#151816]', className)}>{children}</div>
+      <div className={cn('divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-card', className)}>{children}</div>
     </section>
   );
 }
@@ -52,7 +52,7 @@ export function Notice({ children, tone = 'quiet', role }: { children: React.Rea
   return (
     <div role={role} className={cn('rounded-xl border px-4 py-3 text-sm', tone === 'warn'
       ? 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100'
-      : 'border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-[#151816] dark:text-slate-300')}
+      : 'border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-card dark:text-slate-300')}
     >{children}</div>
   );
 }
@@ -65,7 +65,7 @@ export function Answers<T extends string>({ label, options, value, onChange }: {
         <button
           key={option.value} type="button" role="radio" aria-checked={value === option.value} onClick={() => onChange(option.value)}
           className={cn('min-h-11 rounded-lg border px-4 py-2 text-left text-sm font-medium', value === option.value
-            ? 'border-[#1f6f50] bg-[#e8f2ed] text-[#185c43] dark:bg-[#20372d] dark:text-emerald-200'
+            ? 'border-action bg-soft text-link dark:bg-soft dark:text-emerald-200'
             : 'border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-900')}
         >{option.label}</button>
       ))}
@@ -91,7 +91,7 @@ export function Steps({ steps }: { steps: string[] }) {
     <ol className="space-y-4">
       {steps.map((step, index) => (
         <li key={step} className="flex gap-3">
-          <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#e8f2ed] text-sm font-semibold text-[#185c43] dark:bg-[#20372d] dark:text-emerald-200">{index + 1}</span>
+          <span aria-hidden className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-soft text-sm font-semibold text-link dark:bg-soft dark:text-emerald-200">{index + 1}</span>
           <span className="pt-0.5">{step.split('**').map((part, position) => (position % 2 ? <strong key={position}>{part}</strong> : part))}</span>
         </li>
       ))}

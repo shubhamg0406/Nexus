@@ -17,6 +17,8 @@ import {
   upsertRoomRecord as upsertFinanceRoomRecord,
 } from './householdFinance';
 import { copyForTest, TEST_PORTFOLIO_ID, TEST_SUMMARY } from '../store/testPortfolio';
+import { getScene } from './mockScenes';
+import { SampleModeProvider } from './samplePortfolio';
 import { applyHoldingsUpdate, saveSource, undoHoldingsUpdate } from './sources';
 
 const MOCK_USER = {
@@ -106,7 +108,7 @@ const noop = async () => {};
 export function MockApp() {
   const [user, setUser] = useState<User | null>(MOCK_USER);
   const [sheetConnected, setSheetConnected] = useState(false);
-  const [mainPortfolio, setMainPortfolio] = useState<PortfolioDocument>(MOCK_PORTFOLIO_DOC);
+  const [mainPortfolio, setMainPortfolio] = useState<PortfolioDocument>(() => ({ ...MOCK_PORTFOLIO_DOC, ...getScene() }));
   const [testPortfolio, setTestPortfolio] = useState<PortfolioDocument | null>(null);
   const [activePortfolioId, setActivePortfolioIdState] = useState<string | null>(MOCK_PORTFOLIO_ID);
   const isTestPortfolio = activePortfolioId === TEST_PORTFOLIO_ID && testPortfolio !== null;
@@ -200,7 +202,7 @@ export function MockApp() {
       });
     },
     sharedIntegrationMembers: [],
-    membersWaitingToJoin: isTestPortfolio ? [] : ['partner@nexus.local'],
+    membersWaitingToJoin: isTestPortfolio || getScene() ? [] : ['partner@nexus.local'],
     refreshSharedIntegrations: noop,
     disconnectMemberIntegration: async () => {},
     refreshMemberIntegration: async () => {},
@@ -303,7 +305,7 @@ export function MockApp() {
         <SplitwiseContext.Provider value={splitwiseValue}>
           <PortfolioContext.Provider value={portfolioValue}>
             <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-slate-500">Loading Nexus Portfolio (mock mode)...</div>}>
-              <MockMainApp />
+              <SampleModeProvider><MockMainApp /></SampleModeProvider>
             </Suspense>
           </PortfolioContext.Provider>
         </SplitwiseContext.Provider>

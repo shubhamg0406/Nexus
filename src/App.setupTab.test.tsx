@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
@@ -59,8 +59,8 @@ vi.mock('./lib/workspaceOwnershipApi', () => ({
   saveServerWorkspaceOwnership: vi.fn(async (mode: string) => ({ mode, savedAt: Date.now() })),
 }));
 
-vi.mock('./components/Dashboard', () => ({ Dashboard: () => <div>Dashboard</div> }));
-vi.mock('./components/Ledger', () => ({ Ledger: () => <div>Ledger</div> }));
+vi.mock('./components/overview/Overview', () => ({ Overview: () => <div>Dashboard</div> }));
+vi.mock('./components/holdings/Holdings', () => ({ Holdings: () => <div>Holdings list</div> }));
 vi.mock('./components/Settings', () => ({ Settings: () => <div>Settings</div> }));
 vi.mock('./components/AddAssetModal', () => ({ AddAssetModal: () => null }));
 vi.mock('./components/ImportProgressOverlay', () => ({ ImportProgressOverlay: () => null }));
@@ -205,7 +205,7 @@ describe('App setup tab', () => {
     expect(screen.getByText('GettingStartedChecklist')).toBeInTheDocument();
 
     mockUseSetupTabVisibility.mockReturnValue({ visible: false });
-    await user.click(screen.getByRole('button', { name: 'Overview' }));
+    await user.click(within(screen.getByRole('navigation', { name: 'Primary' })).getByRole('button', { name: 'Overview' }));
 
     await waitFor(() => {
       expect(screen.getAllByText('Dashboard').length).toBeGreaterThanOrEqual(1);

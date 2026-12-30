@@ -1,23 +1,24 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../../store/AuthContext';
 import { useConnectedAccounts } from '../../store/ConnectedAccountsContext';
 import { usePortfolio } from '../../store/PortfolioContext';
 import type { HoldingChange } from '../../lib/holdingsUpdate';
 import { getPlatform, PLATFORMS } from '../../lib/platforms';
 import type { Platform, SourceMethod } from '../../lib/platforms';
-import { describeDay, findPerson, listPeople, listSources, sourceKey, SPREADSHEET_ID } from '../../lib/sources';
-import type { HoldingsUndo, LiveConnection, Person, SourceRecord, SourceRow } from '../../lib/sources';
+import { describeDay, findPerson, sourceKey, SPREADSHEET_ID } from '../../lib/sources';
+import type { HoldingsUndo, Person, SourceRecord, SourceRow } from '../../lib/sources';
 import type { Statement, StatementCurrency } from '../../lib/statements/types';
 import { cn } from '../../lib/utils';
 import { FileStep } from './FileStep';
 import { HandStep } from './HandStep';
 import { IbkrStep } from './IbkrStep';
-import { Field, FIELD, MainButton, messageOf, Notice, Panel, PlainButton, Step } from './parts';
+import { Field, FIELD, MainButton, Notice, Panel, PlainButton, Step } from './parts';
 import { PlatformStep } from './PlatformStep';
 import { Saved, StatementPreview } from './Preview';
 import { RecentUpdates } from './RecentUpdates';
 import { SheetSaved, SpreadsheetStep } from './SpreadsheetStep';
 import type { SheetResult } from './SpreadsheetStep';
+import { useSources } from './useSources';
 
 type Target = { platform: Platform; person: Person; method: SourceMethod; from: 'list' | 'add' };
 type Screen =
@@ -83,7 +84,7 @@ function AddStep({ people, onBack, onChoose }: { people: Person[]; onBack: () =>
       </div>
       {platform && person && (
         <>
-          <section className="rounded-xl border-2 border-[#1f6f50] bg-white p-5 dark:bg-[#151816]">
+          <section className="rounded-xl border-2 border-action bg-white p-5 dark:bg-card">
             <h3 className="text-lg font-semibold">{METHOD_TEXT[platform.method].title}</h3>
             <p className="mb-4 mt-1 text-slate-500 dark:text-slate-400">Recommended. {platform.why}</p>
             <MainButton onClick={() => onChoose(platform, person, platform.method)}>{METHOD_TEXT[platform.method].title}</MainButton>
@@ -105,24 +106,12 @@ function AddStep({ people, onBack, onChoose }: { people: Person[]; onBack: () =>
 /** Where every holding comes from, when it was last brought up to date, and one button to do it again. */
 export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; onAddAsset: () => void; onOpenHoldings: () => void }) {
   const { user } = useAuth();
-  const { savedAssets, sources, saveSource, householdFinancePreview, members, sharedIntegrationMembers } = usePortfolio();
+  const { sources, saveSource } = usePortfolio();
   const { connectUpstox, upstox, error: upstoxError } = useConnectedAccounts();
   const [screen, setScreen] = useState<Screen>({ name: 'list' });
   const [note, setNote] = useState('');
 
-  const people = useMemo(() => listPeople(savedAssets, householdFinancePreview.people, members, [
-    { email: user?.email ?? '', name: user?.displayName ?? '' },
-  ]), [savedAssets, householdFinancePreview.people, members, user?.email, user?.displayName]);
-  const live = useMemo(() => sharedIntegrationMembers
-    .filter(({ upstox }) => upstox.status.status !== 'disconnected')
-    .map(({ member, upstox }): LiveConnection => ({
-      platformId: 'upstox', owner: findPerson(people, member.label)?.label ?? findPerson(people, member.email)?.label ?? member.label,
-      updatedAt: upstox.status.lastSyncAt, needsSignIn: upstox.status.status !== 'connected',
-    })), [sharedIntegrationMembers, people]);
-  const rows = useMemo(() => listSources({ assets: savedAssets, records: sources, live, people }), [savedAssets, sources, live, people]);
-
-  const personFor = (owner: string): Person => findPerson(people, owner) ?? { label: owner, name: owner, aliases: [owner], hasHoldings: true };
-  const isMe = (person: Person) => !person.memberEmail || person.memberEmail === user?.email?.toLowerCase();
+  const { people, live, rows, personFor, isMe, isWaiting } = useSources();
   const holdingsOf = ({ platform, person }: Target) => rows.find((row) => row.key === sourceKey(platform.id, person.label))?.holdings ?? [];
   const recordFor = ({ platform, person, method }: Target, accessEndsAt?: number | null): SourceRecord => {
     const previous = sources.find((record) => sourceKey(record.platformId, findPerson(people, record.owner)?.label ?? record.owner) === sourceKey(platform.id, person.label));
@@ -214,8 +203,6 @@ export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; o
   }
 
   const sheetAt = sources.find((record) => record.platformId === SPREADSHEET_ID)?.updatedAt;
-  // Only the person whose account it is can sign in, so nobody else is asked to.
-  const isWaiting = (row: SourceRow) => row.state === 'due' && row.method === 'direct' && !isMe(personFor(row.owner));
   const due = rows.filter((row) => row.state === 'due' && !isWaiting(row));
   const groups = [
     { title: 'Needs you', rows: due },

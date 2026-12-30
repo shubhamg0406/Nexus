@@ -1411,7 +1411,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
           {tabItems.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
-              <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} aria-current={isActive ? 'page' : undefined} className={`w-auto shrink-0 whitespace-nowrap rounded-md px-3 py-2 text-left transition-colors md:w-full md:whitespace-normal ${isActive ? 'bg-[#e8f2ed] text-[#185c43] dark:bg-[#20372d] dark:text-emerald-200' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-900'}`}>
+              <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} aria-current={isActive ? 'page' : undefined} className={`w-auto shrink-0 whitespace-nowrap rounded-md px-3 py-2 text-left transition-colors md:w-full md:whitespace-normal ${isActive ? 'bg-soft text-link dark:bg-soft dark:text-emerald-200' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-900'}`}>
                 <div className="text-sm font-semibold">{tab.label}</div>
                 <div className="mt-0.5 hidden text-xs opacity-75 md:block">{tab.description}</div>
               </button>
@@ -1877,7 +1877,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                 <label className="space-y-2 text-sm font-medium">Comparison currency<Select disabled={!canEditCurrencies} value={currencyForm.secondary} onChange={(event) => setCurrencyForm((current) => ({ ...current, secondary: event.target.value as 'CAD' | 'INR' | 'USD' }))}><option value="CAD">CAD — Canadian dollar</option><option value="USD">USD — U.S. dollar</option><option value="INR">INR — Indian rupee</option></Select></label>
               </div>
               <p className="text-sm text-slate-500 dark:text-slate-400">Overview and charts use the reporting currency. Native amounts remain available in holding details and exports.</p>
-              <Button disabled={!canEditCurrencies} onClick={() => void saveCurrencyPreferences()} className="rounded-lg bg-[#1f6f50] text-white hover:bg-[#185c43]">Save currency preferences</Button>
+              <Button disabled={!canEditCurrencies} onClick={() => void saveCurrencyPreferences()} className="rounded-lg bg-action text-white hover:bg-action-strong">Save currency preferences</Button>
             </CardContent>
           </Card>
         </div>

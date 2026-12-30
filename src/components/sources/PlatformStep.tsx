@@ -45,11 +45,11 @@ export function PlatformStep({ person, holdings, source, onBack, onSaved }: { pe
     <Step back="Sources" onBack={onBack} title={`Set the platform · ${person.name}`} detail="Tick the holdings that are on the same platform, then choose it.">
       <Panel>
         <label className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2 font-medium">
-          <input type="checkbox" className="h-5 w-5 accent-[#1f6f50]" checked={isAll} onChange={() => setChosen(isAll ? new Set() : new Set(holdings.map((asset) => asset.id)))} />All {holdings.length}
+          <input type="checkbox" className="h-5 w-5 accent-action" checked={isAll} onChange={() => setChosen(isAll ? new Set() : new Set(holdings.map((asset) => asset.id)))} />All {holdings.length}
         </label>
         {holdings.map((asset) => (
           <label key={asset.id} className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2">
-            <input type="checkbox" className="h-5 w-5 shrink-0 accent-[#1f6f50]" checked={chosen.has(asset.id)} onChange={() => toggle(asset.id)} />
+            <input type="checkbox" className="h-5 w-5 shrink-0 accent-action" checked={chosen.has(asset.id)} onChange={() => toggle(asset.id)} />
             <span className="min-w-0 flex-1"><span className="block break-words font-medium">{asset.name}</span><span className="text-sm text-slate-500 dark:text-slate-400">{asset.assetClass}</span></span>
             <div className="shrink-0 text-right tabular-nums">{formatMoney(getCurrentTotal(asset), asset.currency)}<CanadianValue value={getCurrentTotal(asset)} currency={asset.currency} /></div>
           </label>

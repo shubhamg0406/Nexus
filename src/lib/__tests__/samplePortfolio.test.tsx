@@ -46,8 +46,8 @@ describe('Sample Portfolio Data', () => {
     }
   });
   it('has FX rates', () => {
-    expect(SAMPLE_RATES.USDCAD).toBeGreaterThan(0);
-    expect(SAMPLE_RATES.INRCAD).toBeGreaterThan(0);
+    expect(SAMPLE_RATES.CAD).toBeGreaterThan(0);
+    expect(SAMPLE_RATES.INR).toBeGreaterThan(0);
   });
 });
 

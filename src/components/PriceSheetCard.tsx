@@ -45,7 +45,7 @@ export function PriceSheetCard() {
         </ul>
 
         {priceSheet.status === 'off' && (
-          <Button onClick={() => void connect()} disabled={isConnecting || isRefreshing} className="rounded-lg bg-[#1f6f50] text-white hover:bg-[#185c43]">
+          <Button onClick={() => void connect()} disabled={isConnecting || isRefreshing} className="rounded-lg bg-action text-white hover:bg-action-strong">
             {isConnecting ? 'Connecting…' : 'Connect Google'}
           </Button>
         )}

@@ -131,12 +131,12 @@ export function FileStep({ platform, person, currency, back, onBack, onRead, onR
       )}
       {note && <Notice role="status">{note}</Notice>}
       <Steps steps={guide.steps} />
-      {guide.url && <a href={guide.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center font-medium text-[#185c43] underline dark:text-emerald-300">Open {platform.name}</a>}
+      {guide.url && <a href={guide.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center font-medium text-link underline dark:text-emerald-300">Open {platform.name}</a>}
       {guide.unsure && <p className="text-sm text-slate-500 dark:text-slate-400">{guide.unsure}</p>}
       <div
         onDragOver={(event) => { event.preventDefault(); setIsOver(true); }} onDragLeave={() => setIsOver(false)}
         onDrop={(event) => { event.preventDefault(); setIsOver(false); void readFile(event.dataTransfer.files[0]); }}
-        className={cn('rounded-xl border-2 border-dashed p-8 text-center', isOver ? 'border-[#1f6f50] bg-[#e8f2ed] dark:bg-[#20372d]' : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-[#151816]')}
+        className={cn('rounded-xl border-2 border-dashed p-8 text-center', isOver ? 'border-action bg-soft dark:bg-soft' : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-card')}
       >
         <p className="mb-3 hidden font-semibold sm:block">Drop the file here</p>
         <input ref={input} type="file" accept=".csv,.txt,.xml,text/csv" className="sr-only" aria-label="Holdings file" tabIndex={-1} onChange={(event) => void readFile(event.target.files?.[0])} />

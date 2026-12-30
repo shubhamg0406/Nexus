@@ -53,7 +53,7 @@ function showNotice(reload: () => void) {
   const notice = document.createElement('div');
   notice.id = 'nexus-new-version';
   notice.setAttribute('role', 'status');
-  notice.className = 'fixed inset-x-4 bottom-4 z-[1000] mx-auto flex w-fit items-center gap-3 rounded-full bg-slate-900 py-2 pl-5 pr-2 text-sm font-medium text-white shadow-lg dark:bg-slate-100 dark:text-slate-900';
+  notice.className = 'fixed inset-x-4 bottom-24 z-[1000] md:bottom-4 mx-auto flex w-fit items-center gap-3 rounded-full bg-slate-900 py-2 pl-5 pr-2 text-sm font-medium text-white shadow-lg dark:bg-slate-100 dark:text-slate-900';
   const button = document.createElement('button');
   button.type = 'button';
   button.textContent = 'Reload';

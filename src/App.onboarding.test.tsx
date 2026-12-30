@@ -56,8 +56,8 @@ vi.mock('./lib/workspaceOwnershipApi', () => ({
   saveServerWorkspaceOwnership: vi.fn(async (mode: string) => ({ mode, savedAt: Date.now() })),
 }));
 
-vi.mock('./components/Dashboard', () => ({ Dashboard: () => <div>Dashboard</div> }));
-vi.mock('./components/Ledger', () => ({ Ledger: () => <div>Ledger</div> }));
+vi.mock('./components/overview/Overview', () => ({ Overview: () => <div>Dashboard</div> }));
+vi.mock('./components/holdings/Holdings', () => ({ Holdings: () => <div>Holdings list</div> }));
 vi.mock('./components/Settings', () => ({ Settings: () => <div>Settings</div> }));
 vi.mock('./components/AddAssetModal', () => ({ AddAssetModal: () => null }));
 vi.mock('./components/ImportProgressOverlay', () => ({ ImportProgressOverlay: () => null }));

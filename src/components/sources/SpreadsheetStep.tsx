@@ -73,7 +73,7 @@ export function SpreadsheetStep({ people, onBack, onSaved }: { people: Person[];
         <Panel>
           {file.tabs.map((tab) => (
             <label key={tab.title} className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2">
-              <input type="checkbox" className="h-5 w-5 accent-[#1f6f50]" checked={file.chosen.has(tab.title)} onChange={() => toggle(tab.title)} />
+              <input type="checkbox" className="h-5 w-5 accent-action" checked={file.chosen.has(tab.title)} onChange={() => toggle(tab.title)} />
               <span className="font-medium">{tab.title}</span>
               {tab.hidden && <span className={cn('text-sm', MUTED)}>Hidden in your file</span>}
             </label>
@@ -92,7 +92,7 @@ export function SpreadsheetStep({ people, onBack, onSaved }: { people: Person[];
       <div
         onDragOver={(event) => { event.preventDefault(); setIsOver(true); }} onDragLeave={() => setIsOver(false)}
         onDrop={(event) => { event.preventDefault(); setIsOver(false); void open(event.dataTransfer.files[0]); }}
-        className={cn('rounded-xl border-2 border-dashed p-8 text-center', isOver ? 'border-[#1f6f50] bg-[#e8f2ed] dark:bg-[#20372d]' : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-[#151816]')}
+        className={cn('rounded-xl border-2 border-dashed p-8 text-center', isOver ? 'border-action bg-soft dark:bg-soft' : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-card')}
       >
         <p className="mb-3 hidden font-semibold sm:block">Drop the file here</p>
         <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" aria-label="Excel file" tabIndex={-1} onChange={(event) => void open(event.target.files?.[0])} />
@@ -176,7 +176,7 @@ function Totals({ totals, hasLeftOut }: { totals: PersonTotal[]; hasLeftOut: boo
   return (
     <section>
       <h3 className="mb-2 font-semibold">Totals</h3>
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#151816]">
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-card">
         <table className="w-full text-sm">
           <thead className={MUTED}><tr className="border-b border-slate-200 dark:border-slate-800">
             <th scope="col" className={cn(cell, 'pb-2.5 text-left font-medium')}>Person</th>
@@ -211,7 +211,7 @@ function Rows<T>({ title, items, render }: { title?: string; items: T[]; render:
   return (
     <Panel title={title && `${title} (${items.length})`}>
       {(isAll ? items : items.slice(0, FIRST_ROWS)).map(render)}
-      {!isAll && items.length > FIRST_ROWS && <button type="button" onClick={() => setIsAll(true)} className="min-h-11 w-full px-4 text-left text-sm font-medium text-[#185c43] hover:underline dark:text-emerald-300">Show all {items.length}</button>}
+      {!isAll && items.length > FIRST_ROWS && <button type="button" onClick={() => setIsAll(true)} className="min-h-11 w-full px-4 text-left text-sm font-medium text-link hover:underline dark:text-emerald-300">Show all {items.length}</button>}
     </Panel>
   );
 }
@@ -326,7 +326,7 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
   return (
     <Step back="Choose tabs" onBack={onBack} title={isAsking ? 'A quick question' : 'Check the changes'} detail={`${fileName}: ${count(reading.lots.length, 'purchase')}, ${count(plan.holdings.length, 'holding')}`}>
       {isAsking ? (
-        <section className="space-y-3 rounded-xl border-2 border-[#1f6f50] bg-white p-5 dark:bg-[#151816]">
+        <section className="space-y-3 rounded-xl border-2 border-action bg-white p-5 dark:bg-card">
           <p className={cn('text-sm', MUTED)}>{questions.length === 1 ? 'Last question' : `${questions.length} questions left`}</p>
           <QuestionCard key={questions[0].id} question={questions[0]} people={people} onSheetAnswer={setSheetAnswers} onMatchAnswer={setMatchAnswers} />
         </section>
@@ -354,7 +354,7 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
                 <Line key={item.change.id} title={item.change.name} note={[`${item.personName}, ${item.place}`, item.note].filter(Boolean).join('. ')} right={formatMoney(item.value, item.change.before!.currency)} value={{ amount: item.value, currency: item.change.before!.currency }}>
                   {isPicking && (
                     <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
-                      <input type="checkbox" className="h-5 w-5 accent-[#1f6f50]" checked={removed.has(item.change.id)} onChange={() => toggle(item)} />Remove from Nexus
+                      <input type="checkbox" className="h-5 w-5 accent-action" checked={removed.has(item.change.id)} onChange={() => toggle(item)} />Remove from Nexus
                     </label>
                   )}
                 </Line>

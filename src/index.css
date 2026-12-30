@@ -1,3 +1,57 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @import "tailwindcss";
+
+/* The colours of Nexus, once for light and once for dark. Use them as `bg-card`, `text-mute`, `border-line` and so on. */
+:root {
+  --nx-page: #F5F6F4;
+  --nx-card: #FFFFFF;
+  --nx-ink: #17201C;
+  --nx-mute: #5A655F;
+  --nx-line: #E1E5E1;
+  --nx-track: #E3E7E2;
+  /* Plain bars: green and red are kept for gains and losses. */
+  --nx-bar: #33413A;
+  --nx-action: #0B6B4F;
+  --nx-action-strong: #085A42;
+  --nx-link: #0B6B4F;
+  --nx-soft: #E3F0EA;
+  --nx-gain: #0B6B4F;
+  --nx-loss: #B3261E;
+  --nx-warn: #8A5200;
+  --nx-dot: #C77700;
+}
+
+.dark {
+  --nx-page: #111412;
+  --nx-card: #191D1B;
+  --nx-ink: #E9EDEA;
+  --nx-mute: #A5AFA8;
+  --nx-line: #2D332F;
+  --nx-track: #2D332F;
+  --nx-bar: #A5B3AA;
+  --nx-link: #6CCBA5;
+  --nx-soft: #1C3229;
+  --nx-gain: #6CCBA5;
+  --nx-loss: #F28B82;
+  --nx-warn: #E7B15C;
+  --nx-dot: #E7A03C;
+}
+
+@theme inline {
+  --color-page: var(--nx-page);
+  --color-card: var(--nx-card);
+  --color-ink: var(--nx-ink);
+  --color-mute: var(--nx-mute);
+  --color-line: var(--nx-line);
+  --color-track: var(--nx-track);
+  --color-bar: var(--nx-bar);
+  --color-action: var(--nx-action);
+  --color-action-strong: var(--nx-action-strong);
+  --color-link: var(--nx-link);
+  --color-soft: var(--nx-soft);
+  --color-gain: var(--nx-gain);
+  --color-loss: var(--nx-loss);
+  --color-warn: var(--nx-warn);
+  --color-dot: var(--nx-dot);
+}

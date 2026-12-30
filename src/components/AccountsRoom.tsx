@@ -240,7 +240,7 @@ export function AccountsRoom({ mode = 'all', embedded = false }: { mode?: 'all' 
             key={account.id}
             type="button"
             onClick={() => selectAccount(account.id)}
-            className={`grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left transition-colors ${isSelected ? 'bg-[#e8f2ed] dark:bg-[#20372d]' : 'hover:bg-slate-50 dark:hover:bg-slate-900'}`}
+            className={`grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left transition-colors ${isSelected ? 'bg-soft dark:bg-soft' : 'hover:bg-slate-50 dark:hover:bg-slate-900'}`}
           >
             <InstitutionLogo
               institutionName={account.institutionName}
@@ -287,7 +287,7 @@ export function AccountsRoom({ mode = 'all', embedded = false }: { mode?: 'all' 
               Refresh from holdings
             </Button>
           ) : (
-            <Button onClick={() => void run('initialize', initializeHouseholdFinance)} disabled={busy !== null || currentUserRole !== 'owner'} className="rounded-lg bg-[#1f6f50] text-white hover:bg-[#185c43]">
+            <Button onClick={() => void run('initialize', initializeHouseholdFinance)} disabled={busy !== null || currentUserRole !== 'owner'} className="rounded-lg bg-action text-white hover:bg-action-strong">
               <Save className="mr-2 h-4 w-4" />
               Save account structure
             </Button>
@@ -375,7 +375,7 @@ export function AccountsRoom({ mode = 'all', embedded = false }: { mode?: 'all' 
                 const summary = calculateRoomSummary(record, finance.contributionEvents);
                 const isSelected = selection === 'program' && programCode === program.code;
                 return (
-                  <button key={program.code} type="button" onClick={() => selectProgram(program.code)} className={`grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left transition-colors ${isSelected ? 'bg-[#e8f2ed] dark:bg-[#20372d]' : 'hover:bg-slate-50 dark:hover:bg-slate-900'}`}>
+                  <button key={program.code} type="button" onClick={() => selectProgram(program.code)} className={`grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left transition-colors ${isSelected ? 'bg-soft dark:bg-soft' : 'hover:bg-slate-50 dark:hover:bg-slate-900'}`}>
                     <InstitutionLogo institutionName={programInstitution(program.code)} fallback={<Landmark className="h-4 w-4" />} className="h-10 w-10" />
                     <span>
                       <span className="block text-sm font-medium text-slate-900 dark:text-white">{program.label}</span>
@@ -438,7 +438,7 @@ export function AccountsRoom({ mode = 'all', embedded = false }: { mode?: 'all' 
                     <h3 className="font-semibold text-slate-900 dark:text-white">{selectedProgram.label}</h3>
                     <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{periodKey} · {jurisdictionLabel(selectedProgram.jurisdiction)} · {selectedProgram.roomTracking.replaceAll('_', ' ')}</p>
                   </div>
-                  {selectedProgram.sourceUrl && <a href={selectedProgram.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 text-sm text-[#185c43] hover:underline dark:text-emerald-300">Guidance <ExternalLink className="h-3.5 w-3.5" /></a>}
+                  {selectedProgram.sourceUrl && <a href={selectedProgram.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 text-sm text-link hover:underline dark:text-emerald-300">Guidance <ExternalLink className="h-3.5 w-3.5" /></a>}
                 </div>
                 <dl className="grid grid-cols-3 divide-x divide-slate-200 border-b border-slate-200 dark:divide-slate-800 dark:border-slate-800">
                   <div className="px-4 py-3"><dt className="text-xs text-slate-500">Opening room</dt><dd className="mt-1 text-sm font-medium tabular-nums">{selectedRoomRecord ? formatMoney(selectedRoomRecord.openingRoom, selectedRoomRecord.currency) : 'Not set'}</dd></div>
@@ -446,8 +446,8 @@ export function AccountsRoom({ mode = 'all', embedded = false }: { mode?: 'all' 
                   <div className="px-4 py-3"><dt className="text-xs text-slate-500">Remaining</dt><dd className={`mt-1 text-sm font-medium tabular-nums ${selectedRoomSummary && selectedRoomSummary.remaining < 0 ? 'text-rose-700 dark:text-rose-300' : ''}`}>{selectedRoomRecord && selectedRoomSummary ? formatMoney(selectedRoomSummary.remaining, selectedRoomRecord.currency) : '—'}</dd></div>
                 </dl>
                 <div className="flex border-b border-slate-200 px-5 dark:border-slate-800">
-                  <button type="button" onClick={() => setEditorMode('room')} className={`border-b-2 px-3 py-3 text-sm font-medium ${editorMode === 'room' ? 'border-[#1f6f50] text-[#185c43] dark:text-emerald-300' : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>Room balance</button>
-                  <button type="button" onClick={() => setEditorMode('activity')} className={`border-b-2 px-3 py-3 text-sm font-medium ${editorMode === 'activity' ? 'border-[#1f6f50] text-[#185c43] dark:text-emerald-300' : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>Record activity</button>
+                  <button type="button" onClick={() => setEditorMode('room')} className={`border-b-2 px-3 py-3 text-sm font-medium ${editorMode === 'room' ? 'border-action text-link dark:text-emerald-300' : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>Room balance</button>
+                  <button type="button" onClick={() => setEditorMode('activity')} className={`border-b-2 px-3 py-3 text-sm font-medium ${editorMode === 'activity' ? 'border-action text-link dark:text-emerald-300' : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>Record activity</button>
                 </div>
                 {editorMode === 'room' ? (
                   <div className="space-y-4 p-5">
@@ -459,7 +459,7 @@ export function AccountsRoom({ mode = 'all', embedded = false }: { mode?: 'all' 
                       <label className="space-y-1 text-sm"><span className="font-medium">As of</span><Input type="date" value={asOfDate} onChange={(event) => setAsOfDate(event.target.value)} className="rounded-lg" /></label>
                       <label className="space-y-1 text-sm"><span className="font-medium">Source</span><Select value={roomSource} onChange={(event) => setRoomSource(event.target.value as typeof roomSource)} className="rounded-lg"><option value="government_record">Government record</option><option value="institution_statement">Institution statement</option><option value="user_entered">User entered</option></Select></label>
                     </div>
-                    <Button onClick={() => void saveRoom()} disabled={busy !== null || !openingRoom} className="rounded-lg bg-[#1f6f50] text-white hover:bg-[#185c43]"><Save className="mr-2 h-4 w-4" />Save room</Button>
+                    <Button onClick={() => void saveRoom()} disabled={busy !== null || !openingRoom} className="rounded-lg bg-action text-white hover:bg-action-strong"><Save className="mr-2 h-4 w-4" />Save room</Button>
                   </div>
                 ) : (
                   <div className="space-y-4 p-5">

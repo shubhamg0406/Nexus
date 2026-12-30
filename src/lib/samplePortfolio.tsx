@@ -46,7 +46,7 @@ export const SAMPLE_MEMBERS: PortfolioMember[] = [
   { email: 'partner@nexus.local', role: 'partner' },
 ];
 
-export const SAMPLE_RATES: Record<string, number> = { USDCAD: 1.37, INRCAD: 0.016, INRUSD: 0.012 };
+export const SAMPLE_RATES: Record<string, number> = { USD: 1, CAD: 1.37, INR: 84 };
 
 export const SAMPLE_PORTFOLIO_DATA: SamplePortfolioData = {
   assets: SAMPLE_ASSETS,

@@ -56,8 +56,8 @@ vi.mock('./lib/onboardingApi', () => ({
   getOnboardingState: vi.fn(async () => ({ status: 'completed' })),
 }));
 
-vi.mock('./components/Dashboard', () => ({ Dashboard: () => <div data-testid="dashboard-view" /> }));
-vi.mock('./components/Ledger', () => ({ Ledger: () => <div>Ledger</div> }));
+vi.mock('./components/overview/Overview', () => ({ Overview: () => <div data-testid="dashboard-view" /> }));
+vi.mock('./components/holdings/Holdings', () => ({ Holdings: () => <div>Holdings list</div> }));
 vi.mock('./components/Settings', () => ({ Settings: () => <div>Settings</div> }));
 vi.mock('./components/AddAssetModal', () => ({ AddAssetModal: () => null }));
 vi.mock('./components/ImportProgressOverlay', () => ({ ImportProgressOverlay: () => null }));

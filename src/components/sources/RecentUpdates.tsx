@@ -42,7 +42,7 @@ export function RecentUpdates({ people, onNote }: { people: Person[]; onNote: (n
           {!hasNewerUpdate(restorePoints, point.undo) && <PlainButton className="w-28 shrink-0 px-2" disabled={busyId !== ''} onClick={() => void takeBack(point)} aria-label={`Undo ${nameOf(point)}: ${point.summary}`}>{busyId === point.undo.updateId ? 'Wait…' : 'Undo'}</PlainButton>}
         </div>
       ))}
-      {!isAll && points.length > FIRST && <button type="button" onClick={() => setIsAll(true)} className="min-h-11 w-full px-4 text-left text-sm font-medium text-[#185c43] hover:underline dark:text-emerald-300">Show all {points.length}</button>}
+      {!isAll && points.length > FIRST && <button type="button" onClick={() => setIsAll(true)} className="min-h-11 w-full px-4 text-left text-sm font-medium text-link hover:underline dark:text-emerald-300">Show all {points.length}</button>}
     </Panel>
   );
 }
