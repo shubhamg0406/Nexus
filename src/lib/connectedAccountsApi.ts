@@ -111,23 +111,6 @@ export async function getUpstoxHoldings() {
   return payload.holdings || [];
 }
 
-export async function refreshUpstoxConnection() {
-  const headers = await requireAuthHeaders();
-  const response = await fetch('/api/connections/upstox/refresh', {
-    method: 'POST',
-    headers,
-  });
-
-  return parseJsonResponse<{
-    status: 'success';
-    metrics: {
-      accountsUpserted: number;
-      holdingsUpserted: number;
-      holdingsDeactivated: number;
-    };
-  }>(response);
-}
-
 export async function disconnectUpstoxConnection() {
   const headers = await requireAuthHeaders();
   const response = await fetch('/api/connections/upstox/disconnect', {
@@ -137,9 +120,10 @@ export async function disconnectUpstoxConnection() {
   return parseJsonResponse<{ success: boolean; deactivatedHoldings: number }>(response);
 }
 
-export async function startUpstoxConnectFlow() {
+/** Opens the Upstox sign-in page. Afterwards the person returns to Settings, or to Sources if they came from there. */
+export async function startUpstoxConnectFlow(from?: 'sources') {
   const headers = await requireAuthHeaders();
-  const response = await fetch('/api/connections/upstox/connect?format=json', { headers });
+  const response = await fetch(`/api/connections/upstox/connect${from ? `?from=${from}` : ''}`, { headers });
   const payload = await parseJsonResponse<{ authorizeUrl: string }>(response);
   if (!payload.authorizeUrl || typeof payload.authorizeUrl !== 'string') {
     throw new Error('Upstox OAuth URL is missing. Check server Upstox env setup.');

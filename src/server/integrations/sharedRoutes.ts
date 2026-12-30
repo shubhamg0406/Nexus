@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 import type { PortfolioDocument, PortfolioMember } from '../ai/types.js';
 import { requireFirebaseUser } from '../auth/requireFirebaseUser.js';
 import { getPortfolioById, isPortfolioMember, isPortfolioOwner } from '../portfolioAccess.js';
-import { disconnectUpstox, getUpstoxStatus, listUpstoxHoldingsWithOverrides, runUpstoxSync } from '../providers/upstox/upstoxService.js';
+import { disconnectUpstox, getUpstoxStatus, listUpstoxHoldingsWithOverrides, refuseRefreshWithoutLogin } from '../providers/upstox/upstoxService.js';
 import { SplitwiseApiError } from '../splitwise/splitwiseClient.js';
 import {
   fetchAndBuildSummary,
@@ -221,8 +221,7 @@ export function createSharedIntegrationsRouter() {
       }
 
       if (provider === 'upstox') {
-        const result = await runUpstoxSync(targetUid);
-        return res.json({ success: true, provider, targetUid, result });
+        await refuseRefreshWithoutLogin(targetUid);
       }
 
       const result = await synchronizeSplitwiseReceivable(targetUid);

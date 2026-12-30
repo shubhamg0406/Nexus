@@ -5,7 +5,6 @@ import {
   disconnectUpstoxConnection,
   getUpstoxConnectionStatus,
   getUpstoxHoldings,
-  refreshUpstoxConnection,
   saveConnectedHoldingOverride,
   startUpstoxConnectFlow,
 } from '../lib/connectedAccountsApi';
@@ -16,8 +15,8 @@ export type ConnectedAccountsContextType = {
   upstoxHoldings: ConnectedHolding[];
   loading: boolean;
   error: string | null;
-  connectUpstox: () => void;
-  refreshUpstox: () => Promise<void>;
+  /** Signs in to Upstox, which is also how it is refreshed: Nexus signs out after every read. */
+  connectUpstox: (from?: 'sources') => void;
   disconnectUpstox: () => Promise<void>;
   reload: () => Promise<void>;
   saveUpstoxOverride: (
@@ -133,7 +132,7 @@ export function ConnectedAccountsProvider({ children }: { children: React.ReactN
     void reload();
   }, [reload]);
 
-  const connectUpstox = useCallback(() => {
+  const connectUpstox = useCallback((from?: 'sources') => {
     setError(null);
     setUpstox((current) => current
       ? { ...current, status: 'connecting' }
@@ -149,7 +148,7 @@ export function ConnectedAccountsProvider({ children }: { children: React.ReactN
           },
         });
 
-    void startUpstoxConnectFlow().catch((connectError) => {
+    void startUpstoxConnectFlow(from).catch((connectError) => {
       setUpstox((current) => current
         ? { ...current, status: 'error' }
         : {
@@ -166,23 +165,6 @@ export function ConnectedAccountsProvider({ children }: { children: React.ReactN
       setError(connectError instanceof Error ? connectError.message : 'Failed to start Upstox connect flow.');
     });
   }, []);
-
-  const refreshUpstox = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-    setError(null);
-
-    try {
-      await refreshUpstoxConnection();
-      await reload();
-    } catch (refreshError) {
-      // The server knows whether the session ended or the failure is temporary.
-      await reload();
-      setError(refreshError instanceof Error ? refreshError.message : 'Upstox refresh failed.');
-    } finally {
-      setLoading(false);
-    }
-  }, [reload, user]);
 
   const disconnectUpstox = useCallback(async () => {
     if (!user) return;
@@ -223,7 +205,6 @@ export function ConnectedAccountsProvider({ children }: { children: React.ReactN
     loading,
     error,
     connectUpstox,
-    refreshUpstox,
     disconnectUpstox,
     reload,
     saveUpstoxOverride,
@@ -232,7 +213,6 @@ export function ConnectedAccountsProvider({ children }: { children: React.ReactN
     disconnectUpstox,
     error,
     loading,
-    refreshUpstox,
     reload,
     saveUpstoxOverride,
     upstox,

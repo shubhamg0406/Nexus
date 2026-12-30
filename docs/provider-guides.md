@@ -71,7 +71,7 @@ Env vars:
 
 Keep `UPSTOX_CLIENT_SECRET`, encryption keys, and state secrets server-only.
 
-Upstox ends every login at 3:30 AM India time and has no refresh token. Settings then shows **Reconnect needed**, and Nexus keeps showing the last holdings it read until you reconnect.
+Every refresh asks you to sign in on Upstox's own page. Nexus reads the holdings and signs out straight away, even when reading fails. The key is never stored. A sign-out that fails is tried three times, and Nexus tells you if Upstox may still hold the session open. Upstox ends it at 3:30 AM India time in any case. A key stored by an earlier version is signed out and deleted the next time you refresh, sign in or disconnect.
 
 More detail: [Capability and Cost Posture](capability-cost-posture.md#current-capabilities), [Troubleshooting](troubleshooting.md#oauth-integrations).
 

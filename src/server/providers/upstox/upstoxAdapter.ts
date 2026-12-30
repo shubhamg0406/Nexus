@@ -1,6 +1,5 @@
-import type { ExternalAccount, ExternalConnection, ExternalHolding, ExternalProviderAdapter } from '../types.js';
+import type { ExternalAccount, ExternalConnection, ExternalHolding } from '../types.js';
 import { UpstoxClient, type UpstoxProfileResponse } from './upstoxClient.js';
-import { readUpstoxAccessToken } from './upstoxService.js';
 
 function toNumber(value: unknown) {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -64,28 +63,14 @@ function readInvestedValue(
   return undefined;
 }
 
-export class UpstoxAdapter implements ExternalProviderAdapter {
-  private readonly client: UpstoxClient;
+export class UpstoxAdapter {
   /** One adapter serves one sync, so the profile is requested once. */
   private profile?: Promise<UpstoxProfileResponse>;
 
-  constructor(client?: UpstoxClient) {
-    this.client = client || new UpstoxClient();
-  }
-
-  async getStatus(connection: ExternalConnection) {
-    const accessToken = readUpstoxAccessToken(connection);
-    await this.client.getProfile(accessToken);
-    return { healthy: true };
-  }
-
-  async refreshConnection(connection: ExternalConnection) {
-    await this.getStatus(connection);
-  }
+  constructor(private readonly accessToken: string, private readonly client = new UpstoxClient()) {}
 
   async fetchAccounts(connection: ExternalConnection) {
-    const accessToken = readUpstoxAccessToken(connection);
-    this.profile ??= this.client.getProfile(accessToken);
+    this.profile ??= this.client.getProfile(this.accessToken);
     const profile = await this.profile;
     const remoteAccountId = profile.user_id || 'primary';
     const accountId = `upstox:${connection.id}:${remoteAccountId}`;
@@ -108,11 +93,10 @@ export class UpstoxAdapter implements ExternalProviderAdapter {
   }
 
   async fetchHoldings(connection: ExternalConnection) {
-    const accessToken = readUpstoxAccessToken(connection);
     const [accounts, holdingsResponse, positionsResponse] = await Promise.all([
       this.fetchAccounts(connection),
-      this.client.getHoldings(accessToken),
-      this.client.getPositions(accessToken),
+      this.client.getHoldings(this.accessToken),
+      this.client.getPositions(this.accessToken),
     ]);
 
     const account = accounts[0];

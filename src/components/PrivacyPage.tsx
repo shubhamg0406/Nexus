@@ -9,7 +9,8 @@ const SECTIONS: Array<{ title: string; items: string[] }> = [
     items: [
       'Your Google account name, email address and user ID, used to sign you in and to decide which portfolios you can open.',
       'What you enter or import: holdings, accounts, liabilities, contribution room, notes, and the email addresses of people you invite.',
-      'If you connect Upstox or Splitwise: the access token, your account name with that service, and the last holdings or balances that were read. The connection is read-only.',
+      'If you connect Upstox: your account name there and the last holdings that were read. Nexus signs out after every read and does not keep the access token.',
+      'If you connect Splitwise: the access token, your account name there and the last balances that were read. The connection is read-only.',
       'If you add an AI key: the key and its last four characters. If you use the AI assistant: a record of each question and answer.',
     ],
   },
@@ -37,7 +38,7 @@ const SECTIONS: Array<{ title: string; items: string[] }> = [
     title: 'Your choices',
     items: [
       'Export your holdings at any time in Settings, Data & privacy.',
-      'Disconnect Upstox or Splitwise, or remove an AI key, in Settings. The stored token or key is deleted.',
+      'Disconnect Upstox or Splitwise, or remove an AI key, in Settings. Any stored token or key is deleted.',
       'Disconnect Google prices in Settings, Connections. The Nexus Prices sheet stays in your Drive until you delete it, and you can remove the permission in your Google Account.',
       'Delete your account in Settings, Household. This removes your personal portfolio, tokens, keys, AI history and sign-in. A portfolio shared with you stays with its other members; if you were its only owner, one of them becomes the owner.',
     ],

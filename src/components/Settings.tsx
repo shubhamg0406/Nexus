@@ -133,7 +133,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
     loading: connectedAccountsLoading,
     error: connectedAccountsError,
     connectUpstox,
-    refreshUpstox,
+    reload: reloadConnectedAccounts,
     disconnectUpstox,
     saveUpstoxOverride,
   } = useConnectedAccounts();
@@ -415,10 +415,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
 
     lastIntegrationAutoRefreshRef.current = Date.now();
     void refreshSharedIntegrations();
-    if (upstox?.status === 'connected') {
-      void refreshUpstox();
-    }
-  }, [activeTab, refreshSharedIntegrations, refreshUpstox, upstox]);
+  }, [activeTab, refreshSharedIntegrations]);
 
   const handleDisconnectTeamIntegration = React.useCallback(async (
     provider: 'upstox' | 'splitwise',
@@ -2642,10 +2639,8 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                       <div className="text-sm font-semibold text-slate-900 dark:text-white">Upstox</div>
                       <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
                         {upstox?.status === 'connected'
-                          ? `${upstox.displayName || 'Upstox account'} is connected. Holdings and positions are synced as read-only cloud snapshots.`
-                          : upstox?.status === 'reconnect_needed'
-                            ? 'Upstox ends every session at 3:30 AM India time. Your last synced holdings stay in your totals until you reconnect.'
-                            : 'Connect Upstox to sync holdings and positions into your cloud-backed Nexus account. Nexus redirects you to Upstox for secure login/consent.'}
+                          ? `${upstox.displayName || 'Upstox account'} is connected. Refresh asks you to sign in on Upstox’s own page. Nexus then reads your holdings, signs out and keeps no key.`
+                          : 'Sign in on Upstox’s own page. Nexus reads your holdings, signs out and keeps no key.'}
                       </p>
                     </div>
 
@@ -2666,19 +2661,16 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
 
                   <div className="flex flex-wrap gap-2">
                     {!upstox || upstox.status === 'disconnected' || upstox.status === 'error' || upstox.status === 'revoked' || upstox.status === 'reconnect_needed' ? (
-                      <Button onClick={connectUpstox} disabled={connectedAccountsLoading} className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]">
-                        {upstox?.status === 'reconnect_needed' ? 'Reconnect Upstox' : 'Connect Upstox'}
+                      <Button onClick={() => connectUpstox()} disabled={connectedAccountsLoading} className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]">
+                        Connect Upstox
                       </Button>
                     ) : null}
 
                     {upstox?.status === 'connected' ? (
                       <>
-                        <Button variant="outline" onClick={() => void refreshUpstox()} disabled={connectedAccountsLoading} className="rounded-full">
+                        <Button variant="outline" onClick={() => connectUpstox()} disabled={connectedAccountsLoading} className="rounded-full">
                           <RefreshCw className={`mr-2 h-4 w-4 ${connectedAccountsLoading ? 'animate-spin' : ''}`} />
                           Refresh
-                        </Button>
-                        <Button variant="outline" onClick={connectUpstox} disabled={connectedAccountsLoading} className="rounded-full">
-                          Reconnect
                         </Button>
                         <Button
                           variant="outline"
@@ -2769,7 +2761,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                   <SyncHistoryPanel
                     syncRuns={upstox.syncRuns}
                     loading={connectedAccountsLoading}
-                    onRefresh={() => void refreshUpstox()}
+                    onRefresh={() => connectUpstox()}
                   />
                 </div>
               ) : null}
@@ -2828,7 +2820,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                         <div className="flex flex-wrap gap-2">
                           {selectedMemberIsSelf ? (
                             <>
-                              <Button variant="outline" className="rounded-full" onClick={() => void refreshUpstox()} disabled={connectedAccountsLoading}>
+                              <Button variant="outline" className="rounded-full" onClick={() => connectUpstox()} disabled={connectedAccountsLoading}>
                                 <RefreshCw className="mr-2 h-4 w-4" />
                                 Refresh My Upstox
                               </Button>
@@ -2841,14 +2833,6 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
 
                           {selectedMemberCanBeManagedByOwner && selectedIntegrationMember.uid ? (
                             <>
-                              <Button
-                                variant="outline"
-                                className="rounded-full"
-                                disabled={Boolean(teamIntegrationBusyKey)}
-                                onClick={() => void handleRefreshTeamIntegration('upstox', selectedIntegrationMember.uid!)}
-                              >
-                                Refresh Upstox
-                              </Button>
                               <Button
                                 variant="outline"
                                 className="rounded-full"
@@ -2876,6 +2860,10 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                             </>
                           ) : null}
                         </div>
+
+                        {selectedMemberCanBeManagedByOwner && selectedSharedIntegration?.upstox.status.status === 'connected' ? (
+                          <p className="text-xs text-slate-500 dark:text-slate-400">Upstox can only be refreshed by {selectedIntegrationMember.label}, who signs in from their own Nexus account.</p>
+                        ) : null}
 
                         {!selectedMemberIsSelf ? (
                           <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -3226,7 +3214,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
         currentOwner={overrideModal.currentOwner}
         currentAssetClass={overrideModal.currentAssetClass}
         currentNotes={overrideModal.currentNotes}
-        onSaved={() => void refreshUpstox()}
+        onSaved={() => void reloadConnectedAccounts()}
       />
     </div>
   );

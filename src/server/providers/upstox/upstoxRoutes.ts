@@ -4,13 +4,14 @@ import { requireFirebaseUser } from '../../auth/requireFirebaseUser.js';
 import { assertSameBrowser, rememberOAuthLogin } from '../../http/oauthBrowserBinding.js';
 import { UserFacingError } from '../../http/userFacingError.js';
 import {
-  buildSettingsRedirect,
+  type LoginOrigin,
+  buildLoginRedirect,
   buildUpstoxAuthorizeUrl,
   completeUpstoxCallback,
   disconnectUpstox,
   getUpstoxStatus,
   listUpstoxHoldingsWithOverrides,
-  runUpstoxSync,
+  refuseRefreshWithoutLogin,
   saveUpstoxHoldingOverride,
   verifySignedState,
 } from './upstoxService.js';
@@ -27,6 +28,14 @@ function sendError(res: Response, error: unknown) {
   return res.status(error instanceof UserFacingError ? error.status : 400).json({ error: safeError(error) });
 }
 
+function readOrigin(state: string) {
+  try {
+    return verifySignedState(state).from;
+  } catch {
+    return undefined;
+  }
+}
+
 function parseBoolean(value: unknown) {
   if (typeof value === 'boolean') return value;
   if (typeof value === 'string') {
@@ -41,7 +50,7 @@ export function createUpstoxRouter() {
 
   router.get('/connect', requireFirebaseUser, async (req: Request, res: Response) => {
     try {
-      const { authorizeUrl, nonce } = await buildUpstoxAuthorizeUrl(req.user!.uid);
+      const { authorizeUrl, nonce } = await buildUpstoxAuthorizeUrl(req.user!.uid, req.query.from === 'sources' ? 'sources' : undefined);
       rememberOAuthLogin(req, res, 'upstox', nonce);
       return res.json({ authorizeUrl });
     } catch (error) {
@@ -58,9 +67,11 @@ export function createUpstoxRouter() {
 
     // Set once the login is known to belong to this browser: only then may a failure be recorded.
     let uid = '';
+    let from: LoginOrigin | undefined;
 
     try {
       if (typeof req.query.error === 'string') {
+        from = readOrigin(state);
         throw new UserFacingError('The Upstox login was cancelled.');
       }
       if (!state || !code) {
@@ -68,10 +79,11 @@ export function createUpstoxRouter() {
       }
 
       const verified = verifySignedState(state);
+      from = verified.from;
       assertSameBrowser(req, 'upstox', verified.nonce);
       uid = verified.uid;
       await completeUpstoxCallback({ state, code });
-      return res.redirect(buildSettingsRedirect({ upstox: 'success' }));
+      return res.redirect(buildLoginRedirect({ upstox: 'success' }, from));
     } catch (error) {
       const reason = safeError(error);
 
@@ -79,7 +91,7 @@ export function createUpstoxRouter() {
         await updateExternalConnectionStatus(uid, 'upstox', 'error', { lastError: reason }).catch(() => undefined);
       }
 
-      return res.redirect(buildSettingsRedirect({ upstox: 'error', reason }));
+      return res.redirect(buildLoginRedirect({ upstox: 'error', reason }, from));
     }
   });
 
@@ -94,8 +106,7 @@ export function createUpstoxRouter() {
 
   router.post('/refresh', requireFirebaseUser, async (req: Request, res: Response) => {
     try {
-      const result = await runUpstoxSync(req.user!.uid);
-      return res.json(result);
+      await refuseRefreshWithoutLogin(req.user!.uid);
     } catch (error) {
       return sendError(res, error);
     }

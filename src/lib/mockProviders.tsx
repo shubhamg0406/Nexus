@@ -147,7 +147,6 @@ export function MockApp() {
     loading: false,
     error: null,
     connectUpstox: () => {},
-    refreshUpstox: noop,
     disconnectUpstox: noop,
     reload: noop,
     saveUpstoxOverride: noop,

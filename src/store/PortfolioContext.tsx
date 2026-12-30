@@ -216,7 +216,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const workspace = React.useContext(WorkspaceContext);
   const db = workspace?.db ?? hostedDb;
-  const { upstox, saveUpstoxOverride, refreshUpstox, reload: reloadUpstox } = useConnectedAccounts();
+  const { upstox, upstoxHoldings, saveUpstoxOverride, connectUpstox, reload: reloadUpstox } = useConnectedAccounts();
   const { status: splitwiseStatus, summary: splitwiseSummary, refresh: refreshSplitwise } = useSplitwise();
   const [savedPortfolio, setPortfolio] = useState<PortfolioDocument>(EMPTY_PORTFOLIO);
   const [testPortfolio, setTestPortfolio] = useState<PortfolioDocument | null>(null);
@@ -705,13 +705,10 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       targetUid,
     });
     await refreshSharedIntegrations();
-    if (provider === 'upstox' && targetUid === user?.uid) {
-      await refreshUpstox();
-    }
     if (provider === 'splitwise' && targetUid === user?.uid) {
       await refreshSplitwise();
     }
-  }, [activePortfolioId, refreshSharedIntegrations, refreshSplitwise, refreshUpstox, user?.uid]);
+  }, [activePortfolioId, refreshSharedIntegrations, refreshSplitwise, user?.uid]);
 
   const setBaseCurrency = async (currency: PortfolioBaseCurrency) => {
     if (currency === 'ORIGINAL') return;
@@ -838,7 +835,9 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const refreshAsset = async (id: string) => {
     const sourceAsset = mergedAssets.find((asset) => asset.id === id);
     if (sourceAsset?.sourceManaged && sourceAsset.connectedProvider === 'upstox') {
-      await refreshUpstox();
+      // Only the person themselves can sign in; for anyone else, read what they last saved.
+      if (upstoxHoldings.some((holding) => holding.id === sourceAsset.connectedHoldingId)) connectUpstox();
+      else await refreshSharedIntegrations();
       return;
     }
     if (sourceAsset?.sourceManaged && sourceAsset.connectedProvider === 'splitwise') {

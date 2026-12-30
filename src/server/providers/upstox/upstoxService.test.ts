@@ -1,177 +1,194 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getExternalConnection, upsertExternalConnection } from '../../connections/connectionStore.js';
 import { encryptJson } from '../../security/encryption.js';
+import type { StorageAdapter } from '../../storage/adapter.js';
+import { createSqliteAdapter } from '../../storage/sqliteAdapter.js';
+import { UpstoxApiError, UpstoxClient } from './upstoxClient.js';
 
-vi.mock('../../connections/connectionStore', () => ({
-  getExternalConnection: vi.fn(),
-  sanitizeExternalConnection: vi.fn((value) => value),
-  upsertExternalConnection: vi.fn(),
-  updateExternalConnectionStatus: vi.fn(),
-  clearExternalConnectionToken: vi.fn(),
-}));
+let storage: StorageAdapter;
+vi.mock('../../storage/index.js', () => ({ getStorageAdapter: () => storage }));
 
-vi.mock('../../connections/accountStore', () => ({
-  deactivateMissingExternalAccounts: vi.fn(async () => 0),
-  listExternalAccounts: vi.fn(async () => []),
-  upsertExternalAccounts: vi.fn(async () => 1),
-}));
+import {
+  buildLoginRedirect,
+  buildUpstoxAuthorizeUrl,
+  createSignedState,
+  disconnectUpstox,
+  getUpstoxSessionEnd,
+  getUpstoxStatus,
+  listUpstoxHoldingsWithOverrides,
+  refreshFromLogin,
+  refuseRefreshWithoutLogin,
+  verifySignedState,
+} from './upstoxService.js';
 
-vi.mock('../../connections/holdingStore', () => ({
-  deactivateAllExternalHoldings: vi.fn(async () => 0),
-  deactivateMissingExternalHoldings: vi.fn(async () => 1),
-  listActiveExternalHoldings: vi.fn(async () => []),
-  listExternalAssetOverrides: vi.fn(async () => []),
-  upsertExternalAssetOverride: vi.fn(async () => null),
-  getExternalAssetOverride: vi.fn(async () => null),
-  upsertExternalHoldings: vi.fn(async () => 2),
-}));
+const down = () => new UpstoxApiError('Upstox is down', 503);
+const spyOnApi = () => ({
+  exchange: vi.spyOn(UpstoxClient.prototype, 'exchangeCodeForToken'),
+  profile: vi.spyOn(UpstoxClient.prototype, 'getProfile'),
+  holdings: vi.spyOn(UpstoxClient.prototype, 'getHoldings'),
+  positions: vi.spyOn(UpstoxClient.prototype, 'getPositions'),
+  logout: vi.spyOn(UpstoxClient.prototype, 'logout'),
+});
+let api: ReturnType<typeof spyOnApi>;
+const refresh = () => refreshFromLogin({ uid: 'u1', code: 'code' });
+const getStatus = async (): Promise<{ status: string; lastError?: string }> => getUpstoxStatus('u1');
+const names = async () => (await listUpstoxHoldingsWithOverrides('u1')).map((holding) => holding.ticker);
+/** A connection as versions before this one saved it, with its key. */
+const storeOldKey = (connectedAt = Date.now()) => upsertExternalConnection({
+  uid: 'u1', provider: 'upstox', status: 'connected', displayName: 'Upstox', connectedAt, lastSuccessfulSyncAt: 1,
+  tokenBlob: encryptJson({ accessToken: 'old-key' }),
+});
 
-vi.mock('../../connections/syncRunStore', () => ({
-  finishExternalSyncRun: vi.fn(async () => undefined),
-  listLatestSyncRuns: vi.fn(async () => []),
-  startExternalSyncRun: vi.fn(async () => ({
-    id: 'run-1',
-    uid: 'uid-1',
-    provider: 'upstox',
-    connectionId: 'uid-1:upstox',
-    startedAt: Date.now(),
-    status: 'failed',
-    metrics: { accountsUpserted: 0, holdingsUpserted: 0, holdingsDeactivated: 0 },
-  })),
-}));
+beforeEach(async () => {
+  process.env.CONNECTED_ACCOUNTS_STATE_SECRET = 'state-secret';
+  process.env.CONNECTED_ACCOUNTS_ENCRYPTION_KEY = 'encryption-secret';
+  process.env.UPSTOX_CLIENT_ID = 'client';
+  process.env.UPSTOX_REDIRECT_URI = 'http://localhost:6868/callback';
+  storage = await createSqliteAdapter(':memory:');
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('No network in tests')));
+  api = spyOnApi();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  api.exchange.mockResolvedValue({ access_token: 'new-key' });
+  api.profile.mockResolvedValue({ user_id: 'x1', user_name: 'Asha' });
+  api.holdings.mockResolvedValue([{ isin: 'INE000000001', trading_symbol: 'EXAMPLE', quantity: 2, average_price: 10, last_price: 12 }]);
+  api.positions.mockResolvedValue([]);
+  api.logout.mockResolvedValue(undefined);
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  await storage.close?.();
+});
 
-vi.mock('./upstoxAdapter', () => ({
-  UpstoxAdapter: class {
-    async refreshConnection() {
-      return undefined;
-    }
-
-    async fetchAccounts(connection: { uid: string; id: string }) {
-      return [{
-        id: `acct:${connection.id}`,
-        uid: connection.uid,
-        connectionId: connection.id,
-        provider: 'upstox',
-        remoteAccountId: 'u123',
-        accountName: 'Upstox Account',
-        accountType: 'brokerage',
-        currency: 'INR',
-        syncedAt: Date.now(),
-        isActive: true,
-      }];
-    }
-
-    async fetchHoldings(connection: { uid: string; id: string }) {
-      return [{
-        id: 'h1',
-        uid: connection.uid,
-        connectionId: connection.id,
-        accountId: `acct:${connection.id}`,
-        provider: 'upstox',
-        securityName: 'TCS',
-        assetType: 'stock',
-        quantity: 1,
-        costCurrency: 'INR',
-        priceCurrency: 'INR',
-        accountCurrency: 'INR',
-        syncedAt: Date.now(),
-        isActive: true,
-        sourceFingerprint: 'upstox:u123:TCS:holding',
-        marketValue: 100,
-      }];
-    }
-  },
-}));
-
-describe('upstoxService', () => {
-  beforeEach(() => {
-    vi.resetModules();
-    vi.clearAllMocks();
-    process.env.CONNECTED_ACCOUNTS_STATE_SECRET = 'state-secret';
-    process.env.CONNECTED_ACCOUNTS_ENCRYPTION_KEY = 'encryption-secret';
+describe('sign-in state', () => {
+  it('is signed, and remembers the screen it was started on', () => {
+    const state = createSignedState({ uid: 'u1', nonce: 'n1', from: 'sources' });
+    expect(verifySignedState(state)).toMatchObject({ uid: 'u1', nonce: 'n1', from: 'sources' });
+    expect(() => verifySignedState(`${state}x`)).toThrow('State signature mismatch');
+    expect(buildLoginRedirect({ upstox: 'success' }, 'sources')).toContain('?view=sources&upstox=success');
+    expect(buildLoginRedirect({ upstox: 'success' })).toContain('?view=settings&section=integrations&upstox=success');
   });
 
-  it('creates and verifies signed OAuth state', async () => {
-    const { createSignedState, verifySignedState } = await import('./upstoxService.js');
-    const state = createSignedState({ uid: 'uid-1', nonce: 'nonce-1', ttlMs: 60_000 });
-
-    const payload = verifySignedState(state);
-    expect(payload.uid).toBe('uid-1');
-    expect(payload.nonce).toBe('nonce-1');
-    expect(payload.exp).toBeGreaterThan(Date.now());
-  });
-
-  it('fails verification on tampered state', async () => {
-    const { createSignedState, verifySignedState } = await import('./upstoxService.js');
-    const state = createSignedState({ uid: 'uid-1', nonce: 'nonce-1', ttlMs: 60_000 });
-    const tampered = `${state}x`;
-
-    expect(() => verifySignedState(tampered)).toThrow('State signature mismatch');
-  });
-
-  it('marks missing holdings inactive during sync', async () => {
-    const { getExternalConnection } = await import('../../connections/connectionStore.js');
-    const { deactivateMissingExternalHoldings } = await import('../../connections/holdingStore.js');
-    const mockedGetConnection = vi.mocked(getExternalConnection);
-    mockedGetConnection.mockResolvedValue({
-      id: 'uid-1:upstox',
-      uid: 'uid-1',
-      provider: 'upstox',
-      status: 'connected',
-      displayName: 'Upstox',
-      connectedAt: Date.now(),
-      updatedAt: Date.now(),
-      tokenBlob: encryptJson({ accessToken: 'token' }),
-    } as never);
-
-    const { runUpstoxSync } = await import('./upstoxService.js');
-    const result = await runUpstoxSync('uid-1');
-
-    expect(result.status).toBe('success');
-    expect(result.metrics.holdingsDeactivated).toBe(1);
-    expect(vi.mocked(deactivateMissingExternalHoldings)).toHaveBeenCalledWith(
-      'uid-1',
-      'uid-1:upstox',
-      ['upstox:u123:TCS:holding'],
-    );
-  });
-
-  it('knows that a session ends at the next 3:30 AM in India', async () => {
-    const { getUpstoxSessionEnd } = await import('./upstoxService.js');
+  it('knows that a session ends at the next 3:30 AM in India', () => {
     const at = (iso: string) => getUpstoxSessionEnd(Date.parse(iso));
     expect(at('2026-12-29T20:00:00+05:30')).toBe(Date.parse('2026-12-30T03:30:00+05:30'));
     expect(at('2026-12-30T02:30:00+05:30')).toBe(Date.parse('2026-12-30T03:30:00+05:30'));
     expect(at('2026-12-30T03:30:00+05:30')).toBe(Date.parse('2026-12-31T03:30:00+05:30'));
   });
+});
 
-  it('asks to reconnect, without calling Upstox, once the session has ended', async () => {
-    const { getExternalConnection } = await import('../../connections/connectionStore.js');
-    vi.mocked(getExternalConnection).mockResolvedValue({
-      id: 'uid-1:upstox', uid: 'uid-1', provider: 'upstox', status: 'connected', displayName: 'Upstox',
-      connectedAt: Date.now() - 25 * 60 * 60 * 1000, updatedAt: 0, tokenBlob: encryptJson({ accessToken: 'token' }),
-    } as never);
+describe('a refresh', () => {
+  it('reads the holdings, signs out and never stores the key', async () => {
+    const write = vi.spyOn(storage, 'setDoc');
+    await refresh();
 
-    const { getUpstoxStatus, runUpstoxSync } = await import('./upstoxService.js');
-    expect((await getUpstoxStatus('uid-1')).status).toBe('reconnect_needed');
-    await expect(runUpstoxSync('uid-1')).rejects.toMatchObject({ status: 409 });
+    expect(api.logout.mock.calls).toEqual([['new-key']]);
+    expect(api.logout.mock.invocationCallOrder[0]).toBeGreaterThan(api.holdings.mock.invocationCallOrder[0]);
+    expect(write).toHaveBeenCalled();
+    expect(JSON.stringify(write.mock.calls)).not.toMatch(/new-key|tokenBlob/);
+    expect(await names()).toEqual(['EXAMPLE']);
+    const status = await getStatus();
+    expect(status).toMatchObject({ status: 'connected', displayName: 'Asha' });
+    expect(status.lastError).toBeUndefined();
   });
 
+  it('removes holdings that are gone', async () => {
+    await refresh();
+    api.holdings.mockResolvedValue([{ isin: 'INE000000002', trading_symbol: 'OTHER', quantity: 1 }]);
+    await refresh();
+    expect(await names()).toEqual(['OTHER']);
+  });
+
+  it.each(['profile', 'holdings'] as const)('signs out when reading the %s fails, and keeps the last holdings', async (step) => {
+    await refresh();
+    api.logout.mockClear();
+    api[step].mockRejectedValue(down());
+    await expect(refresh()).rejects.toThrow('Upstox is down');
+    expect(api.logout.mock.calls).toEqual([['new-key']]);
+    expect(await names()).toEqual(['EXAMPLE']);
+    expect((await getUpstoxStatus('u1')).status).toBe('connected');
+    expect(await getExternalConnection('u1', 'upstox')).not.toHaveProperty('accessEndsAt');
+  });
+
+  it('signs out even when nothing can be saved', async () => {
+    vi.spyOn(storage, 'setDoc').mockRejectedValue(new Error('Storage is down'));
+    await expect(refresh()).rejects.toThrow('Storage is down');
+    expect(api.logout).toHaveBeenCalledWith('new-key');
+  });
+
+  it('tries a failed sign-out again', async () => {
+    api.logout.mockRejectedValueOnce(down());
+    await refresh();
+    expect(api.logout).toHaveBeenCalledTimes(2);
+    expect((await getStatus()).lastError).toBeUndefined();
+  });
+
+  it('says so when it could not sign out, until Upstox ends the session or a later sign-out works', async () => {
+    api.logout.mockRejectedValue(down());
+    await refresh();
+    expect(api.logout).toHaveBeenCalledTimes(3);
+    expect(await getUpstoxStatus('u1')).toMatchObject({ status: 'connected', lastError: expect.stringContaining('could not sign out') });
+
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 25 * 60 * 60 * 1000);
+    expect((await getStatus()).lastError).toBeUndefined();
+    vi.mocked(Date.now).mockRestore();
+
+    api.logout.mockResolvedValue(undefined);
+    await refresh();
+    expect((await getStatus()).lastError).toBeUndefined();
+  });
+
+  it('counts a session that Upstox has already ended as signed out', async () => {
+    api.logout.mockRejectedValue(new UpstoxApiError('Invalid token', 401));
+    await refresh();
+    expect(api.logout).toHaveBeenCalledTimes(1);
+    expect((await getStatus()).lastError).toBeUndefined();
+  });
+});
+
+describe('a key stored by an earlier version', () => {
   it.each([
-    ['reconnect_needed', 401],
-    ['connected', 503],
-  ])('records %s after a sync failure with status %i', async (expected, httpStatus) => {
-    const { getExternalConnection, updateExternalConnectionStatus } = await import('../../connections/connectionStore.js');
-    vi.mocked(getExternalConnection).mockResolvedValue({
-      id: 'uid-1:upstox', uid: 'uid-1', provider: 'upstox', status: 'connected', displayName: 'Upstox',
-      connectedAt: Date.now(), updatedAt: 0, tokenBlob: encryptJson({ accessToken: 'token' }),
-    } as never);
-    const { UpstoxApiError } = await import('./upstoxClient.js');
-    const { UpstoxAdapter } = await import('./upstoxAdapter.js');
-    vi.spyOn(UpstoxAdapter.prototype, 'fetchHoldings').mockRejectedValue(new UpstoxApiError('Failed', httpStatus));
-
-    const { runUpstoxSync } = await import('./upstoxService.js');
-    await expect(runUpstoxSync('uid-1')).rejects.toThrow();
-    expect(vi.mocked(updateExternalConnectionStatus)).toHaveBeenLastCalledWith(
-      'uid-1', 'upstox', expected, { lastError: expect.any(String) },
-    );
+    ['a refresh', () => refuseRefreshWithoutLogin('u1').catch((error) => expect(error).toMatchObject({ status: 409 }))],
+    ['a sign-in', () => buildUpstoxAuthorizeUrl('u1')],
+    ['a disconnect', () => disconnectUpstox('u1')],
+  ])('is signed out and deleted by %s', async (_name, act) => {
+    await storeOldKey();
+    await act();
+    expect(api.logout.mock.calls).toEqual([['old-key']]);
+    expect(await getExternalConnection('u1', 'upstox')).not.toHaveProperty('tokenBlob');
   });
+
+  it('is deleted without calling Upstox once its session is over', async () => {
+    await storeOldKey(Date.now() - 25 * 60 * 60 * 1000);
+    await buildUpstoxAuthorizeUrl('u1');
+    expect(api.logout).not.toHaveBeenCalled();
+    expect(await getExternalConnection('u1', 'upstox')).not.toHaveProperty('tokenBlob');
+  });
+
+  it('is deleted and reported when Upstox does not answer the sign-out', async () => {
+    api.logout.mockRejectedValue(down());
+    await storeOldKey();
+    await disconnectUpstox('u1');
+    expect(await getExternalConnection('u1', 'upstox')).not.toHaveProperty('tokenBlob');
+    expect(await getUpstoxStatus('u1')).toMatchObject({ status: 'disconnected', lastError: expect.stringContaining('could not sign out') });
+  });
+});
+
+it('does not ask to reconnect just because an earlier version saw the session end', async () => {
+  await upsertExternalConnection({
+    uid: 'u1', provider: 'upstox', status: 'reconnect_needed', displayName: 'Upstox', connectedAt: 1, lastSuccessfulSyncAt: 1, lastError: 'Reconnect',
+  });
+  const status = await getStatus();
+  expect(status.status).toBe('connected');
+  expect(status.lastError).toBeUndefined();
+});
+
+it('hides the old holdings after a disconnect, also if the next sign-in fails', async () => {
+  await refresh();
+  await disconnectUpstox('u1');
+  expect(await names()).toEqual([]);
+  expect((await getUpstoxStatus('u1')).status).toBe('disconnected');
+  api.profile.mockRejectedValue(down());
+  await expect(refresh()).rejects.toThrow();
+  expect((await getUpstoxStatus('u1')).status).toBe('error');
 });

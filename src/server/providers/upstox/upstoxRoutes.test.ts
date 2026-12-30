@@ -10,16 +10,13 @@ vi.mock('../../auth/requireFirebaseUser', () => ({
 }));
 
 vi.mock('./upstoxService', () => ({
-  buildSettingsRedirect: vi.fn((params: Record<string, string>) => {
-    const search = new URLSearchParams({ view: 'settings', section: 'integrations', ...params });
-    return `/?${search.toString()}`;
-  }),
+  buildLoginRedirect: vi.fn((params: Record<string, string>, from = 'settings') => `/?${new URLSearchParams({ view: from, ...params })}`),
   buildUpstoxAuthorizeUrl: vi.fn(async () => ({ authorizeUrl: 'https://api-v2.upstox.com/dialog', nonce: 'nonce-1' })),
   completeUpstoxCallback: vi.fn(async () => ({})),
   disconnectUpstox: vi.fn(async () => ({ success: true, deactivatedHoldings: 0 })),
   getUpstoxStatus: vi.fn(async () => ({ provider: 'upstox', status: 'disconnected', displayName: 'Upstox', accounts: [], holdingsSummary: { totalMarketValueByCurrency: [], totalHoldingsCount: 0, totalPositionsCount: 0 } })),
   listUpstoxHoldingsWithOverrides: vi.fn(async () => []),
-  runUpstoxSync: vi.fn(async () => ({ status: 'success', metrics: { accountsUpserted: 1, holdingsUpserted: 1, holdingsDeactivated: 0 } })),
+  refuseRefreshWithoutLogin: vi.fn(),
   saveUpstoxHoldingOverride: vi.fn(async () => ({ uid: 'uid-1', holdingId: 'h1', updatedAt: Date.now() })),
   verifySignedState: vi.fn(() => ({ uid: 'uid-1', nonce: 'nonce-1', exp: Date.now() + 10_000 })),
 }));
@@ -77,6 +74,19 @@ describe('upstoxRoutes', () => {
     expect(callback.headers.location).toContain('upstox=error');
     expect(vi.mocked(completeUpstoxCallback)).not.toHaveBeenCalled();
     expect(vi.mocked(updateExternalConnectionStatus)).not.toHaveBeenCalled();
+  });
+
+  it.each(['code=code', 'error=access_denied'])('returns to Sources when the login was started there (%s)', async (query) => {
+    const { verifySignedState, buildUpstoxAuthorizeUrl } = await import('./upstoxService.js');
+    vi.mocked(verifySignedState).mockReturnValueOnce({ uid: 'uid-1', nonce: 'nonce-1', exp: 0, from: 'sources' });
+    const { createUpstoxRouter } = await import('./upstoxRoutes.js');
+    const app = express();
+    app.use('/api/connections/upstox', createUpstoxRouter());
+
+    await request(app).get('/api/connections/upstox/connect?from=sources');
+    expect(vi.mocked(buildUpstoxAuthorizeUrl)).toHaveBeenCalledWith('uid-1', 'sources');
+    const response = await request(app).get(`/api/connections/upstox/callback?state=state&${query}`).set('Cookie', 'nexus_oauth_upstox=nonce-1');
+    expect(response.headers.location).toContain('view=sources');
   });
 
   it('changes only the override fields in the request, and clears emptied ones', async () => {

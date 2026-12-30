@@ -29,7 +29,7 @@ type Screen =
 
 const DAY = 86_400_000;
 
-function SourceLine({ row, person, button, onPress, isBusy }: { key?: React.Key; row: SourceRow; person: Person; button: string | null; onPress: () => void; isBusy: boolean }) {
+function SourceLine({ row, person, button, onPress }: { key?: React.Key; row: SourceRow; person: Person; button: string | null; onPress: () => void }) {
   const isDue = row.state === 'due';
   return (
     <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 px-4 py-3 sm:grid-cols-[1fr_1fr_auto]">
@@ -40,8 +40,8 @@ function SourceLine({ row, person, button, onPress, isBusy }: { key?: React.Key;
       </div>
       <div className="col-start-2 row-span-2 row-start-1 sm:col-start-3 sm:row-span-1">
         {button && (isDue
-          ? <MainButton className="w-28 px-2" disabled={isBusy} onClick={onPress} aria-label={`${button} ${row.platform.name}, ${person.name}`}>{isBusy ? 'Wait…' : button}</MainButton>
-          : <PlainButton className="w-28 px-2" disabled={isBusy} onClick={onPress} aria-label={`${button} ${row.platform.name}, ${person.name}`}>{isBusy ? 'Wait…' : button}</PlainButton>)}
+          ? <MainButton className="w-28 px-2" onClick={onPress} aria-label={`${button} ${row.platform.name}, ${person.name}`}>{button}</MainButton>
+          : <PlainButton className="w-28 px-2" onClick={onPress} aria-label={`${button} ${row.platform.name}, ${person.name}`}>{button}</PlainButton>)}
       </div>
     </div>
   );
@@ -102,8 +102,8 @@ function AddStep({ people, onBack, onChoose }: { people: Person[]; onBack: () =>
 /** Where every holding comes from, when it was last brought up to date, and one button to do it again. */
 export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; onAddAsset: () => void; onOpenHoldings: () => void }) {
   const { user } = useAuth();
-  const { savedAssets, sources, saveSource, householdFinancePreview, members, sharedIntegrationMembers, refreshMemberIntegration, restorePoints, undoHoldingsUpdate } = usePortfolio();
-  const { connectUpstox } = useConnectedAccounts();
+  const { savedAssets, sources, saveSource, householdFinancePreview, members, sharedIntegrationMembers, restorePoints, undoHoldingsUpdate } = usePortfolio();
+  const { connectUpstox, upstox, error: upstoxError } = useConnectedAccounts();
   const [screen, setScreen] = useState<Screen>({ name: 'list' });
   const [busyKey, setBusyKey] = useState('');
   const [note, setNote] = useState('');
@@ -111,8 +111,8 @@ export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; o
   const people = useMemo(() => listPeople(savedAssets, householdFinancePreview.people, members), [savedAssets, householdFinancePreview.people, members]);
   const live = useMemo(() => sharedIntegrationMembers
     .filter(({ upstox }) => upstox.status.status !== 'disconnected')
-    .map(({ member, upstox }): LiveConnection & { uid: string } => ({
-      uid: member.uid, platformId: 'upstox', owner: findPerson(people, member.label)?.label ?? findPerson(people, member.email)?.label ?? member.label,
+    .map(({ member, upstox }): LiveConnection => ({
+      platformId: 'upstox', owner: findPerson(people, member.label)?.label ?? findPerson(people, member.email)?.label ?? member.label,
       updatedAt: upstox.status.lastSyncAt, needsSignIn: upstox.status.status !== 'connected',
     })), [sharedIntegrationMembers, people]);
   const rows = useMemo(() => listSources({ assets: savedAssets, records: sources, live, people }), [savedAssets, sources, live, people]);
@@ -131,29 +131,11 @@ export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; o
   const toList = (message = '') => { setNote(message); setScreen({ name: 'list' }); };
   const goBack = (target: Target) => (target.from === 'add' ? setScreen({ name: 'add' }) : toList());
 
-  const refreshUpstox = async (key: string, person: Person) => {
-    const connection = live.find((candidate) => sourceKey('upstox', candidate.owner) === key);
-    if (!connection || connection.needsSignIn) {
-      if (isMe(person)) connectUpstox();
-      else setNote(`${person.name} has to sign in to Upstox from their own Nexus account.`);
-      return;
-    }
-    setBusyKey(key);
-    setNote('');
-    try {
-      await refreshMemberIntegration('upstox', connection.uid);
-      setNote('Upstox is up to date.');
-    } catch (failure) {
-      setNote(messageOf(failure));
-    } finally {
-      setBusyKey('');
-    }
-  };
-
   const open = (platform: Platform, person: Person, method: SourceMethod, from: Target['from']) => {
     setNote('');
     if (method === 'direct' && platform.directId === 'upstox') {
-      void refreshUpstox(sourceKey(platform.id, person.label), person);
+      if (isMe(person)) connectUpstox('sources');
+      else toList(`${person.name} has to sign in to Upstox from their own Nexus account.`);
       return;
     }
     if (method === 'direct' && !isMe(person)) {
@@ -247,8 +229,8 @@ export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; o
     if (row.method === 'hand') return 'Update';
     if (row.platform.directId === 'upstox') {
       const connection = live.find((candidate) => sourceKey('upstox', candidate.owner) === row.key);
-      if (!connection || connection.needsSignIn) return isMe(person) ? 'Sign in' : null;
-      return 'Refresh';
+      if (!isMe(person)) return null;
+      return !connection || connection.needsSignIn ? 'Sign in' : 'Refresh';
     }
     if (!isMe(person)) return null;
     return !row.record?.accessEndsAt ? 'Connect' : row.state === 'due' && row.headline.startsWith('Access') ? 'Renew' : 'Refresh';
@@ -267,6 +249,7 @@ export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; o
       </div>
       <div className="space-y-6">
         {note && <Notice role="status">{note}</Notice>}
+        {upstoxError && upstox && upstox.status !== 'disconnected' && <Notice role="alert">{upstoxError}</Notice>}
         <Panel title="My spreadsheet">
           <div className="flex items-center justify-between gap-4 px-4 py-3">
             <div>
@@ -289,7 +272,7 @@ export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; o
           <Panel key={group.title} title={group.title}>
             {group.rows.map((row) => {
               const person = personFor(row.owner);
-              return <SourceLine key={row.key} row={row} person={person} button={buttonFor(row, person)} isBusy={busyKey === row.key} onPress={() => open(row.platform, person, row.method, 'list')} />;
+              return <SourceLine key={row.key} row={row} person={person} button={buttonFor(row, person)} onPress={() => open(row.platform, person, row.method, 'list')} />;
             })}
           </Panel>
         ))}

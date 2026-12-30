@@ -239,7 +239,7 @@ const sectionContent: Record<DocSection, { title: string; content: React.ReactNo
             'Lets multiple family members share one portfolio — each with their own login',
             'Imports your Indian mutual fund holdings from a CAS PDF (a statement from CAMS or Karvy)',
             'Imports holdings from a broker screenshot using AI',
-            'Auto-syncs your Upstox stock holdings (read-only — Nexus cannot place trades)',
+            'Reads your Upstox stock holdings when you sign in (Nexus cannot place trades)',
             'Lets you ask the AI assistant questions about your portfolio in plain English',
             'Backs up your data to Google Drive and lets you export it anytime',
           ]} />
@@ -735,7 +735,7 @@ npm run test:run # Run tests once`}</CodeBlock>
           <Checklist items={[
             'Go to Settings → Integrations.',
             'Click "Connect Upstox" and sign in to your Upstox account.',
-            'Nexus imports your current holdings. Click Refresh any time to sync the latest.',
+            'Nexus reads your holdings, signs out of Upstox and keeps no key. To update them, click Refresh and sign in again.',
           ]} />
           <Tip>On Nexus Hosted, Upstox is ready to connect immediately. If you are running your own Nexus server, ask your server admin to configure the Upstox credentials first.</Tip>
         </div>
@@ -1085,7 +1085,7 @@ npm run test:run # Run tests once`}</CodeBlock>
               Two things to try:
             </p>
             <ul className="list-disc list-inside text-sm text-slate-600 dark:text-slate-400 space-y-1">
-              <li>Go to Settings → Integrations and click <strong>Refresh</strong> next to Upstox. The first sync can take a moment.</li>
+              <li>Go to Settings → Integrations, click <strong>Refresh</strong> next to Upstox and sign in again.</li>
               <li>If it is still empty, disconnect and reconnect Upstox. This re-authorises the connection and often resolves stale permission issues.</li>
             </ul>
           </div>

@@ -1,12 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { encryptJson } from '../../security/encryption.js';
+import { describe, expect, it } from 'vitest';
 import { UpstoxAdapter } from './upstoxAdapter.js';
 
 describe('UpstoxAdapter', () => {
-  beforeEach(() => {
-    process.env.CONNECTED_ACCOUNTS_ENCRYPTION_KEY = 'test-encryption-key';
-  });
-
   it('normalizes holdings and positions with deterministic fingerprints', async () => {
     const closedToday = { trading_symbol: 'INFY', quantity: 0, average_price: 10, last_price: 12, pnl: 2 };
     const mockClient = {
@@ -38,7 +33,7 @@ describe('UpstoxAdapter', () => {
       ]),
     };
 
-    const adapter = new UpstoxAdapter(mockClient as never);
+    const adapter = new UpstoxAdapter('access-token', mockClient as never);
     const connection = {
       id: 'uid-1:upstox',
       uid: 'uid-1',
@@ -47,7 +42,6 @@ describe('UpstoxAdapter', () => {
       displayName: 'Upstox',
       connectedAt: Date.now(),
       updatedAt: Date.now(),
-      tokenBlob: encryptJson({ accessToken: 'access-token' }),
     } as const;
 
     const holdings = await adapter.fetchHoldings(connection);
