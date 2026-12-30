@@ -194,6 +194,7 @@ npm run test:run      # Run tests
 - [Capability & Cost Posture](docs/capability-cost-posture.md)
 - [Setup Diagnostics](docs/setup-diagnostics.md)
 - [Security & Privacy](docs/security-privacy.md)
+- [Updating holdings from Sources](docs/sources.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Product Strategy](docs/north-star-strategy.md)
 - [Environment Template](.env.example)

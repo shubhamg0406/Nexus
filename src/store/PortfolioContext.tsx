@@ -68,6 +68,15 @@ import {
   type HouseholdFinanceState,
 } from '../lib/householdFinance';
 
+import {
+  applyHoldingsUpdate as applyToPortfolio,
+  saveSource as saveSourceTo,
+  undoHoldingsUpdate as undoInPortfolio,
+  type HoldingsUndo,
+  type HoldingsUpdateInput,
+  type SourceRecord,
+} from '../lib/sources';
+
 export interface ImportProgress {
   visible: boolean;
   current: number;
@@ -119,6 +128,14 @@ export interface PortfolioContextType {
   refreshAsset: (id: string) => Promise<void>;
   refreshPrices: () => Promise<void>;
   importAssets: (assets: Asset[]) => Promise<void>;
+  /** Holdings as saved, without prices only this device knows. Updates are planned against these. */
+  savedAssets: Asset[];
+  sources: SourceRecord[];
+  saveSource: (record: SourceRecord) => Promise<void>;
+  /** Applies every change or none, and returns what is needed to take it back. */
+  applyHoldingsUpdate: (input: HoldingsUpdateInput) => Promise<HoldingsUndo>;
+  /** Returns how many holdings were edited since and so kept their edit. */
+  undoHoldingsUpdate: (undo: HoldingsUndo) => Promise<number>;
   importAssetClasses: (classes: AssetClassDef[]) => Promise<void>;
   replaceCloudPortfolio: (data: {
     assets: Asset[];
@@ -180,6 +197,8 @@ interface PortfolioCachePayload {
   activePortfolioId: string | null;
   portfolios: CachedPortfolioSnapshot[];
 }
+
+const NO_SOURCES: SourceRecord[] = [];
 
 export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -529,6 +548,34 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       updatedAt: serverTimestamp(),
     }, { merge: true });
   }, []);
+
+  /** Changes holdings as they are on the server now, so another person's edit is never overwritten. Fails offline. */
+  const transactPortfolio = async <T,>(change: (current: PortfolioDocument) => { portfolio: PortfolioDocument; result: T }): Promise<T> => {
+    if (!activePortfolioId) throw new Error('No active portfolio selected.');
+    const portfolioDoc = doc(db, 'portfolios', activePortfolioId);
+    return runTransaction(db, async (transaction) => {
+      const saved = (await transaction.get(portfolioDoc)).data() as Partial<PortfolioDocument> | undefined;
+      if (!saved || !Array.isArray(saved.assets)) throw new Error('This portfolio could not be read.');
+      const { portfolio: next, result } = change(normalizePortfolio(saved));
+      transaction.set(portfolioDoc, {
+        ...stripUndefinedDeep({ assets: next.assets, sources: next.sources ?? [], holdingsUpdates: next.holdingsUpdates ?? [] }),
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+      return result;
+    });
+  };
+
+  const saveSource = (record: SourceRecord) => transactPortfolio((current) => ({ portfolio: saveSourceTo(current, record), result: undefined }));
+
+  const applyHoldingsUpdate = (input: HoldingsUpdateInput) => transactPortfolio((current) => {
+    const { portfolio: next, undo } = applyToPortfolio(current, input);
+    return { portfolio: next, result: undo };
+  });
+
+  const undoHoldingsUpdate = (undo: HoldingsUndo) => transactPortfolio((current) => {
+    const { portfolio: next, kept } = undoInPortfolio(current, undo);
+    return { portfolio: next, result: kept };
+  });
 
   const updatePriceProviderSettings = async (settings: PriceProviderSettings) => {
     await mutatePortfolio((current) => ({
@@ -962,6 +1009,11 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       refreshAsset,
       refreshPrices,
       importAssets,
+      savedAssets: portfolio.assets,
+      sources: portfolio.sources ?? NO_SOURCES,
+      saveSource,
+      applyHoldingsUpdate,
+      undoHoldingsUpdate,
       importAssetClasses,
       replaceCloudPortfolio,
       addAssetClass,

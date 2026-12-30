@@ -1,6 +1,7 @@
 import { DEFAULT_PRICE_PROVIDER_SETTINGS } from '../lib/api';
 import type { Asset, AssetClassDef } from './db';
 import { normalizeHouseholdFinance, type HouseholdFinanceState } from '../lib/householdFinance';
+import type { HoldingsUpdateRecord, SourceRecord } from '../lib/sources';
 
 export type PortfolioCurrency = 'CAD' | 'INR' | 'USD';
 export type PortfolioBaseCurrency = PortfolioCurrency | 'ORIGINAL';
@@ -95,6 +96,8 @@ export interface PortfolioDocument {
   isPersonal?: boolean;
   supersededByPortfolioId?: string;
   householdFinance?: HouseholdFinanceState;
+  sources?: SourceRecord[];
+  holdingsUpdates?: HoldingsUpdateRecord[];
   priceProviderSettings: typeof DEFAULT_PRICE_PROVIDER_SETTINGS;
   updatedAt?: unknown;
 }
@@ -218,6 +221,8 @@ export function normalizePortfolio(data: Partial<PortfolioDocument>): PortfolioD
     isPersonal: Boolean(data.isPersonal),
     supersededByPortfolioId: typeof data.supersededByPortfolioId === 'string' ? data.supersededByPortfolioId : undefined,
     householdFinance: normalizeHouseholdFinance(data.householdFinance),
+    ...(Array.isArray(data.sources) ? { sources: data.sources } : {}),
+    ...(Array.isArray(data.holdingsUpdates) ? { holdingsUpdates: data.holdingsUpdates } : {}),
     priceProviderSettings: {
       ...DEFAULT_PRICE_PROVIDER_SETTINGS,
       ...(data.priceProviderSettings || {}),

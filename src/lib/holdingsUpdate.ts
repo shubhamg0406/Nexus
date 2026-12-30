@@ -26,8 +26,8 @@ export interface HoldingChange {
   after: Asset | null;
   /** The platform gave no cost, so Nexus worked one out from the old average or the current price. */
   costEstimated: boolean;
-  /** Whether it is ticked when the preview opens. */
-  selected: boolean;
+  /** Whether it will be applied. Null for a missing holding until the user picks Remove or Keep. */
+  selected: boolean | null;
 }
 
 /** A row Nexus will not place by guessing. `candidates` may be the same holding. */
@@ -46,6 +46,8 @@ export interface UpdatePlan {
   questions: HoldingQuestion[];
   /** Accounts whose type the file does not give and Nexus cannot tell. Nothing in them changes until the user says. */
   unknownAccounts: Array<{ key: string; label: string; options: AccountKind[] }>;
+  /** Accounts whose holdings a live connection already brings in. Nothing in them changes until the user says. */
+  doubleAccounts: Array<{ key: string; label: string; connectedTo: string; count: number }>;
   /** Holdings that already agree with the platform. */
   unchanged: number;
   notes: string[];
@@ -163,6 +165,8 @@ function toTicker(holding: StatementHolding) {
   return `${holding.exchange}:${plainSymbol(holding.symbol)}`;
 }
 
+const titleCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 function mostCommon(values: string[]) {
   const counts = new Map<string, number>();
   values.filter(Boolean).forEach((value) => counts.set(value, (counts.get(value) ?? 0) + 1));
@@ -188,26 +192,31 @@ function newPrice(asset: Asset, holding: StatementHolding, asOf: number | null, 
   return (asset.priceAsOf ?? 0) > at ? {} : { currentPrice: holding.price, previousClose: undefined, priceAsOf: at };
 }
 
-export function planUpdate({ assets, statement, owner, accountKinds = {}, answers = {}, now = Date.now() }: {
+export function planUpdate({ assets, statement, owner, accountKinds = {}, answers = {}, useAccounts = {}, isHere, now = Date.now() }: {
   assets: Asset[];
   statement: Statement;
   owner: UpdateOwner;
   /** The account type the user picked for an account the file does not name, by account key. */
   accountKinds?: Record<string, AccountKind>;
   answers?: UpdateAnswers;
+  /** For an account a live connection also covers, by account key: whether to update it from this file too. */
+  useAccounts?: Record<string, boolean>;
+  /** Whether a holding is on this platform. By default its platform name decides. */
+  isHere?: (asset: Asset) => boolean;
   now?: number;
 }): UpdatePlan {
   const labels = new Set([owner.label, ...owner.aliases].map((label) => label.trim().toLowerCase()));
   const aliases = [statement.platform, ...statement.platformAliases].map(normalizePlatform);
   const mine = assets.filter((asset) => !asset.sourceManaged && labels.has(asset.owner.trim().toLowerCase()));
-  const here = mine.filter((asset) => {
+  const here = mine.filter(isHere ?? ((asset) => {
     const platform = normalizePlatform(asset.holdingPlatform ?? '');
     return platform !== '' && aliases.some((alias) => platform.includes(alias));
-  });
+  }));
+  const connected = assets.filter((asset) => asset.sourceManaged && asset.connectedProvider !== 'splitwise' && labels.has(asset.owner.trim().toLowerCase()));
   const homeless = mine.filter((asset) => !asset.holdingPlatform?.trim());
   const kindOf = (asset: Asset) => readAccountKind([asset.assetClass, asset.holdingPlatform, asset.name].filter(Boolean).join(' '));
 
-  const plan: UpdatePlan = { platform: statement.platform, asOf: statement.asOf, changes: [], questions: [], unknownAccounts: [], unchanged: 0, notes: [...statement.warnings] };
+  const plan: UpdatePlan = { platform: statement.platform, asOf: statement.asOf, changes: [], questions: [], unknownAccounts: [], doubleAccounts: [], unchanged: 0, notes: [...statement.warnings] };
   const used = new Set<string>();
   const asked = new Set<string>();
   const knownKinds = [...new Set(here.map(kindOf))].filter((kind): kind is AccountKind => kind !== null);
@@ -224,6 +233,15 @@ export function planUpdate({ assets, statement, owner, accountKinds = {}, answer
       plan.notes.push(`${account.label} is empty in this file, so nothing in it changes.`);
       continue;
     }
+    // Two accounts can share a stock; when at least half of one is already here, it is likely the same account.
+    const securities = account.holdings.filter((holding) => holding.kind === 'security');
+    const doubles = securities.filter((holding) => connected.some((asset) => compare(asset, holding) !== 'no'));
+    if (doubles.length > 0 && doubles.length * 2 >= securities.length && !useAccounts[account.key]) {
+      const connectedTo = titleCase(connected[0].connectedProvider ?? 'another source');
+      if (useAccounts[account.key] === undefined) plan.doubleAccounts.push({ key: account.key, label: account.label, connectedTo, count: doubles.length });
+      else plan.notes.push(`${account.label} stays with ${connectedTo}, so nothing in it changes.`);
+      continue;
+    }
     if (account.kind === null && knownKinds.length > 1) {
       plan.unknownAccounts.push({ key: account.key, label: account.label, options: knownKinds });
       continue;
@@ -233,7 +251,6 @@ export function planUpdate({ assets, statement, owner, accountKinds = {}, answer
     const unsorted = here.filter((asset) => account.kind === null || kindOf(asset) === null);
     const matchedHere: Asset[] = [];
     const open: StatementHolding[] = [];
-    let hasDoubt = false;
 
     for (const holding of mergeRows(account.holdings)) {
       const questionId = `${account.key}|${holding.kind}|${getStatementIds(holding)[0]}|${holding.currency}`;
@@ -254,7 +271,6 @@ export function planUpdate({ assets, statement, owner, accountKinds = {}, answer
         if (candidates.length > 0) {
           candidates.forEach((asset) => asked.add(asset.id));
           plan.questions.push({ id: questionId, accountLabel: account.label, holding, candidates, reason: 'maybe_same' });
-          hasDoubt = true;
           continue;
         }
         if (holding.kind === 'cash' && same(holding.quantity, 0)) continue;
@@ -269,7 +285,6 @@ export function planUpdate({ assets, statement, owner, accountKinds = {}, answer
       const change = holding.kind === 'cash' ? changeCash(rows, holding, statement.asOf, now) : changeSecurity(rows, holding, statement.asOf, now);
       if (change === 'single_amount') {
         plan.questions.push({ id: questionId, accountLabel: account.label, holding, candidates: rows, reason: 'single_amount' });
-        hasDoubt = true;
       } else if (change) {
         // Remembering what the platform calls it is not worth a line of its own.
         const after = { ...change.after, statementIds: [...new Set([...(change.after.statementIds ?? []), ...getStatementIds(holding)])] };
@@ -296,7 +311,7 @@ export function planUpdate({ assets, statement, owner, accountKinds = {}, answer
     const isMostly = missing.length > 1 && missing.length > matchedHere.length;
     if (isMostly) plan.notes.push(`${missing.length} of your ${account.label} holdings are not in this file. Check it is the right file before you remove them.`);
     for (const asset of missing) {
-      plan.changes.push({ id: `missing:${asset.id}`, kind: 'missing', accountLabel: account.label, name: asset.name, before: asset, after: null, costEstimated: false, selected: account.coverage === 'full' && !isMostly && !hasDoubt });
+      plan.changes.push({ id: `missing:${asset.id}`, kind: 'missing', accountLabel: account.label, name: asset.name, before: asset, after: null, costEstimated: false, selected: null });
     }
   }
 
@@ -358,10 +373,62 @@ export function describePlan(changes: HoldingChange[]): string {
     count('quantity') && `${count('quantity')} ${count('quantity') === 1 ? 'quantity' : 'quantities'} changed`,
     count('added') && `${count('added')} new`,
     count('missing') && `${count('missing')} no longer there`,
-    count('price') && `${count('price')} ${count('price') === 1 ? 'price' : 'prices'} updated`,
+    count('price') && `${count('price')} ${count('price') === 1 ? 'value' : 'values'} updated`,
     count('cash') && 'cash updated',
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(', ') : 'Nothing has changed';
+}
+
+/** Whether anything went up, so new money may have gone in. */
+export function mayBeNewMoney(changes: HoldingChange[]) {
+  return changes.some(({ kind, before, after }) => {
+    if (kind === 'added') return true;
+    if (!before || !after) return false;
+    return kind === 'cash' ? amountOf(after) > amountOf(before) : kind === 'quantity' && after.quantity > before.quantity;
+  });
+}
+
+const amountOf = (asset: Asset | null) => (asset ? asset.quantity * (asset.currentPrice ?? (asset.quantity ? asset.costBasis / asset.quantity : 0)) : 0);
+
+/** What was bought less what was sold, by currency, at the current price. A price move alone counts for nothing. */
+export function netBought(changes: HoldingChange[]): Partial<Record<Asset['currency'], number>> {
+  const net: Partial<Record<Asset['currency'], number>> = {};
+  for (const { kind, before, after } of changes) {
+    const asset = after ?? before;
+    if (!asset || kind === 'price' || kind === 'matched') continue;
+    const change = before && after && kind === 'quantity'
+      ? amountOf({ ...after, quantity: after.quantity - before.quantity })
+      : amountOf(after) - amountOf(before);
+    net[asset.currency] = Math.round(((net[asset.currency] ?? 0) + change) * 100) / 100;
+  }
+  return net;
+}
+
+/** What the user typed for one holding: a quantity, or what the whole holding is worth now. */
+export interface HandEdit {
+  quantity?: number;
+  value?: number;
+  remove?: boolean;
+}
+
+/** Holdings updated by hand, as the same kind of changes a file gives. */
+export function planByHand(assets: Asset[], edits: Record<string, HandEdit>, now = Date.now()): HoldingChange[] {
+  return assets.flatMap((asset): HoldingChange[] => {
+    const edit = edits[asset.id];
+    if (!edit) return [];
+    const base = { id: `hand:${asset.id}`, accountLabel: asset.assetClass, name: asset.name, before: asset, costEstimated: false, selected: true };
+    if (edit.remove) return [{ ...base, kind: 'missing', after: null }];
+    const quantity = edit.quantity ?? asset.quantity;
+    const isMoved = !same(quantity, asset.quantity);
+    const average = asset.quantity ? asset.costBasis / asset.quantity : 0;
+    const added = quantity - asset.quantity;
+    const costBasis = !isMoved ? asset.costBasis : added > 0 ? asset.costBasis + added * (asset.currentPrice ?? average) : average * quantity;
+    const isValued = edit.value != null && quantity > 0 && !(asset.currentPrice != null && Math.abs(edit.value - quantity * asset.currentPrice) < 0.005);
+    if (!isMoved && !isValued) return [];
+    const price = isValued ? { currentPrice: edit.value! / quantity, previousClose: undefined, priceAsOf: now } : {};
+    if (isCash(asset)) return [{ ...base, kind: 'cash', after: { ...asset, ...price, quantity, costBasis: edit.value ?? costBasis, lastUpdated: now } }];
+    return [{ ...base, kind: isMoved ? 'quantity' : 'price', costEstimated: isMoved, after: { ...asset, ...price, quantity, costBasis, lastUpdated: now } }];
+  });
 }
 
 /** What one applied update did, so it can be taken back. */

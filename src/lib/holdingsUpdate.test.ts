@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Asset } from '../store/db';
-import { applyUpdate, describePlan, planUpdate, StaleUpdateError, undoUpdate } from './holdingsUpdate';
+import { applyUpdate, describePlan, mayBeNewMoney, netBought, planByHand, planUpdate, StaleUpdateError, undoUpdate } from './holdingsUpdate';
 import type { Statement, StatementAccount, StatementHolding } from './statements/types';
 
 const NOW = Date.UTC(2026, 11, 30);
@@ -51,7 +51,7 @@ describe('planUpdate', () => {
       asset('p', { ticker: 'TSE:AAA', owner: 'Alex' }), asset('q', { ticker: 'TSE:AAA', holdingPlatform: 'Questrade' }),
       asset('r', { ticker: 'TSE:AAA', assetClass: 'RRSP' }), asset('s', { ticker: 'TSE:AAA', sourceManaged: true }),
     ];
-    const result = plan(others, statement(account([held('AAA', 99)])));
+    const result = plan(others, statement(account([held('AAA', 99)])), { useAccounts: { A1: true } });
     expect(result.changes.map((change) => change.kind)).toEqual(['added']);
     expect(result.notes).toContain('RRSP is not in this file, so nothing in it changes.');
   });
@@ -125,14 +125,30 @@ describe('planUpdate', () => {
     it('offers no removal when some rows could not be read', () => {
       expect(plan(three, statement(account([held('AAA', 10)], { coverage: 'partial' }))).changes).toEqual([]);
     });
-    it('leaves removal unticked when the file may be filtered, or most of the account is gone', () => {
-      expect(plan(three, statement(account([held('AAA', 10), held('BBB', 10)], { coverage: 'unknown' }))).changes).toMatchObject([{ kind: 'missing', selected: false }]);
+    it('never decides a removal itself, even for a single sale', () => {
+      expect(plan(three, statement(account([held('AAA', 10), held('BBB', 10)]))).changes).toMatchObject([{ kind: 'missing', selected: null, before: { id: 'CCC' } }]);
+    });
+    it('warns when most of the account is gone', () => {
       const mostly = plan(three, statement(account([held('AAA', 10)])));
-      expect(mostly.changes.map((change) => change.selected)).toEqual([false, false]);
+      expect(mostly.changes.map((change) => change.selected)).toEqual([null, null]);
       expect(mostly.notes[0]).toContain('Check it is the right file');
     });
-    it('ticks a single sale', () => {
-      expect(plan(three, statement(account([held('AAA', 10), held('BBB', 10)]))).changes).toMatchObject([{ kind: 'missing', selected: true, before: { id: 'CCC' } }]);
+  });
+
+  describe('an account that a live connection also covers', () => {
+    const live = asset('live', { ticker: 'NSE:AAA', currency: 'INR', country: 'India', assetClass: 'Equity', sourceManaged: true, connectedProvider: 'upstox', holdingPlatform: 'Upstox' });
+    const report = statement(account([held('AAA', 10, { exchange: 'NSE', currency: 'INR' })], { label: 'Demat', kind: null }));
+    it('asks before it adds the same holdings twice', () => {
+      expect(plan([live], report)).toMatchObject({ changes: [], doubleAccounts: [{ key: 'A1', connectedTo: 'Upstox', count: 1 }] });
+      expect(plan([live], report, { useAccounts: { A1: false } })).toMatchObject({ changes: [], doubleAccounts: [], notes: ['Demat stays with Upstox, so nothing in it changes.'] });
+      expect(plan([live], report, { useAccounts: { A1: true } }).changes.map((change) => change.kind)).toEqual(['added']);
+    });
+    it('does not mind one stock in common', () => {
+      const other = statement(account(['AAA', 'BBB', 'CCC'].map((symbol) => held(symbol, 1, { exchange: 'NSE', currency: 'INR' })), { kind: null }));
+      expect(plan([live], other).doubleAccounts).toEqual([]);
+    });
+    it('does not mind another person\'s connection', () => {
+      expect(plan([{ ...live, owner: 'Alex' }], report).doubleAccounts).toEqual([]);
     });
   });
 
@@ -209,5 +225,35 @@ describe('applyUpdate and undoUpdate', () => {
     const back = undoUpdate(edited, undo);
     expect(back.kept).toBe(1);
     expect(back.assets.find((item) => item.id === 'AAA')?.quantity).toBe(20);
+  });
+});
+
+describe('new money', () => {
+  const start = [asset('AAA', { currentPrice: 20 }), asset('BBB', { currentPrice: 50 })];
+  it('is asked about only when something went up', () => {
+    expect(mayBeNewMoney(plan(start, statement(account([held('AAA', 12), held('BBB', 10)]))).changes)).toBe(true);
+    expect(mayBeNewMoney(plan(start, statement(account([held('AAA', 8), held('BBB', 10)]))).changes)).toBe(false);
+  });
+  it('counts what was bought less what was sold, not price moves', () => {
+    const { changes } = plan(start, statement(account([held('AAA', 15), held('BBB', 9), held('NEW', 2, { price: 30 }), { ...cash(100), currency: 'USD' }])));
+    expect(netBought(changes)).toEqual({ CAD: 5 * 20 - 50 + 60, USD: 100 });
+    expect(netBought(planByHand([asset('house', { quantity: 1, currentPrice: 500 })], { house: { value: 600 } }))).toEqual({});
+  });
+});
+
+describe('planByHand', () => {
+  const pension = asset('pension', { ticker: undefined, autoUpdate: false, quantity: 1, costBasis: 500, currentPrice: 800 });
+  it('takes a new value or quantity and skips what stayed the same', () => {
+    const changes = planByHand([pension, asset('AAA', { currentPrice: 20 }), asset('BBB', { currentPrice: 5 })], { pension: { value: 900 }, AAA: { quantity: 12 }, BBB: { quantity: 10, value: 50 } }, NOW);
+    expect(changes).toMatchObject([
+      { kind: 'price', after: { quantity: 1, currentPrice: 900, costBasis: 500, priceAsOf: NOW } },
+      { kind: 'quantity', after: { quantity: 12, costBasis: 1040, currentPrice: 20 } },
+    ]);
+  });
+  it('keeps cash and its cost the same, and can be undone', () => {
+    const money = asset('money', { name: 'Savings', ticker: undefined, autoUpdate: false, quantity: 1, costBasis: 100, currentPrice: 100 });
+    const { assets, undo } = applyUpdate([money, pension], planByHand([money, pension], { money: { value: 250 }, pension: { remove: true } }));
+    expect(assets).toMatchObject([{ id: 'money', currentPrice: 250, costBasis: 250 }]);
+    expect(undoUpdate(assets, undo).assets.map((item) => [item.id, item.currentPrice])).toEqual([['money', 100], ['pension', 800]]);
   });
 });

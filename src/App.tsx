@@ -9,7 +9,7 @@ import { Settings, type SettingsSection } from './components/Settings';
 import { ImportProgressOverlay } from './components/ImportProgressOverlay';
 import { Button } from './components/ui/button';
 import { Select } from './components/ui/select';
-import { RefreshCw, Moon, Sun, Settings as SettingsIcon, LayoutDashboard, Wallet, FileText, LogOut, BookOpen, Rocket, Plus, ChevronDown } from 'lucide-react';
+import { RefreshCw, Moon, Sun, Settings as SettingsIcon, LayoutDashboard, Wallet, FileText, LogOut, BookOpen, Rocket, Plus, ChevronDown, FolderSync } from 'lucide-react';
 import { SplitwiseProvider, useSplitwise } from './store/SplitwiseContext';
 import { ConnectedAccountsProvider, useConnectedAccounts } from './store/ConnectedAccountsContext';
 import { parseInitialViewFromQuery } from './lib/appNavigation';
@@ -20,6 +20,7 @@ import { CenteredState } from './components/CenteredState';
 import { GettingStartedChecklist } from './components/GettingStartedChecklist';
 import { NextActionPanel } from './components/NextActionPanel';
 import { getAiCredentials } from './lib/aiCredentialsApi';
+import { SourcesPage } from './components/sources/SourcesPage';
 import { Docs } from './components/Docs';
 import { SetupWizard } from './components/SetupWizard';
 import { WorkspaceOwnershipSetup } from './components/WorkspaceOwnershipSetup';
@@ -36,7 +37,7 @@ import { setWorkspaceMode } from './lib/workspaceGuard';
 import { getWorkspacePreferencesKey, type WorkspacePreferences } from './store/userPreferences';
 import { useSetupTabVisibility } from './lib/useSetupTabVisibility';
 
-type AppView = 'dashboard' | 'accounts' | 'assets' | 'settings' | 'docs' | 'setup';
+type AppView = 'dashboard' | 'accounts' | 'assets' | 'sources' | 'settings' | 'docs' | 'setup';
 
 export function MainApp() {
   const { user, logout } = useAuth();
@@ -53,6 +54,8 @@ export function MainApp() {
   const [aiKeyConfigured, setAiKeyConfigured] = useState(false);
   const [isSetupWizardOpen, setIsSetupWizardOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  /** Pressing Sources again leaves an open step and returns to the list. */
+  const [sourcesVisit, setSourcesVisit] = useState(0);
 
   const handleStartSetupWizard = useCallback(() => {
     setIsSetupWizardOpen(true);
@@ -137,23 +140,23 @@ export function MainApp() {
   return (
     <div className="min-h-screen bg-[#f7f7f5] text-slate-900 dark:bg-[#111412] dark:text-slate-50 transition-colors duration-150 font-sans">
       <header className="bg-white dark:bg-[#151816] sticky top-0 z-20 border-b border-slate-200 dark:border-slate-800">
-        <div className="mx-auto flex min-h-16 max-w-[1440px] items-center gap-4 px-4 sm:px-6">
+        <div className="mx-auto flex min-h-16 max-w-[1440px] items-center gap-2 px-4 sm:gap-4 sm:px-6">
           <div className="flex items-center gap-3 cursor-pointer min-w-0 lg:justify-self-start" onClick={() => navigateToView('dashboard')}>
-            <div className="w-9 h-9 bg-[#1f6f50] rounded-lg flex items-center justify-center">
+            <div className="w-9 h-9 shrink-0 bg-[#1f6f50] rounded-lg flex items-center justify-center">
               <Wallet className="text-white h-5 w-5" />
             </div>
-            <div className="hidden min-w-0 sm:block">
+            <div className="hidden min-w-0 whitespace-nowrap md:block">
               <h1 className="text-lg font-bold tracking-tight leading-tight text-slate-900 dark:text-white">Nexus Portfolio</h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">Family wealth</p>
             </div>
           </div>
 
-          <nav aria-label="Primary" className="ml-2 flex items-center gap-1">
+          <nav aria-label="Primary" className="flex items-center sm:ml-2 sm:gap-1">
             <button
               onClick={() => navigateToView('dashboard')}
               aria-label="Overview"
               title="Overview"
-              className={`flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors ${currentView === 'dashboard' ? 'bg-[#e8f2ed] text-[#185c43] dark:bg-[#20372d] dark:text-emerald-200' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white'}`}
+              className={`flex items-center gap-2 px-2.5 py-2 sm:px-3 rounded-md text-sm font-medium transition-colors ${currentView === 'dashboard' ? 'bg-[#e8f2ed] text-[#185c43] dark:bg-[#20372d] dark:text-emerald-200' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white'}`}
             >
               <LayoutDashboard className="h-4 w-4" />
               <span className="hidden sm:inline">Overview</span>
@@ -162,16 +165,25 @@ export function MainApp() {
               onClick={() => navigateToView('assets')}
               aria-label="Holdings"
               title="Holdings"
-              className={`flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors ${currentView === 'assets' ? 'bg-[#e8f2ed] text-[#185c43] dark:bg-[#20372d] dark:text-emerald-200' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white'}`}
+              className={`flex items-center gap-2 px-2.5 py-2 sm:px-3 rounded-md text-sm font-medium transition-colors ${currentView === 'assets' ? 'bg-[#e8f2ed] text-[#185c43] dark:bg-[#20372d] dark:text-emerald-200' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white'}`}
             >
               <FileText className="h-4 w-4" />
               <span className="hidden sm:inline">Holdings</span>
+            </button>
+            <button
+              onClick={() => { setSourcesVisit((visit) => visit + 1); navigateToView('sources'); }}
+              aria-label="Sources"
+              title="Sources"
+              className={`flex items-center gap-2 px-2.5 py-2 sm:px-3 rounded-md text-sm font-medium transition-colors ${currentView === 'sources' ? 'bg-[#e8f2ed] text-[#185c43] dark:bg-[#20372d] dark:text-emerald-200' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-white'}`}
+            >
+              <FolderSync className="h-4 w-4" />
+              <span className="hidden sm:inline">Sources</span>
             </button>
           </nav>
 
           <div className="ml-auto flex items-center justify-end gap-2">
             {portfolios.length > 1 && (
-              <div className="hidden w-[220px] shrink-0 lg:block">
+              <div className="hidden w-[150px] shrink-0 lg:block xl:w-[220px]">
                 <Select
                   value={activePortfolioId || ''}
                   onChange={(event) => setActivePortfolioId(event.target.value)}
@@ -196,8 +208,8 @@ export function MainApp() {
               aria-label="Add data"
               title="Add data"
             >
-              <Plus className="mr-2 h-4 w-4" />
-              <span className="hidden sm:inline">Add data</span>
+              <Plus className="h-4 w-4 sm:mr-2" />
+              <span className="hidden whitespace-nowrap sm:inline">Add data</span>
             </Button>
 
             <Button variant="outline" size="icon" onClick={refreshPrices} disabled={isRefreshing} className="h-10 w-10 rounded-lg border-slate-200 dark:border-slate-800 shrink-0" title="Refresh portfolio values" aria-label="Refresh portfolio values">
@@ -213,8 +225,8 @@ export function MainApp() {
                 aria-expanded={isUserMenuOpen}
               >
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-[10px] font-semibold text-white dark:bg-slate-100 dark:text-slate-900">{(user?.displayName || user?.email || 'U').charAt(0).toUpperCase()}</span>
-                <span className="hidden truncate lg:block">{user?.displayName || user?.email}</span>
-                <ChevronDown className="h-4 w-4 text-slate-400" />
+                <span className="hidden truncate xl:block">{user?.displayName || user?.email}</span>
+                <ChevronDown className="hidden h-4 w-4 text-slate-400 sm:block" />
               </button>
               {isUserMenuOpen && (
                 <div className="absolute right-0 top-12 z-30 w-56 rounded-lg border border-slate-200 bg-white p-1 shadow-lg dark:border-slate-800 dark:bg-slate-950">
@@ -265,6 +277,7 @@ export function MainApp() {
           if (isSampleMode) disableSampleMode();
           setIsAddModalOpen(true);
         }} />}
+        {currentView === 'sources' && <SourcesPage key={sourcesVisit} onAddAsset={() => setIsAddModalOpen(true)} />}
         {currentView === 'accounts' && <Settings initialSection="accounts-limits" onStartSetupWizard={handleStartSetupWizard} />}
         {currentView === 'settings' && <Settings initialSection={settingsSection} onStartSetupWizard={handleStartSetupWizard} />}
         {currentView === 'docs' && <Docs onBack={() => navigateToView('dashboard')} onStartSetupWizard={handleStartSetupWizard} />}
