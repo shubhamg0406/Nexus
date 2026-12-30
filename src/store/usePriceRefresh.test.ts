@@ -74,6 +74,50 @@ describe('on open', () => {
   });
 });
 
+describe('lookup limits', () => {
+  const portfolio = Array.from({ length: 300 }, (_, index) => row(`h${index}`));
+  const HOUR = 60 * 60 * 1000;
+  async function open(assets: Asset[]) {
+    refreshAssetPrices.mockClear();
+    const hook = start(assets);
+    await act(async () => {});
+    await waitFor(() => expect(hook.result.current.isRefreshing).toBe(false));
+    hook.unmount();
+    return lookedUp().flat().length;
+  }
+
+  it('does not repeat 300 failed lookups when the app is opened again', async () => {
+    refreshAssetPrices.mockImplementation(async (rows: Asset[]) => rows.map((asset) => ({ ...asset, priceFetchStatus: 'failed', priceIssue: 'temporary' })));
+    expect(await open(portfolio)).toBe(300);
+    expect(await open(portfolio)).toBe(0);
+    expect(await open(portfolio)).toBe(0);
+  });
+
+  it('waits longer each time nothing new comes back, up to four hours', async () => {
+    const from = Date.now();
+    const clock = vi.spyOn(Date, 'now');
+    const found: number[] = [];
+    // Every ten minutes for a day.
+    for (let minutes = 0; minutes < 24 * 60; minutes += 10) {
+      clock.mockReturnValue(from + minutes * 60_000);
+      if (await open([row('gone', { priceIssue: 'not_found' })]) > 0) found.push(minutes);
+    }
+    expect(found.length).toBeLessThanOrEqual(9);
+    expect(Math.max(...found.slice(1).map((minute, index) => minute - found[index])) * 60_000).toBeLessThanOrEqual(4 * HOUR + 10 * 60_000);
+  });
+
+  it('spends a personal key only on a tap', async () => {
+    const settings = { ...DEFAULT_PRICE_PROVIDER_SETTINGS, alphaVantageApiKey: 'mine', finnhubApiKey: 'mine' };
+    const { result } = renderHook(() => usePriceRefresh({
+      uid: 'user', assets: portfolio, baseRates: { USD: 1 }, loadRates: async () => null, settings, savePrices: async () => {}, ready: true,
+    }));
+    await waitFor(() => expect(result.current.isRefreshing).toBe(false));
+    expect(refreshAssetPrices.mock.calls[0][2]).toMatchObject({ alphaVantageApiKey: '', finnhubApiKey: '' });
+    await act(() => result.current.refreshRow('h1'));
+    expect(refreshAssetPrices.mock.calls[1][2]).toBe(settings);
+  });
+});
+
 describe('with the sheet connected', () => {
   beforeEach(() => localStorage.setItem(KEY, JSON.stringify({ fileId: 'file', quotes: {} })));
 
