@@ -59,6 +59,13 @@ describe('PriceFreshness', () => {
     expect(screen.getByRole('status')).toHaveTextContent('sign in again');
   });
 
+  it('says which prices only this person sees', async () => {
+    setUp([row('One', { priceProvider: 'google' }), row('Two')]);
+    render(<PriceFreshness />);
+    await userEvent.click(screen.getByText(/^Prices as of/));
+    expect(screen.getByText(/1 of these prices come from your Google sheet/)).toBeInTheDocument();
+  });
+
   it('stays away when nothing is priced automatically', () => {
     setUp([row('House', { autoUpdate: false })]);
     const { container } = render(<PriceFreshness />);
@@ -85,7 +92,7 @@ describe('PriceSheetCard', () => {
 
   it('offers nothing it cannot do without a client ID', () => {
     setUp([], { priceSheet: { status: 'unavailable', url: null, connect, disconnect } });
-    render(<PriceSheetCard />);
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    const { container } = render(<PriceSheetCard />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

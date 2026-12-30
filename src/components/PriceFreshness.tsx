@@ -4,6 +4,7 @@ import type { Asset } from '../store/db';
 import { usePortfolio } from '../store/PortfolioContext';
 import { formatPriceDate, formatPriceTime, getPriceStatus, summarizePrices } from '../lib/priceStatus';
 import { getCurrentPrice, formatCurrency } from '../lib/portfolioMetrics';
+import { SHEET_PROVIDER } from '../store/priceRefresh';
 import { TickerRepairModal } from './TickerRepairModal';
 import { Button } from './ui/button';
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -17,6 +18,7 @@ export function PriceFreshness({ onEditAsset }: { onEditAsset?: (asset: Asset) =
   const summary = summarizePrices(assets);
   const tracked = summary.current.length + summary.older.length + summary.attention.length;
   const repairAsset = useMemo(() => assets.find((asset) => asset.id === repairId), [assets, repairId]);
+  const fromGoogle = assets.filter((asset) => asset.priceProvider === SHEET_PROVIDER).length;
   if (tracked === 0) return null;
 
   const parts = [
@@ -53,6 +55,7 @@ export function PriceFreshness({ onEditAsset }: { onEditAsset?: (asset: Asset) =
           <DialogTitle>Prices</DialogTitle>
           <DialogDescription>
             {summary.current.length} of {tracked} holdings have the latest price from their market.
+            {fromGoogle > 0 && ` ${fromGoogle} of these prices come from your Google sheet and show only on this device, so other members may see slightly different totals.`}
           </DialogDescription>
         </DialogHeader>
         <div className="max-h-[70vh] space-y-6 overflow-y-auto pr-1">

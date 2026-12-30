@@ -14,6 +14,9 @@ export function PriceSheetCard() {
     if (priceSheet.status === 'off') preloadGoogleSignIn().catch(() => {});
   }, [priceSheet.status]);
 
+  // Without a Google client ID there is nothing a user could do here.
+  if (priceSheet.status === 'unavailable') return null;
+
   const connect = async () => {
     setWasDisconnected(false);
     setIsConnecting(true);
@@ -36,11 +39,11 @@ export function PriceSheetCard() {
         <ul className="list-disc space-y-1 pl-5">
           <li>The sheet holds ticker symbols and price formulas. Your quantities, values, names and accounts are never written to it.</li>
           <li>Nexus can open only the files it created itself, not the rest of your Drive.</li>
-          <li>Google's prices can be up to 20 minutes late and are for information only. They are shown on this device and are not saved to the shared portfolio.</li>
+          <li>For personal use only, under Google's terms. Prices can be up to 20 minutes late.</li>
+          <li>Only you see Google's prices, on this device. Other members see prices from the other sources, so your totals can differ slightly.</li>
           <li>Google ends the session after about an hour. After that, tap refresh to use Google again; until you do, Nexus uses its other price sources.</li>
         </ul>
 
-        {priceSheet.status === 'unavailable' && <p>This copy of Nexus has no Google client ID, so the sheet cannot be connected yet.</p>}
         {priceSheet.status === 'off' && (
           <Button onClick={() => void connect()} disabled={isConnecting || isRefreshing} className="rounded-lg bg-[#1f6f50] text-white hover:bg-[#185c43]">
             {isConnecting ? 'Connecting…' : 'Connect Google'}
