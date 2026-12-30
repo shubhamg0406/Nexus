@@ -280,8 +280,8 @@ export function MockApp() {
     removeAssetClass: async (id) => {
       setPortfolio((prev) => ({ ...prev, assetClasses: prev.assetClasses.filter((c) => c.id !== id) }));
     },
-    clearAllAssets: async () => {
-      setPortfolio((prev) => ({ ...prev, assets: [] }));
+    clearAllAssets: async (withDailyTotals = false) => {
+      setPortfolio((prev) => ({ ...prev, assets: [], ...(withDailyTotals ? { dailyTotals: [] } : {}) }));
     },
     clearAllAssetClasses: async () => {
       setPortfolio((prev) => ({ ...prev, assetClasses: [] }));

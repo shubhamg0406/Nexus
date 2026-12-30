@@ -28,7 +28,7 @@ export function changeSavedPortfolio<T>(db: Firestore, id: string, change: (curr
 
 /** An ordinary edit. Works offline. Old undo data makes room when the portfolio has grown too large for it. */
 export function savePortfolio(db: Firestore, id: string, next: PortfolioDocument, shown: PortfolioDocument): Promise<void> {
-  const { sources, holdingsUpdates, restorePoints: _points, dailyTotals: _days, ...rest } = next;
+  const { sources, holdingsUpdates, restorePoints: _points, dailyTotals, ...rest } = next;
   const { restorePoints } = fitRestorePoints(next);
   return setDoc(refOf(db, id), {
     ...stripUndefinedDeep({
@@ -37,6 +37,7 @@ export function savePortfolio(db: Firestore, id: string, next: PortfolioDocument
       ...(sources !== shown.sources ? { sources } : {}),
       ...(holdingsUpdates !== shown.holdingsUpdates ? { holdingsUpdates } : {}),
       ...(restorePoints !== shown.restorePoints ? { restorePoints } : {}),
+      ...(dailyTotals !== shown.dailyTotals ? { dailyTotals } : {}),
       assets: withoutSheetPrices(next.assets, shown.assets),
       memberEmails: next.members.map((member) => member.email.toLowerCase()),
       currencySettingsVersion: 1 as const,

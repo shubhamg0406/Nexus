@@ -24,7 +24,7 @@ const household = [
   asset('Card', { assetClass: 'Credit Card', currentPrice: 40.5, costBasis: 40.5 }), asset('Not counted', { currentPrice: 9999, hiddenFromDashboard: true }),
 ];
 const setPortfolio = (assets: Asset[], rates: Record<string, number> = { USD: 1, CAD: 1.25, INR: 100 }) => mockUsePortfolio.mockReturnValue({
-  assets, rates, sources: [], dailyTotals: [], portfolios: [], householdFinance: { people: [], roomRecords: [], contributionEvents: [] }, membersWaitingToJoin: [], priceNote: null, isRefreshing: false, removeAsset: vi.fn(), duplicateAsset: vi.fn(), refreshAsset: vi.fn(), refreshPrices: vi.fn(),
+  assets, rates, sources: [], dailyTotals: [], primaryCurrency: 'CAD', portfolios: [], householdFinance: { people: [], roomRecords: [], contributionEvents: [] }, membersWaitingToJoin: [], priceNote: null, isRefreshing: false, removeAsset: vi.fn(), duplicateAsset: vi.fn(), refreshAsset: vi.fn(), refreshPrices: vi.fn(),
 });
 const choices = { person: 'Everyone', onPerson: vi.fn(), currency: 'CAD' as DisplayCurrency, onCurrency: vi.fn(), onEditAsset: vi.fn(), onOpenUpdate: vi.fn() };
 const show = (props: Partial<HoldingsProps> = {}) => render(<Holdings {...choices} {...props} />);
@@ -88,8 +88,8 @@ describe('Holdings', () => {
     expect(names()).toEqual(['Fund']);
     press('Fund');
     const details = screen.getByRole('dialog', { name: 'Fund' });
-    expect(within(details).getByText('Alex, Stocks')).toBeInTheDocument();
-    expect(within(details).getByText('Sam, Stocks')).toBeInTheDocument();
+    expect(within(details).getByText('Alex, Account not named')).toBeInTheDocument();
+    expect(within(details).getByText('Sam, Account not named')).toBeInTheDocument();
     expect(total()).toHaveTextContent('$200');
   });
 
@@ -99,6 +99,44 @@ describe('Holdings', () => {
     const groups = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.closest('li')!.textContent);
     expect(groups).toEqual(['Stocks$425', 'Credit card−$41']);
     expect(total().title).toBe('$384.75');
+  });
+
+  it('folds a group and keeps its subtotal', () => {
+    view({ groupBy: 'class', layout: 'list' });
+    show();
+    const fold = () => screen.getByRole('button', { name: 'Stocks' });
+    expect(fold()).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(fold());
+    expect(fold()).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('Winner')).not.toBeInTheDocument();
+    expect(fold().closest('li')).toHaveTextContent('Stocks$425');
+    expect(total().title).toBe('$384.75');
+  });
+
+  it('shows accounts that have nothing in them, on request and only by account', () => {
+    const account = (id: string, accountType: string) => ({ id, ownerPersonId: 'p', accountType, institutionName: 'Example Bank' });
+    const accounts = [account('used', 'CA_CASH'), account('empty', 'CA_CREDIT')];
+    const people = [{ id: 'p', sourceOwnerLabel: 'Alex' }];
+    setPortfolio(household);
+    mockUsePortfolio.mockReturnValue({ ...mockUsePortfolio(), householdFinance: { people, accounts, roomRecords: [], contributionEvents: [] }, householdFinancePreview: { accounts: [accounts[0]] } });
+    show();
+    expect(screen.queryByRole('button', { name: /empty accounts/ })).not.toBeInTheDocument();
+    press('Account');
+    press('Show empty accounts (1)');
+    expect(screen.getByRole('list', { name: 'Empty accounts' })).toHaveTextContent('Example Bank, Credit / loanAlexNo holdings');
+  });
+
+  it('starts every row with a logo: the chosen picture, or a letter when there is none or it does not load', () => {
+    setPortfolio([asset('Fund', { ticker: 'XIC', autoUpdate: true }), asset('Coins', { assetClass: 'Gold' })]);
+    mockUsePortfolio.mockReturnValue({ ...mockUsePortfolio(), assetClasses: [{ id: 'c', name: 'stocks', country: 'Canada', image: 'data:image/png;base64,AA' }] });
+    show();
+    const logos = () => within(screen.getByRole('table')).getAllByRole('row').slice(1).map((row) => row.querySelector('[data-logo]')!);
+    expect(logos()).toHaveLength(2);
+    const picture = logos().map((logo) => logo.querySelector('img')).find(Boolean)!;
+    expect(picture).toHaveAttribute('src', 'data:image/png;base64,AA');
+    fireEvent.error(picture);
+    expect(logos().some((logo) => logo.querySelector('img'))).toBe(false);
+    expect(logos().map((logo) => logo.textContent)).toContain('F');
   });
 
   it('hides every amount and quantity, and tells a screen reader so', () => {

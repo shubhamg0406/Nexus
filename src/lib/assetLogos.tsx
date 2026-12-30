@@ -1,6 +1,6 @@
 import React from 'react';
 import { Asset } from '../store/db';
-import { AssetClassLogo } from './assetClassBranding';
+import { AssetClassLogo, resolveAssetClassBranding } from './assetClassBranding';
 
 type AssetLogoResolution =
   | {
@@ -98,6 +98,20 @@ export function resolveAssetLogo(asset: Asset): AssetLogoResolution {
   return { kind: 'fallback' };
 }
 
+const getInstitutionDomain = (name: string) => {
+  const normalized = name.trim().toLowerCase();
+  return INSTITUTION_DOMAIN_RULES.find((rule) => rule.matchers.some((matcher) => normalized.includes(matcher)))?.domain;
+};
+const HAS_NO_INSTITUTION = ['gold', 'silver', 'commodity', 'real-estate'];
+
+/** Best first: its own logo, the picture chosen for its type, then the bank or broker that holds a balance. */
+export function listLogos(asset: Asset, chosen?: string): string[] {
+  const own = resolveAssetLogo(asset);
+  const isBalance = !asset.ticker?.trim() && !HAS_NO_INSTITUTION.includes(resolveAssetClassBranding(asset.assetClass));
+  const domain = LOGO_DEV_TOKEN && isBalance ? getInstitutionDomain(asset.holdingPlatform ?? '') : undefined;
+  return [own.kind === 'fallback' ? undefined : own.src, chosen, domain && buildDomainLogoUrl(domain)].filter((url): url is string => Boolean(url));
+}
+
 export function AssetMarketLogo({
   asset,
   className = '',
@@ -148,7 +162,7 @@ export function InstitutionLogo({
   className?: string;
 }) {
   const normalized = institutionName.trim().toLowerCase();
-  const domain = INSTITUTION_DOMAIN_RULES.find((rule) => rule.matchers.some((matcher) => normalized.includes(matcher)))?.domain;
+  const domain = getInstitutionDomain(institutionName);
   const resolution = LOGO_DEV_TOKEN && normalized && normalized !== 'unspecified'
     ? {
         src: domain ? buildDomainLogoUrl(domain) : buildNameLogoUrl(institutionName),

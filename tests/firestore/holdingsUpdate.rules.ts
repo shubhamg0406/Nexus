@@ -154,7 +154,7 @@ it('ordinary edits and prices still save when undo data has filled the portfolio
 
 it('any member can save the day, and edits from an older screen keep it', async () => {
   const rates = { CAD: 1.4, INR: 90 };
-  const noon = new Date(2026, 11, 16, 12).getTime();
+  const noon = Date.UTC(2026, 11, 16, 17);
   const total = (now: number) => (assets: Asset[]) => totalOfToday(assets, 'CAD', rates, now);
   await seed([asset(1, { autoUpdate: false })]);
   const old = await load(as(OWNER));
@@ -165,4 +165,14 @@ it('any member can save the day, and edits from an older screen keep it', async 
   const saved = await load(as(OWNER));
   expect([saved.name, saved.assets[0].quantity, saved.dailyTotals?.map(({ day }) => day)]).toEqual(['Renamed', 50, ['2026-12-16', '2026-12-17']]);
   await assertFails(saveDailyTotal(as(STRANGER), ID, total(noon)));
+
+  // Taking an update back, and erasing the holdings, leave the days. Only a restored backup or a clear request changes them.
+  await undo(as(PARTNER), saved.restorePoints![0]);
+  const undone = await load(as(OWNER));
+  expect([undone.assets[0].quantity, undone.dailyTotals]).toEqual([asset(1).quantity, saved.dailyTotals]);
+  await savePortfolio(as(OWNER), ID, { ...undone, assets: [] }, undone);
+  const erased = await load(as(OWNER));
+  expect([erased.assets, erased.dailyTotals]).toEqual([[], saved.dailyTotals]);
+  await savePortfolio(as(OWNER), ID, { ...erased, dailyTotals: saved.dailyTotals!.slice(0, 1) }, erased);
+  expect((await load(as(PARTNER))).dailyTotals).toHaveLength(1);
 });

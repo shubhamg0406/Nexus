@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Asset } from '../../store/db';
-import { addUp, labelOf, missingRates, sortRows, splitBy, toRows, valueHoldings } from '../figures';
+import { addUp, labelOf, missingRates, sortRows, splitBy, toRows, valueHoldings, yearlyReturn } from '../figures';
 import type { Dimension } from '../figures';
 import { describeAge, describePlaces, describePrices } from '../freshness';
 import { hideAmounts } from '../hideAmounts';
@@ -49,6 +49,12 @@ describe('totals', () => {
     }
   });
 
+  it('treat US dollars as US dollars, and not as Canadian ones', () => {
+    const holdings = value([asset('Fund', { currency: 'USD', currentPrice: 100, costBasis: 50 }), asset('Savings', { currentPrice: 137 })]);
+    expect(splitBy(holdings, 'currency')).toEqual([{ label: 'USD', value: 137, share: 0.5 }, { label: 'CAD', value: 137, share: 0.5 }]);
+    expect(addUp(value([asset('Fund', { currency: 'USD', currentPrice: 100 })], 'USD')).net).toBe(100);
+  });
+
   it('are not a number when an exchange rate is missing, rather than a part of the truth', () => {
     const holdings = value(household, 'CAD', { USD: 1, CAD: 1.37 });
     expect(addUp(holdings).net).toBeNaN();
@@ -67,6 +73,22 @@ describe('totals', () => {
     expect(addUp(value([fresh, old(1)])).day).toBeCloseTo(10);
     expect(addUp(value([fresh, old(5)])).day).toBeNull();
     expect(addUp(value([asset('Savings')])).day).toBeNull();
+  });
+});
+
+describe('yearlyReturn', () => {
+  const bought = (purchaseDate?: string, extra: Partial<Asset> = {}) => asset('A', { purchaseDate, costBasis: 50, ...extra });
+  const twoYears = new Date(NOW - 2 * 365.25 * DAY).toISOString();
+  it('needs one purchase date and a cost for everything in the group', () => {
+    expect(yearlyReturn(value([bought(twoYears), bought(twoYears, { currentPrice: 300, costBasis: 50 })]), NOW)).toBeCloseTo(1);
+    for (const group of [[bought(twoYears), bought('2025-01-01')], [bought(twoYears), bought()], [bought(twoYears), card()], [bought()], []]) expect(yearlyReturn(value(group), NOW)).toBeNull();
+  });
+});
+
+describe('places', () => {
+  it('has a name for a home and gold, and still says when a place is missing', () => {
+    const names = [asset('Home', { assetClass: 'Real estate' }), asset('Coins', { assetClass: 'Gold' }), asset('Savings'), asset('Bar', { assetClass: 'Gold', holdingPlatform: 'Example Vault' })].map((one, index) => (index === 3 ? one : { ...one, holdingPlatform: '' }));
+    expect(value(names).map(({ platform }) => platform)).toEqual(['Property and valuables', 'Property and valuables', 'No place named', 'Example Vault']);
   });
 });
 
@@ -130,7 +152,7 @@ describe('listPoints', () => {
   it('uses saved days at their own rates, for the chosen people, and today from the screen', () => {
     const at = new Date(2026, 5, 17, 12).getTime();
     const saved = { currency: 'USD' as const, net: 30, owed: 0, owners: [{ owner: 'Alex', net: 10, owed: 0 }, { owner: 'Sam', net: 20, owed: 0 }], rates: { CAD: 1.5, INR: 80 }, oldShare: 0 };
-    const points = listPoints([{ ...saved, day: '2026-06-15' }, { ...saved, day: '2026-06-17' }], { currency: 'CAD', isCounted: (owner) => owner === 'Alex', today: 99, now: at });
+    const points = listPoints([{ ...saved, day: '2026-06-15' }, { ...saved, day: '2026-06-17' }], { currency: 'CAD', main: 'CAD', isCounted: (owner) => owner === 'Alex', today: 99, now: at });
     expect(points.map((point) => point.value)).toEqual([15, 99]);
   });
 });
@@ -156,7 +178,7 @@ describe('filterHoldings', () => {
   const names = (filter: Partial<HoldingsFilter>) => filterHoldings(holdings, { ...NO_FILTER, ...filter }).map(({ asset: { name } }) => name);
   it.each([
     [{ only: { result: ['In profit'] } }, ['Winner']], [{ only: { result: ['At a loss'] } }, ['Small loss', 'Big loss']], [{ only: { result: [TAX_LOSS] } }, ['Big loss']], [{ only: { result: ['No purchase price'] } }, ['Unknown']],
-    [{ only: { more: ['With notes'] } }, ['Winner']], [{ text: 'keep' }, ['Winner']], [{ text: 'loss big' }, ['Big loss']], [{ text: 'sam' }, ['Rupees']],
+    [{ text: 'keep' }, ['Winner']], [{ text: 'loss big' }, ['Big loss']], [{ text: 'sam' }, ['Rupees']],
     [{ only: { country: ['Canada'], class: ['Credit card'] } }, ['Card']], [{ only: { country: ['Canada', 'India'], result: ['No gain or loss'] } }, ['Rupees', 'Card']],
   ] as Array<[Partial<HoldingsFilter>, string[]]>)('%j', (filter, expected) => expect(names(filter)).toEqual(expected));
   it('gives each filter a chip that takes only that one away', () => {

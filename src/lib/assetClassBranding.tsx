@@ -236,6 +236,8 @@ function getBranding(name: string): Branding {
   };
 }
 
+export const getClassIcon = (name: string) => getBranding(name).icon;
+
 export function AssetClassLogo({
   name,
   image,

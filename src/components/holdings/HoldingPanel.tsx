@@ -12,10 +12,11 @@ import { formatPriceDate } from '../../lib/priceStatus';
 import { MainButton, messageOf, PlainButton } from '../sources/parts';
 import { TickerRepairModal } from '../TickerRepairModal';
 import { Amount, Change, LINK, toneOf } from '../view/controls';
+import { HoldingLogo } from '../view/HoldingLogo';
 import { Sheet } from '../view/Sheet';
 import type { Household } from '../view/useHousehold';
 
-const describeAccount = ({ asset, className }: Row['main']) => asset.accountType?.trim() || className;
+const describeAccount = ({ asset }: Row['main']) => asset.accountType?.trim() || 'Account not named';
 
 /** Hidden with the amounts: with the price of the day, a quantity gives the value away. */
 export function Units({ quantity }: { quantity: number }) {
@@ -131,7 +132,7 @@ function HoldingPanel({ row, total, currency, rates, isSample, onClose, onOpen, 
 
   return (
     <Sheet
-      title={asset.name} detail={[asset.ticker, main.className, isOne ? null : `${items.length} accounts`].filter(Boolean).join(', ') || undefined} onClose={onClose}
+      logo={<HoldingLogo asset={asset} />} title={asset.name} detail={[asset.ticker, main.className, isOne ? null : `${items.length} accounts`].filter(Boolean).join(', ') || undefined} onClose={onClose}
       footer={canChange ? (isDeleting ? (
         <div>
           <p className="mb-2">Delete {asset.name} from Nexus? This cannot be undone.</p>

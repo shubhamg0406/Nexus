@@ -14,11 +14,11 @@ export const FILTERS: Array<{ key: FilterKey; label: string }> = [
 export const UNKNOWN_COST = 'No purchase price';
 export const TAX_LOSS = 'Tax loss';
 const RESULTS = ['In profit', 'At a loss', TAX_LOSS, 'No gain or loss', UNKNOWN_COST];
-const MORE = ['Needs an update', 'Price out of date', 'Typed in by hand', 'With notes'];
+const MORE = ['Needs an update', 'Price out of date', 'Typed in by hand'];
 
 /** Everything this holding counts as, so that one can be both at a loss and a tax loss. */
 function labelsOf(holding: Valued, key: FilterKey): string[] {
-  const { gain, cost, asset, price } = holding;
+  const { gain, cost, price } = holding;
   if (key === 'result') {
     if (hasUnknownCost(holding)) return [UNKNOWN_COST];
     if (gain === null || Math.abs(gain) < 0.005) return ['No gain or loss'];
@@ -27,7 +27,7 @@ function labelsOf(holding: Valued, key: FilterKey): string[] {
     return cost !== null && gain / cost < -0.05 ? ['At a loss', TAX_LOSS] : ['At a loss'];
   }
   if (key === 'more') {
-    return [holding.isOld && MORE[0], hasOldPrice(holding) && MORE[1], price.state === 'manual' && MORE[2], asset.comments?.trim() && MORE[3]].filter((label): label is string => Boolean(label));
+    return [holding.isOld && MORE[0], hasOldPrice(holding) && MORE[1], price.state === 'manual' && MORE[2]].filter((label): label is string => Boolean(label));
   }
   return [labelOf(holding, key)];
 }

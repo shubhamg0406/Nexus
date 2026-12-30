@@ -20,11 +20,11 @@ const asset = (name: string, extra: Partial<Asset> = {}): Asset => ({ id: name, 
 const noFinance = { people: [], roomRecords: [], contributionEvents: [] };
 const actions = { onPerson: vi.fn(), onCurrency: vi.fn(), onEditAsset: vi.fn(), onOpenUpdate: vi.fn(), onOpenCharts: vi.fn(), onManageLimits: vi.fn(), onOpenHoldings: vi.fn() };
 const show = (assets: Asset[], more: Record<string, unknown> = {}, person = 'Everyone') => {
-  mockUsePortfolio.mockReturnValue({ assets, rates: { USD: 1, CAD: 1.25, INR: 100 }, sources: [], dailyTotals: [], portfolios: [], householdFinance: noFinance, membersWaitingToJoin: [], priceNote: null, isRefreshing: false, ...more });
+  mockUsePortfolio.mockReturnValue({ assets, rates: { USD: 1, CAD: 1.25, INR: 100 }, sources: [], dailyTotals: [], primaryCurrency: 'CAD', portfolios: [], householdFinance: noFinance, membersWaitingToJoin: [], priceNote: null, isRefreshing: false, ...more });
   return render(<Home currency="CAD" person={person} {...actions} />);
 };
 const netWorth = () => screen.getByRole('region', { name: 'Net worth' });
-const savedDays = (count: number) => Array.from({ length: count }, (_, index) => ({ day: dayOf(Date.now() - (count - index) * DAY), currency: 'CAD', net: 900, owed: 0, owners: [{ owner: 'Alex', net: 900, owed: 0 }], rates: { CAD: 1.25, INR: 100 }, oldShare: 0 }));
+const savedDays = (count: number) => Array.from({ length: count }, (_, index) => ({ day: dayOf(Date.now() - (count - index) * DAY, 'CAD'), currency: 'CAD', net: 900, owed: 0, owners: [{ owner: 'Alex', net: 900, owed: 0 }], rates: { CAD: 1.25, INR: 100 }, oldShare: 0 }));
 
 beforeEach(() => { vi.clearAllMocks(); rows.list = []; vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() } as unknown as MediaQueryList); });
 afterEach(cleanup);
@@ -63,6 +63,17 @@ describe('Home', () => {
     expect(chart.getAttribute('aria-valuetext')).toMatch(/^From \$900 .* to \$1,000 today$/);
     fireEvent.keyDown(chart, { key: 'ArrowLeft' });
     expect(chart.getAttribute('aria-valuetext')).toMatch(/\$900$/);
+  });
+
+  it('offers shorter stretches only when they leave something out', () => {
+    show([asset('Savings')], { dailyTotals: savedDays(20) });
+    expect(screen.queryByRole('group', { name: 'Days shown' })).not.toBeInTheDocument();
+    cleanup();
+    show([asset('Savings')], { dailyTotals: savedDays(120) });
+    const ranges = screen.getByRole('group', { name: 'Days shown' });
+    expect(within(ranges).getAllByRole('button').map(({ textContent }) => textContent)).toEqual(['1M', '3M', 'All']);
+    fireEvent.click(within(ranges).getByRole('button', { name: '1 month' }));
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuemax', '31');
   });
 
   it('counts only the chosen person', () => {

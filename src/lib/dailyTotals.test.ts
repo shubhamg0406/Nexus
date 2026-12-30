@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Asset } from '../store/db';
-import { addDay, dayOf, isWorthSaving, MAX_HISTORY_BYTES, totalOfToday } from './dailyTotals';
+import { addDay, dayOf, isWorthSaving, MAX_HISTORY_BYTES, readDays, totalOfToday } from './dailyTotals';
 import type { DailyTotal } from './dailyTotals';
 import { savedSize } from './sources';
 
@@ -24,7 +24,7 @@ describe('totalOfToday', () => {
       row({ hiddenFromDashboard: true, currentPrice: 9999 }),
     ], 'CAD', RATES, NOW)!;
     expect(total).toEqual({
-      day: dayOf(NOW), currency: 'CAD', net: 2340, owed: 200, oldShare: 0, rates: { CAD: 1.4, INR: 90 },
+      day: dayOf(NOW, 'CAD'), currency: 'CAD', net: 2340, owed: 200, oldShare: 0, rates: { CAD: 1.4, INR: 90 },
       owners: [{ owner: 'Asha', net: 800, owed: 200 }, { owner: 'Ravi', net: 1540, owed: 0 }],
     });
     expect(total.owners.reduce((sum, { net }) => sum + net, 0)).toBe(total.net);
@@ -50,6 +50,17 @@ describe('totalOfToday', () => {
 });
 
 describe('history', () => {
+  it('names the day by the main currency, so two people in two countries save one day', () => {
+    const evening = Date.UTC(2026, 11, 17, 2);
+    expect([dayOf(evening, 'CAD'), dayOf(evening, 'USD'), dayOf(evening, 'INR')]).toEqual(['2026-12-16', '2026-12-16', '2026-12-17']);
+  });
+
+  it('reads the days of a backup, and leaves out what is not a complete day', () => {
+    const good = day('2026-12-16');
+    expect(readDays([day('2026-12-17'), good, { ...good, day: '16 December' }, { ...good, net: 'a lot' }, { ...good, owners: [{}] }, null])).toEqual([good, day('2026-12-17')]);
+    expect(readDays(undefined)).toEqual([]);
+  });
+
   it('replaces a day only when more of it has the latest price', () => {
     const history = [day('2026-12-16', { oldShare: 0.3 })];
     expect(isWorthSaving(history, day('2026-12-16', { oldShare: 0.28 }))).toBe(false);

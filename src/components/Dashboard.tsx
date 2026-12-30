@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { usePortfolio } from '../store/PortfolioContext';
 import { Card, CardContent } from './ui/card';
-import { Dialog, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import {
   Bar,
   BarChart,
@@ -18,10 +17,8 @@ import {
 import {
   Globe,
   Info,
-  Maximize2,
   BarChart3,
 } from 'lucide-react';
-import { Button } from './ui/button';
 import { Select } from './ui/select';
 import {
   convertAmount,
@@ -51,13 +48,6 @@ type SunburstInnerSlice = { name: string; value: number; fill: string };
 type SunburstOuterSlice = { name: string; value: number; currency: string; fill: string };
 type AttributionStep = { name: string; value: number; fill: string };
 type MemberContributionRow = { name: string } & Record<string, string | number>;
-type ExpandableChartKey =
-  | 'country'
-  | 'growth'
-  | 'currency'
-  | 'attribution'
-  | 'memberContribution';
-type ExpandedChartState = { key: ExpandableChartKey; currency: DisplayCurrency };
 type ChartAnalytics = {
   subtitleLabel: string;
   countryData: ChartSlice[];
@@ -86,7 +76,6 @@ export function Dashboard() {
   const [scope, setScope] = useState<DashboardScope>('ALL');
   const [memberFilter, setMemberFilter] = useState('ALL');
   const [currencySelection, setCurrencySelection] = useState<CurrencySelection>(primaryCurrency);
-  const [expandedChart, setExpandedChart] = useState<ExpandedChartState | null>(null);
   const [growthWindowMonths, setGrowthWindowMonths] = useState(6);
   useEffect(() => {
     setCurrencySelection(primaryCurrency);
@@ -345,7 +334,7 @@ export function Dashboard() {
     ) as Record<DisplayCurrency, ChartAnalytics>;
   }, [chartCurrencies, chartEligibleAssets, currencySelection, getConvertedValue, growthWindowMonths, rates]);
 
-  const renderCountryChart = (currency: DisplayCurrency, expanded = false) => {
+  const renderCountryChart = (currency: DisplayCurrency) => {
     const analytics = chartDataByCurrency[currency];
     if (analytics.countryData.length === 0) {
       return <EmptyChartState message="No assets to summarize yet" />;
@@ -362,11 +351,11 @@ export function Dashboard() {
       );
     }
     return (
-      <div className={`grid gap-4 ${expanded ? 'xl:grid-cols-[minmax(360px,1fr)_minmax(0,1fr)]' : 'md:grid-cols-[minmax(220px,0.9fr)_minmax(0,1fr)]'}`}>
-        <div className={expanded ? 'h-[360px]' : 'h-[240px]'}>
+      <div className="grid gap-4 md:grid-cols-[minmax(220px,0.9fr)_minmax(0,1fr)]">
+        <div className="h-[240px]">
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
-              <Pie data={analytics.countryData} cx="50%" cy="50%" innerRadius={expanded ? 86 : 58} outerRadius={expanded ? 132 : 86} paddingAngle={4} dataKey="value">
+              <Pie data={analytics.countryData} cx="50%" cy="50%" innerRadius={58} outerRadius={86} paddingAngle={4} dataKey="value">
                 {analytics.countryData.map((entry, index) => (
                   <Cell key={entry.name} fill={COLORS[(index + 2) % COLORS.length]} />
                 ))}
@@ -386,7 +375,7 @@ export function Dashboard() {
     );
   };
 
-  const renderGrowthChart = (currency: DisplayCurrency, expanded = false) => {
+  const renderGrowthChart = (currency: DisplayCurrency) => {
     const analytics = chartDataByCurrency[currency];
     return analytics.growthData.length === 0 ? (
       <EmptyChartState message="Add purchase dates to unlock this chart." />
@@ -411,7 +400,7 @@ export function Dashboard() {
             </select>
           </label>
         </div>
-        <div className={expanded ? 'h-[420px]' : 'h-[280px]'}>
+        <div className="h-[280px]">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={analytics.growthData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
@@ -426,21 +415,21 @@ export function Dashboard() {
     );
   };
 
-  const renderCurrencyChart = (currency: DisplayCurrency, expanded = false) => {
+  const renderCurrencyChart = (currency: DisplayCurrency) => {
     const analytics = chartDataByCurrency[currency];
     return analytics.currencySunburstData.inner.length === 0 ? (
       <EmptyChartState message="No currency allocation to show yet." />
     ) : (
-      <div className={`grid gap-4 ${expanded ? 'xl:grid-cols-[minmax(360px,1fr)_minmax(0,1fr)]' : 'md:grid-cols-[minmax(220px,0.9fr)_minmax(0,1fr)]'}`}>
-        <div className={expanded ? 'h-[400px]' : 'h-[280px]'}>
+      <div className="grid gap-4 md:grid-cols-[minmax(220px,0.9fr)_minmax(0,1fr)]">
+        <div className="h-[280px]">
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
-              <Pie data={analytics.currencySunburstData.inner} dataKey="value" cx="50%" cy="50%" innerRadius={expanded ? 46 : 30} outerRadius={expanded ? 92 : 62}>
+              <Pie data={analytics.currencySunburstData.inner} dataKey="value" cx="50%" cy="50%" innerRadius={30} outerRadius={62}>
                 {analytics.currencySunburstData.inner.map((entry) => (
                   <Cell key={entry.name} fill={entry.fill} />
                 ))}
               </Pie>
-              <Pie data={analytics.currencySunburstData.outer} dataKey="value" cx="50%" cy="50%" innerRadius={expanded ? 102 : 70} outerRadius={expanded ? 156 : 108}>
+              <Pie data={analytics.currencySunburstData.outer} dataKey="value" cx="50%" cy="50%" innerRadius={70} outerRadius={108}>
                 {analytics.currencySunburstData.outer.map((entry) => (
                   <Cell key={entry.name} fill={entry.fill} />
                 ))}
@@ -460,11 +449,11 @@ export function Dashboard() {
     );
   };
 
-  const renderAttributionChart = (currency: DisplayCurrency, expanded = false) => {
+  const renderAttributionChart = (currency: DisplayCurrency) => {
     const analytics = chartDataByCurrency[currency];
     return (
     <div className="space-y-4">
-      <div className={expanded ? 'h-[400px]' : 'h-[260px]'}>
+      <div className="h-[260px]">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={analytics.performanceAttribution.steps} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
@@ -492,7 +481,7 @@ export function Dashboard() {
   );
   };
 
-  const renderMemberContributionChart = (currency: DisplayCurrency, expanded = false) => {
+  const renderMemberContributionChart = (currency: DisplayCurrency) => {
     const analytics = chartDataByCurrency[currency];
     if (analytics.memberContributionData.rows.length === 0) {
       return <EmptyChartState message="No member data available." />;
@@ -502,7 +491,7 @@ export function Dashboard() {
 
     return (
       <div className="space-y-4">
-        <div className={expanded ? 'h-[360px]' : 'h-[280px]'}>
+        <div className="h-[280px]">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={analytics.memberContributionData.rows} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
@@ -525,36 +514,6 @@ export function Dashboard() {
     </div>
     );
   };
-
-  const expandedChartMeta = expandedChart
-    ? {
-        country: {
-          title: 'By Country',
-          subtitle: `Current allocation in ${chartDataByCurrency[expandedChart.currency].subtitleLabel}`,
-          content: renderCountryChart(expandedChart.currency, true),
-        },
-        growth: {
-          title: 'Growth over time',
-          subtitle: `Month-by-month view for the last ${growthWindowMonths} ${growthWindowMonths === 1 ? 'month' : 'months'} in ${chartDataByCurrency[expandedChart.currency].subtitleLabel}`,
-          content: renderGrowthChart(expandedChart.currency, true),
-        },
-        currency: {
-          title: 'Multi-Currency Allocation',
-          subtitle: `Nested allocation view in ${chartDataByCurrency[expandedChart.currency].subtitleLabel}`,
-          content: renderCurrencyChart(expandedChart.currency, true),
-        },
-        attribution: {
-          title: 'Performance Attribution',
-          subtitle: 'Why did family wealth change based on current holdings?',
-          content: renderAttributionChart(expandedChart.currency, true),
-        },
-        memberContribution: {
-          title: 'Ownership by person',
-          subtitle: `Current holdings by person and internal category in ${chartDataByCurrency[expandedChart.currency].subtitleLabel}`,
-          content: renderMemberContributionChart(expandedChart.currency, true),
-        },
-      }[expandedChart.key]
-    : null;
 
   return (
     <div className="space-y-6">
@@ -605,7 +564,6 @@ export function Dashboard() {
                       <ChartCard
                         title="By Country"
                         subtitle={`Current allocation in ${analytics.subtitleLabel}`}
-                        onExpand={() => setExpandedChart({ key: 'country', currency })}
                       >
                         {renderCountryChart(currency)}
                       </ChartCard>
@@ -622,7 +580,6 @@ export function Dashboard() {
                       <ChartCard
                         title="Growth over time"
                         subtitle={`Month-by-month view for the last ${growthWindowMonths} ${growthWindowMonths === 1 ? 'month' : 'months'} in ${analytics.subtitleLabel}`}
-                        onExpand={() => setExpandedChart({ key: 'growth', currency })}
                       >
                         {renderGrowthChart(currency)}
                       </ChartCard>
@@ -639,7 +596,6 @@ export function Dashboard() {
                       <ChartCard
                         title="Multi-Currency Allocation"
                         subtitle={`Nested allocation view in ${analytics.subtitleLabel}`}
-                        onExpand={() => setExpandedChart({ key: 'currency', currency })}
                       >
                         {renderCurrencyChart(currency)}
                       </ChartCard>
@@ -654,7 +610,6 @@ export function Dashboard() {
                     <ChartCard
                       title="Performance Attribution"
                       subtitle="Why did family wealth change based on current holdings?"
-                      onExpand={() => setExpandedChart({ key: 'attribution', currency })}
                     >
                       {renderAttributionChart(currency)}
                     </ChartCard>
@@ -670,7 +625,6 @@ export function Dashboard() {
                       <ChartCard
                         title="Member Contribution"
                         subtitle={`Stacked by internal holding category in ${analytics.subtitleLabel}`}
-                        onExpand={() => setExpandedChart({ key: 'memberContribution', currency })}
                       >
                         {renderMemberContributionChart(currency)}
                       </ChartCard>
@@ -690,10 +644,10 @@ export function Dashboard() {
                   </div>
 
                   <div className="grid gap-6 xl:grid-cols-2">
-                    <ChartCard title="Where accounts are held" subtitle={`Allocation by account jurisdiction in ${analytics.subtitleLabel}`} onExpand={() => setExpandedChart({ key: 'country', currency })}>
+                    <ChartCard title="Where accounts are held" subtitle={`Allocation by account jurisdiction in ${analytics.subtitleLabel}`}>
                       {renderCountryChart(currency)}
                     </ChartCard>
-                    <ChartCard title="Currency exposure" subtitle={`Native-currency exposure translated to ${analytics.subtitleLabel}`} onExpand={() => setExpandedChart({ key: 'currency', currency })}>
+                    <ChartCard title="Currency exposure" subtitle={`Native-currency exposure translated to ${analytics.subtitleLabel}`}>
                       {renderCurrencyChart(currency)}
                     </ChartCard>
                   </div>
@@ -701,9 +655,9 @@ export function Dashboard() {
                   <details className="rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-card">
                     <summary className="cursor-pointer px-5 py-4 text-sm font-semibold text-slate-800 dark:text-slate-200">More analysis</summary>
                     <div className="grid gap-6 border-t border-slate-200 p-5 dark:border-slate-800 xl:grid-cols-2">
-                      <ChartCard title="Estimated growth" subtitle={`Uses available holding dates; not a historical account statement`} onExpand={() => setExpandedChart({ key: 'growth', currency })}>{renderGrowthChart(currency)}</ChartCard>
-                      <ChartCard title="Estimated attribution" subtitle="Contribution and market movement based on available holding data" onExpand={() => setExpandedChart({ key: 'attribution', currency })}>{renderAttributionChart(currency)}</ChartCard>
-                      <ChartCard title="Ownership by person" subtitle={`Current holdings by person and internal category`} onExpand={() => setExpandedChart({ key: 'memberContribution', currency })}>{renderMemberContributionChart(currency)}</ChartCard>
+                      <ChartCard title="Estimated growth" subtitle={`Uses available holding dates; not a historical account statement`}>{renderGrowthChart(currency)}</ChartCard>
+                      <ChartCard title="Estimated attribution" subtitle="Contribution and market movement based on available holding data">{renderAttributionChart(currency)}</ChartCard>
+                      <ChartCard title="Ownership by person" subtitle={`Current holdings by person and internal category`}>{renderMemberContributionChart(currency)}</ChartCard>
                     </div>
                   </details>
                 </div>
@@ -714,20 +668,6 @@ export function Dashboard() {
         </div>
 
       </div>
-
-      <Dialog open={Boolean(expandedChartMeta)} onOpenChange={(open) => !open && setExpandedChart(null)}>
-        {expandedChartMeta ? (
-          <>
-            <DialogHeader className="pr-10">
-              <DialogTitle className="text-2xl">{expandedChartMeta.title}</DialogTitle>
-              <DialogDescription>{expandedChartMeta.subtitle}</DialogDescription>
-            </DialogHeader>
-            <div className="max-h-[72vh] overflow-y-auto pr-1">
-              {expandedChartMeta.content}
-            </div>
-          </>
-        ) : null}
-      </Dialog>
     </div>
   );
 }
@@ -736,12 +676,10 @@ function ChartCard({
   title,
   subtitle,
   children,
-  onExpand,
 }: {
   title: string;
   subtitle: string;
   children: React.ReactNode;
-  onExpand?: () => void;
 }) {
   return (
     <Card className="overflow-hidden rounded-2xl border border-slate-100 shadow-sm transition-shadow hover:shadow-md dark:border-slate-800">
@@ -751,11 +689,6 @@ function ChartCard({
             <h3 className="text-base font-bold text-slate-900 dark:text-white">{title}</h3>
             {subtitle && <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
           </div>
-          {onExpand ? (
-            <Button type="button" variant="ghost" size="icon" className="shrink-0 rounded-full" onClick={onExpand} title={`Expand ${title}`}>
-              <Maximize2 className="h-4 w-4" />
-            </Button>
-          ) : null}
         </div>
         <div className="p-5">{children}</div>
       </CardContent>

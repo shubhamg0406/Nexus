@@ -159,11 +159,13 @@ export interface PortfolioContextType {
     secondaryCurrency?: PortfolioCurrency;
     priceProviderSettings?: PriceProviderSettings;
     householdFinance?: HouseholdFinanceState;
+    /** Left out, the saved days stay. */
+    dailyTotals?: DailyTotal[];
   }) => Promise<void>;
   addAssetClass: (cls: Omit<AssetClassDef, 'id'>) => Promise<void>;
   updateAssetClass: (cls: AssetClassDef) => Promise<void>;
   removeAssetClass: (id: string) => Promise<void>;
-  clearAllAssets: () => Promise<void>;
+  clearAllAssets: (withDailyTotals?: boolean) => Promise<void>;
   clearAllAssetClasses: () => Promise<void>;
   inviteMember: (email: string, role?: PortfolioMember['role']) => Promise<void>;
   removeMember: (email: string) => Promise<void>;
@@ -872,9 +874,11 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     secondaryCurrency?: PortfolioCurrency;
     priceProviderSettings?: PriceProviderSettings;
     householdFinance?: HouseholdFinanceState;
+    dailyTotals?: DailyTotal[];
   }) => {
     await mutatePortfolio((current) => ({
       ...current,
+      ...(data.dailyTotals ? { dailyTotals: data.dailyTotals } : {}),
       assets: data.assets,
       assetClasses: data.assetClasses,
       baseCurrency: data.primaryCurrency ?? (data.baseCurrency !== 'ORIGINAL' ? data.baseCurrency : undefined) ?? current.primaryCurrency,
@@ -913,9 +917,10 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
-  const clearAllAssets = async () => {
+  const clearAllAssets = async (withDailyTotals = false) => {
     await mutatePortfolio((current) => ({
       ...current,
+      ...(withDailyTotals ? { dailyTotals: [] } : {}),
       assets: [],
     }));
   };

@@ -87,6 +87,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
     replaceCloudPortfolio,
     removeAssetClass,
     clearAllAssets,
+    dailyTotals,
     clearAllAssetClasses,
     assets,
     assetClasses,
@@ -152,7 +153,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
   const [importMode, setImportMode] = React.useState<ImportMode>('merge');
   const [importPayloadData, setImportPayloadData] = React.useState<NexusExportData | null>(null);
 
-  const [confirmDialog, setConfirmDialog] = React.useState<{ open: boolean, title: string, description: string, onConfirm: () => void }>({ open: false, title: '', description: '', onConfirm: () => {} });
+  const [confirmDialog, setConfirmDialog] = React.useState<{ open: boolean, title: string, description: string, option?: string, onConfirm: (isOptionOn: boolean) => void }>({ open: false, title: '', description: '', onConfirm: () => {} });
   const [alertDialog, setAlertDialog] = React.useState<{ open: boolean, title: string, description: string }>({ open: false, title: '', description: '' });
   const [isAssetClassModalOpen, setIsAssetClassModalOpen] = React.useState(false);
   const [isScreenshotModalOpen, setIsScreenshotModalOpen] = React.useState(false);
@@ -1150,9 +1151,10 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
     setConfirmDialog({
       open: true,
       title: 'Reset Workspace Settings',
-      description: 'This will reset workspace name, currency, region, label and market preference to their defaults. Your portfolio data is not affected.',
+      description: 'This will reset the workspace name and currency to their defaults. Your portfolio data is not affected.',
       onConfirm: () => {
-        setWorkspaceForm(DEFAULT_WORKSPACE_PREFERENCES);
+        // Values that are no longer shown stay as they are.
+        setWorkspaceForm(({ primaryRegion, householdLabel, defaultMarketPreference }) => ({ ...DEFAULT_WORKSPACE_PREFERENCES, primaryRegion, householdLabel, defaultMarketPreference }));
         setConfirmDialog(prev => ({ ...prev, open: false }));
         setAlertDialog({ open: true, title: 'Workspace Reset', description: 'Workspace settings have been reset to defaults. Save to persist these changes.' });
       },
@@ -1253,6 +1255,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
           primaryCurrency,
           secondaryCurrency,
           householdFinance,
+          dailyTotals,
           connectedAccounts: {
             upstox: upstox ? {
               status: upstox.status,
@@ -1339,6 +1342,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
         primaryCurrency: result.primaryCurrency,
         secondaryCurrency: result.secondaryCurrency,
         householdFinance: result.householdFinance,
+        dailyTotals: result.dailyTotals,
       });
 
       // Restore checklist preferences if present
@@ -1874,7 +1878,6 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
             <CardContent className="space-y-5 p-5">
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="space-y-2 text-sm font-medium">Reporting currency<Select disabled={!canEditCurrencies} value={currencyForm.primary} onChange={(event) => setCurrencyForm((current) => ({ ...current, primary: event.target.value as 'CAD' | 'INR' | 'USD' }))}><option value="CAD">CAD — Canadian dollar</option><option value="USD">USD — U.S. dollar</option><option value="INR">INR — Indian rupee</option></Select></label>
-                <label className="space-y-2 text-sm font-medium">Comparison currency<Select disabled={!canEditCurrencies} value={currencyForm.secondary} onChange={(event) => setCurrencyForm((current) => ({ ...current, secondary: event.target.value as 'CAD' | 'INR' | 'USD' }))}><option value="CAD">CAD — Canadian dollar</option><option value="USD">USD — U.S. dollar</option><option value="INR">INR — Indian rupee</option></Select></label>
               </div>
               <p className="text-sm text-slate-500 dark:text-slate-400">Overview and charts use the reporting currency. Native amounts remain available in holding details and exports.</p>
               <Button disabled={!canEditCurrencies} onClick={() => void saveCurrencyPreferences()} className="rounded-lg bg-action text-white hover:bg-action-strong">Save currency preferences</Button>
@@ -2177,6 +2180,9 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                     <div className="mt-1 text-lg font-semibold text-slate-900 dark:text-white">{importPreview.connectedAccounts}</div>
                   </div>
                 </div>
+                {importPreview.savedDays > 0 && (
+                  <p className="text-sm text-slate-500 mt-2">Has the totals of {importPreview.savedDays} days. Replace brings them back; Merge keeps the days saved here.</p>
+                )}
                 {importPreview.hasChecklist && (
                   <p className="text-xs text-slate-500 mt-2">Includes onboarding checklist preferences.</p>
                 )}
@@ -2265,9 +2271,10 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
             setConfirmDialog({
               open: true,
               title: 'Erase All Holdings',
-              description: 'Are you sure you want to erase ALL holdings? This cannot be undone.',
-              onConfirm: () => {
-                clearAllAssets();
+              description: 'Are you sure you want to erase ALL holdings? This cannot be undone. The totals saved for each day, which draw the chart on Home, stay.',
+              option: dailyTotals.length > 0 ? 'Erase the saved daily totals too' : undefined,
+              onConfirm: (isOptionOn) => {
+                void clearAllAssets(isOptionOn);
                 setConfirmDialog(prev => ({ ...prev, open: false }));
               }
             });
@@ -2439,38 +2446,6 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                   placeholder="e.g. Family Wealth Tracker"
                 />
                 <p className="text-xs text-slate-500">Shown in the header and portfolio selector when set.</p>
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-900 dark:text-white">Primary Country / Region</label>
-                <Select
-                  value={workspaceForm.primaryRegion}
-                  onChange={(event) => setWorkspaceForm((prev) => ({ ...prev, primaryRegion: event.target.value }))}
-                >
-                  <option value="Canada">Canada</option>
-                  <option value="India">India</option>
-                  <option value="US">United States</option>
-                  <option value="Global">Global</option>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-900 dark:text-white">Household / Family Label</label>
-                <Input
-                  value={workspaceForm.householdLabel}
-                  onChange={(event) => setWorkspaceForm((prev) => ({ ...prev, householdLabel: event.target.value }))}
-                  placeholder="e.g. The Smith Family"
-                />
-              </div>
-              <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-900 dark:text-white">Default Market Preference</label>
-                <Select
-                  value={workspaceForm.defaultMarketPreference}
-                  onChange={(event) => setWorkspaceForm((prev) => ({ ...prev, defaultMarketPreference: event.target.value as 'India' | 'Canada' | 'US' | 'Global' }))}
-                >
-                  <option value="Canada">Canada</option>
-                  <option value="India">India</option>
-                  <option value="US">United States</option>
-                  <option value="Global">Global</option>
-                </Select>
               </div>
             </div>
             <div className="flex flex-wrap gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
@@ -3179,10 +3154,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
             </div>
           </div>
         ) : (
-          <div className="flex justify-end gap-2 mt-4">
-            <Button variant="outline" onClick={() => setConfirmDialog(prev => ({ ...prev, open: false }))}>Cancel</Button>
-            <Button variant="destructive" onClick={confirmDialog.onConfirm}>Confirm</Button>
-          </div>
+          <ConfirmChoice key={confirmDialog.title} option={confirmDialog.option} onCancel={() => setConfirmDialog(prev => ({ ...prev, open: false }))} onConfirm={confirmDialog.onConfirm} />
         )}
       </Dialog>
 
@@ -3216,6 +3188,19 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
         currentNotes={overrideModal.currentNotes}
         onSaved={() => void reloadConnectedAccounts()}
       />
+    </div>
+  );
+}
+
+function ConfirmChoice({ option, onCancel, onConfirm }: { key?: React.Key; option?: string; onCancel: () => void; onConfirm: (isOptionOn: boolean) => void }) {
+  const [isOn, setIsOn] = React.useState(false);
+  return (
+    <div className="mt-4">
+      {option && <label className="mb-4 flex min-h-11 items-center gap-3 text-base"><input type="checkbox" className="h-5 w-5" checked={isOn} onChange={(event) => setIsOn(event.target.checked)} />{option}</label>}
+      <div className="flex justify-end gap-2">
+        <Button variant="outline" onClick={onCancel}>Cancel</Button>
+        <Button variant="destructive" onClick={() => onConfirm(isOn)}>Confirm</Button>
+      </div>
     </div>
   );
 }

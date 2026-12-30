@@ -1,11 +1,11 @@
-import type { Asset } from '../store/db';
+import type { Asset, AssetClassDef } from '../store/db';
 import { dayOf } from './dailyTotals';
 import type { DailyTotal } from './dailyTotals';
 import { convertAmount, getCurrentTotal } from './portfolioMetrics';
 import type { SourceRecord } from './sources';
 
-/** Invented households for trying the screens: `npm run dev:mock`, then `?scene=home`, `new` (no saved days), `empty`, `old`, or a number of holdings. */
-export interface Scene { assets: Asset[]; sources: SourceRecord[]; dailyTotals?: DailyTotal[] }
+/** Invented households for trying the screens: `npm run dev:mock`, then `?scene=home`, `new` (no saved days), `empty`, `old`, `long` (long names), or a number of holdings. */
+export interface Scene { assets: Asset[]; sources: SourceRecord[]; assetClasses?: AssetClassDef[]; dailyTotals?: DailyTotal[] }
 
 const DAY = 86_400_000;
 const now = Date.now();
@@ -20,10 +20,19 @@ function holding(name: string, owner: string, assetClass: string, holdingPlatfor
   };
 }
 
+/** Invented pictures, as somebody could have chosen them for a type. */
+const picture = (color: string, shape: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="8" fill="${color}"/>${shape}</svg>`)}`;
+const assetClasses: AssetClassDef[] = [
+  { id: 'scene-etf', country: 'Canada', name: 'ETF', image: picture('#1B4F9C', '<path d="M9 28l8-9 6 5 9-12" fill="none" stroke="#fff" stroke-width="4"/>') },
+  { id: 'scene-etf-in', country: 'India', name: 'ETF', image: picture('#C2571A', '<circle cx="20" cy="20" r="9" fill="none" stroke="#fff" stroke-width="4"/>') },
+  { id: 'scene-funds', country: 'India', name: 'Mutual funds', image: picture('#5B3A8C', '<path d="M10 29V18M20 29V11M30 29v-7" stroke="#fff" stroke-width="5"/>') },
+];
+
 function home(): Scene {
   const rrsp = { accountType: 'RRSP' };
   const tfsa = { accountType: 'TFSA' };
   return {
+    assetClasses,
     assets: [
       holding('US Total Market ETF', 'Alex', 'ETF', 'Interactive Brokers', 'USD', 310, 341.2, 241, { ticker: 'VTI', previousClose: 339.06, ...rrsp }),
       holding('US Total Market ETF', 'Sam', 'ETF', 'Interactive Brokers', 'USD', 118, 341.2, 262.4, { ticker: 'VTI', previousClose: 339.06, ...tfsa }),
@@ -58,6 +67,7 @@ function withOldValues(): Scene {
     'Flexi Cap Fund, Direct Growth': { priceIssue: 'confirm_fund', priceAsOf: now - 6 * DAY },
   };
   return {
+    assetClasses,
     assets: assets.map((asset) => ({ ...asset, ...changes[asset.name] })),
     sources: sources.map((source) => (source.platformId === 'wealthsimple' && source.owner === 'Sam' ? { ...source, updatedAt: now - 46 * DAY } : source.platformId === 'ibkr' ? { ...source, accessEndsAt: now + 9 * DAY } : source)),
   };
@@ -79,8 +89,13 @@ function many(size: number): Scene {
   return { ...base, assets: [...base.assets, ...extra] };
 }
 
+function withLongNames(): Scene {
+  const scene = home();
+  return { ...scene, assets: scene.assets.map((asset) => ({ ...asset, name: `${asset.name}, Accumulating Units, Series F, Hedged to Canadian Dollars`, currentPrice: (asset.currentPrice ?? 0) * 10, costBasis: asset.costBasis * 10 })) };
+}
+
 /** Invented days that end near today's total, with gaps for days nobody opened Nexus. */
-function withHistory(scene: Scene, days = 90): Scene {
+function withHistory(scene: Scene, days = 400): Scene {
   const rates = { CAD: 1.37, INR: 84 };
   const owners = [...new Set(scene.assets.map(({ owner }) => owner))].map((owner) => {
     const net = scene.assets.filter((asset) => asset.owner === owner).reduce((sum, asset) => sum + convertAmount(getCurrentTotal(asset), asset.currency, 'CAD', { USD: 1, ...rates }), 0);
@@ -89,7 +104,7 @@ function withHistory(scene: Scene, days = 90): Scene {
   const dailyTotals = Array.from({ length: days }, (_, index) => days - index).filter((ago) => ago % 7 !== 3).map((ago): DailyTotal => {
     const part = 1 - (ago / days) * 0.07 + Math.sin(ago / 2.3) * 0.004 + Math.sin(ago / 6) * 0.003;
     const then = owners.map((entry) => ({ ...entry, net: Math.round(entry.net * part * 100) / 100 }));
-    return { day: dayOf(now - ago * DAY), currency: 'CAD', net: then.reduce((sum, { net }) => sum + net, 0), owed: 0, owners: then, rates, oldShare: 0 };
+    return { day: dayOf(now - ago * DAY, 'CAD'), currency: 'CAD', net: then.reduce((sum, { net }) => sum + net, 0), owed: 0, owners: then, rates, oldShare: 0 };
   });
   return { ...scene, dailyTotals };
 }
@@ -100,5 +115,6 @@ export function getScene(): Scene | null {
   if (name === 'empty') return { assets: [], sources: [] };
   if (name === 'old') return withOldValues();
   if (name === 'new') return home();
+  if (name === 'long') return withLongNames();
   return withHistory(Number(name) > 0 ? many(Number(name)) : home());
 }

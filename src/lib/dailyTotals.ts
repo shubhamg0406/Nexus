@@ -1,5 +1,5 @@
 import type { Asset } from '../store/db';
-import { getMarket, getSessionsBehind } from './marketCalendar';
+import { getMarket, getMarketDate, getSessionsBehind } from './marketCalendar';
 import { convertAmount, getCurrentTotal } from './portfolioMetrics';
 import type { DisplayCurrency } from './portfolioMetrics';
 import { getPriceStatus } from './priceStatus';
@@ -7,7 +7,7 @@ import { savedSize } from './sources';
 
 /** What the household had at the end of one visit. Never worked out afterwards for a day nobody opened Nexus. */
 export interface DailyTotal {
-  /** `2026-12-30`, where the person who opened Nexus was. */
+  /** `2026-12-30`, in the country of the portfolio's main currency. */
   day: string;
   currency: DisplayCurrency;
   /** Everything owned, less what is owed. */
@@ -32,10 +32,8 @@ export const MAX_HISTORY_BYTES = 100_000;
 
 const cents = (amount: number) => Math.round(amount * 100) / 100;
 
-export function dayOf(now: number) {
-  const date = new Date(now);
-  return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
-}
+/** The same day for everyone, wherever they open Nexus. */
+export const dayOf = (now: number, main: DisplayCurrency) => getMarketDate(({ CAD: 'CA', USD: 'US', INR: 'IN' } as const)[main], now);
 
 function hasOldPrice(asset: Asset, now: number) {
   const { state } = getPriceStatus(asset, now);
@@ -70,7 +68,7 @@ export function totalOfToday(assets: Asset[], currency: DisplayCurrency, rates: 
   const oldShare = size > 0 ? old / size : 0;
   if (size === 0 || oldShare > MAX_OLD_SHARE) return null;
   return {
-    day: dayOf(now), currency, net: cents(net), owed: cents(owed),
+    day: dayOf(now, currency), currency, net: cents(net), owed: cents(owed),
     owners: [...owners].map(([owner, own]) => ({ owner, net: cents(own.net), owed: cents(own.owed) })),
     rates: { CAD: rates.CAD, INR: rates.INR },
     oldShare: cents(oldShare),
@@ -83,11 +81,30 @@ export function isWorthSaving(history: DailyTotal[] = [], today: DailyTotal) {
 }
 
 export function addDay(history: DailyTotal[] = [], today: DailyTotal): DailyTotal[] {
-  const days = [...history.filter(({ day }) => day !== today.day), today].sort((left, right) => left.day.localeCompare(right.day));
+  return fitDays([...history.filter(({ day }) => day !== today.day), today]);
+}
+
+function fitDays(unsorted: DailyTotal[]): DailyTotal[] {
+  const days = [...unsorted].sort((left, right) => left.day.localeCompare(right.day));
   const recent = Math.max(0, days.length - DAYS_KEPT);
   const kept = days.filter(({ day }, index) => index >= recent || days[index + 1].day.slice(0, 7) !== day.slice(0, 7));
   let room = MAX_HISTORY_BYTES;
   let first = kept.length;
   while (first > 0 && (room -= savedSize(kept[first - 1])) >= 0) first -= 1;
   return kept.slice(first);
+}
+
+const isAmount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+
+/** From a backup file, which could hold anything. Days that are not complete are left out. */
+export function readDays(value: unknown): DailyTotal[] {
+  if (!Array.isArray(value)) return [];
+  const days = value.flatMap((entry): DailyTotal[] => {
+    const { day, currency, net, owed, owners, rates, oldShare } = (entry ?? {}) as Partial<DailyTotal>;
+    if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !['CAD', 'USD', 'INR'].includes(currency as string)) return [];
+    if (![net, owed, rates?.CAD, rates?.INR, oldShare].every(isAmount) || !Array.isArray(owners)) return [];
+    if (!owners.every((one) => typeof one?.owner === 'string' && isAmount(one.net) && isAmount(one.owed))) return [];
+    return [{ day, currency: currency!, net: net!, owed: owed!, owners: owners.map(({ owner, net: own, owed: debt }) => ({ owner, net: own, owed: debt })), rates: { CAD: rates!.CAD, INR: rates!.INR }, oldShare: oldShare! }];
+  });
+  return fitDays([...new Map(days.map((entry) => [entry.day, entry])).values()]);
 }

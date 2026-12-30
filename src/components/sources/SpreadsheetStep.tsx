@@ -247,7 +247,7 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
   fileName: string; tabs: SheetTab[]; people: Person[]; onBack: () => void; onCancel: () => void; onSaved: (result: SheetResult) => void;
 }) {
   const {
-    assets, savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, rates, sources, sharedIntegrationMembers,
+    assets, savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, dailyTotals, rates, sources, sharedIntegrationMembers,
     applyHoldingsUpdate, tryInTestPortfolio, isTestPortfolio,
   } = usePortfolio();
   const [sheetAnswers, setSheetAnswers] = useState<SheetAnswers>({});
@@ -304,7 +304,7 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
     }
   };
   const downloadBackup = () => {
-    downloadExportFile(buildExportPayload({ assets: savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance }));
+    downloadExportFile(buildExportPayload({ assets: savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, dailyTotals }));
     setBackup('done');
   };
 

@@ -1,6 +1,8 @@
 import type { Asset, AssetClassDef } from '../store/db';
 import type { PortfolioBaseCurrency, PortfolioCurrency } from '../store/portfolioHelpers';
 import { CHECKLIST_STORAGE_KEY } from './checklistTypes';
+import { readDays } from './dailyTotals';
+import type { DailyTotal } from './dailyTotals';
 import type { HouseholdFinanceState } from './householdFinance';
 
 export const NEXUS_EXPORT_VERSION = 1;
@@ -25,6 +27,7 @@ export interface ExportedPortfolio {
   primaryCurrency?: PortfolioCurrency;
   secondaryCurrency?: PortfolioCurrency;
   householdFinance?: HouseholdFinanceState;
+  dailyTotals?: DailyTotal[];
 }
 
 export interface NexusExportData {
@@ -44,6 +47,7 @@ export interface ImportPreview {
   assetClasses: number;
   connectedAccounts: number;
   hasChecklist: boolean;
+  savedDays: number;
   warnings: string[];
 }
 
@@ -56,6 +60,7 @@ export interface ImportResult {
   primaryCurrency?: PortfolioCurrency;
   secondaryCurrency?: PortfolioCurrency;
   householdFinance?: HouseholdFinanceState;
+  dailyTotals?: DailyTotal[];
 }
 
 export interface ValidationResult {
@@ -154,6 +159,7 @@ export function getImportPreview(data: NexusExportData): ImportPreview {
     assetClasses,
     connectedAccounts: Array.isArray(data.connectedAccounts) ? data.connectedAccounts.length : 0,
     hasChecklist,
+    savedDays: readDays(data.portfolios[0]?.dailyTotals).length,
     warnings,
   };
 }
@@ -173,7 +179,10 @@ export function computeImportResult(
   const importedClasses: AssetClassDef[] = firstPortfolio.assetClasses || [];
 
   if (mode === 'replace') {
+    const days = readDays(firstPortfolio.dailyTotals);
     return {
+      // An older backup has none. Merging leaves the saved days alone: the file may be of another portfolio.
+      ...(days.length ? { dailyTotals: days } : {}),
       assets: importedAssets,
       assetClasses: importedClasses,
       baseCurrency: firstPortfolio.baseCurrency,
@@ -218,6 +227,7 @@ export interface ExportDataParams {
   portfolioId?: string;
   portfolioName?: string;
   householdFinance?: HouseholdFinanceState;
+  dailyTotals?: DailyTotal[];
   connectedAccounts?: {
     upstox?: {
       status: string;
@@ -260,6 +270,7 @@ export function buildExportPayload(params: ExportDataParams): NexusExportData {
         primaryCurrency: params.primaryCurrency,
         secondaryCurrency: params.secondaryCurrency,
         householdFinance: params.householdFinance,
+        dailyTotals: params.dailyTotals?.length ? params.dailyTotals : undefined,
       },
     ],
     connectedAccounts: connectedAccounts.length > 0 ? connectedAccounts : undefined,

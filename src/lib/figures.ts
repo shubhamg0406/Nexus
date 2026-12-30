@@ -1,4 +1,5 @@
 import type { Asset } from '../store/db';
+import { resolveAssetClassBranding } from './assetClassBranding';
 import { parseListing } from './exchanges';
 import { getMarket, getMarketDate, getSessionsBehind } from './marketCalendar';
 import { getPlatform } from './platforms';
@@ -43,6 +44,12 @@ export const nameClass = (assetClass: string) => CLASS_NAMES[assetClass.trim().t
 
 const DAY = 86_400_000;
 
+/** A home or gold is not kept at a bank or broker. */
+const VALUABLES = 'Property and valuables';
+const isValuable = (assetClass: string) => ['gold', 'silver', 'commodity', 'real-estate'].includes(resolveAssetClassBranding(assetClass));
+/** Labels for what nobody filled in. They come last, however large. */
+export const isUnnamed = (label: string) => /^(No (class|account type|country|place named)|Nobody named)$/.test(label);
+
 /** The platform's own date counts, unless somebody changed the holding here after that update. */
 function confirmedAt(asset: Asset, record: SourceRecord | undefined): number | null {
   if (asset.sourceManaged) return asset.lastUpdated ?? null;
@@ -83,7 +90,7 @@ export function valueHoldings(assets: Asset[], { currency, rates, people, record
       person: person?.name ?? (owner || 'Nobody named'),
       account: asset.accountType?.trim() || (isDebtAssetClass(asset.assetClass) ? 'Credit card' : 'No account type'),
       className: nameClass(asset.assetClass),
-      platform: platform.name,
+      platform: !platform.id && isValuable(asset.assetClass) ? VALUABLES : platform.name,
       country: asset.country.trim() || 'No country',
       currency: asset.currency,
       gain: cost === null ? null : value - cost,
@@ -136,6 +143,16 @@ export function addUp(holdings: Valued[]): Totals {
     } else if (holding.price.state !== 'manual' && holding.price.state !== 'synced') priced += Math.abs(value);
   }
   return { ...totals, day: covered > 0 && covered / priced >= DAY_COVERAGE ? day : null };
+}
+
+/** For one purchase date only: with several, one rate would mislead. */
+export function yearlyReturn(holdings: Valued[], now = Date.now()): number | null {
+  const dates = new Set(holdings.map(({ asset, cost }) => (cost === null ? '' : asset.purchaseDate ?? '')));
+  const [date] = dates;
+  const days = date ? (now - new Date(date).getTime()) / DAY : 0;
+  if (dates.size !== 1 || !(days > 0)) return null;
+  const { net, cost } = addUp(holdings);
+  return net > 0 && cost > 0 ? (net / cost) ** (365.25 / days) - 1 : null;
 }
 
 export const missingRates = (holdings: Valued[]) => [...new Set(holdings.filter(({ value }) => !Number.isFinite(value)).map(({ currency }) => currency))];

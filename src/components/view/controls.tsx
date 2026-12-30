@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import React, { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useHiddenAmounts } from '../../lib/hideAmounts';
 import { change, money, percent } from '../../lib/money';
 import type { DisplayCurrency } from '../../lib/portfolioMetrics';
@@ -14,12 +14,16 @@ export function useMedia(query: string) {
 /** Room for the menu at the side, and for a table. */
 export const useIsWide = () => useMedia('(min-width: 1024px)');
 
+const SEGMENT = 'min-h-11 min-w-11 shrink-0 whitespace-nowrap rounded-[9px] px-[7px] text-[15px] font-medium min-[380px]:px-[9px] sm:px-[11px]';
+const SEGMENT_ON = 'bg-card text-ink shadow-sm';
+const SEGMENT_OFF = 'text-mute hover:text-ink';
+
 /** One of a few, shown side by side. */
-export function Choice<T extends string>({ label, options, value, onChange, className }: { label: string; options: Array<{ value: T; label: string }>; value: T; onChange: (value: T) => void; className?: string }) {
+export function Choice<T extends string>({ label, options, value, onChange, className }: { label: string; options: Array<{ value: T; label: string; spoken?: string }>; value: T; onChange: (value: T) => void; className?: string }) {
   return (
     <div role="group" aria-label={label} className={cn('inline-flex max-w-full overflow-x-auto rounded-xl bg-track p-[3px]', className)}>
       {options.map((option) => (
-        <button key={option.value} type="button" aria-pressed={option.value === value} onClick={() => onChange(option.value)} className={cn('min-h-11 shrink-0 whitespace-nowrap rounded-[9px] px-[11px] text-[15px] font-medium sm:px-3.5', option.value === value ? 'bg-card text-ink shadow-sm' : 'text-mute hover:text-ink')}>
+        <button key={option.value} type="button" aria-label={option.spoken} aria-pressed={option.value === value} onClick={() => onChange(option.value)} className={cn(SEGMENT, option.value === value ? SEGMENT_ON : SEGMENT_OFF)}>
           {option.label}
         </button>
       ))}
@@ -30,14 +34,43 @@ export function Choice<T extends string>({ label, options, value, onChange, clas
 const SELECT = 'h-[50px] shrink-0 rounded-xl border border-line bg-card px-3 text-[15px] font-medium';
 export const EVERYONE = 'Everyone';
 
+/** Every name side by side, or a menu beside Everyone when they do not fit. */
+function PersonChoice({ people, value, onChange }: { key?: React.Key; people: string[]; value: string; onChange: (person: string) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const needed = useRef(0);
+  const [isTight, setIsTight] = useState(people.length > 5);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element || people.length > 5) return;
+    const fit = () => {
+      needed.current = Math.max(needed.current, element.querySelector('[role=group]')?.scrollWidth ?? 0);
+      setIsTight(needed.current > element.clientWidth);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [people.length]);
+  return (
+    <div ref={box} className="min-w-0 flex-1">
+      {isTight ? (
+        <div className="inline-flex max-w-full rounded-xl bg-track p-[3px]">
+          <button type="button" aria-pressed={value === EVERYONE} onClick={() => onChange(EVERYONE)} className={cn(SEGMENT, value === EVERYONE ? SEGMENT_ON : SEGMENT_OFF)}>{EVERYONE}</button>
+          <select aria-label="One person" className={cn('h-11 min-w-0 rounded-[9px] px-2 text-[15px] font-medium', value === EVERYONE ? 'bg-transparent text-mute' : SEGMENT_ON)} value={value} onChange={(event) => onChange(event.target.value)}>
+            <option value={EVERYONE} hidden>One person</option>
+            {people.map((name) => <option key={name}>{name}</option>)}
+          </select>
+        </div>
+      ) : <Choice label="Person" options={[EVERYONE, ...people].map((name) => ({ value: name, label: name }))} value={value} onChange={onChange} />}
+    </div>
+  );
+}
+
 /** Whose holdings, and in which currency. The same on Home and Holdings. */
 export function PersonAndCurrency({ people, person, onPerson, currency, onCurrency }: { people: string[]; person: string; onPerson: (person: string) => void; currency: DisplayCurrency; onCurrency: (currency: DisplayCurrency) => void }) {
-  const options = [EVERYONE, ...people];
   return (
-    <div className="flex items-center gap-2.5">
-      {people.length > 4 ? (
-        <select aria-label="Person" className={cn(SELECT, 'min-w-0 shrink')} value={person} onChange={(event) => onPerson(event.target.value)}>{options.map((name) => <option key={name}>{name}</option>)}</select>
-      ) : people.length > 1 && <Choice className="min-w-0 shrink" label="Person" options={options.map((name) => ({ value: name, label: name }))} value={person} onChange={onPerson} />}
+    <div className="flex items-center justify-between gap-2.5">
+      {people.length > 1 && <PersonChoice key={people.join()} people={people} value={person} onChange={onPerson} />}
       <select aria-label="Currency" className={SELECT} value={currency} onChange={(event) => onCurrency(event.target.value as DisplayCurrency)}>{['CAD', 'USD', 'INR'].map((name) => <option key={name}>{name}</option>)}</select>
     </div>
   );

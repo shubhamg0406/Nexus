@@ -15,6 +15,7 @@ import { HoldingDetails } from '../holdings/HoldingPanel';
 import { HouseholdPendingNote } from '../HouseholdPendingNote';
 import { MainButton } from '../sources/parts';
 import { Amount, CARD, Change, Choice, EVERYONE, LINK } from '../view/controls';
+import { HoldingLogo } from '../view/HoldingLogo';
 import { PageTop } from '../view/PageTop';
 import type { PageChoices } from '../view/PageTop';
 import { useHousehold } from '../view/useHousehold';
@@ -36,7 +37,7 @@ const HEADING = 'mb-2 text-[17px] font-[650]';
 
 export function Home(props: HomeProps) {
   const { currency, onOpenUpdate } = props;
-  const { dailyTotals, householdFinance, householdFinancePreview, membersWaitingToJoin, isRefreshing, priceNote } = usePortfolio();
+  const { dailyTotals, householdFinance, householdFinancePreview, membersWaitingToJoin, isRefreshing, priceNote, primaryCurrency } = usePortfolio();
   const { enableSampleMode } = useSampleMode();
   const household = useHousehold(currency, props.person);
   const { all, counted, person, rows, personFor, isWaiting, isSample } = household;
@@ -66,7 +67,7 @@ export function Home(props: HomeProps) {
   const isMine = (owner: string) => isEveryone || personFor(owner).name === person;
   const places = isSample ? [] : listPlaces(rows.filter((row) => row.state === 'due' && !isWaiting(row) && isMine(row.owner)));
   const isOld = places.length > 0 || prices.old > 0;
-  const points = isSample ? [] : listPoints(dailyTotals, { currency, isCounted: isMine, today: totals.net });
+  const points = isSample ? [] : listPoints(dailyTotals, { currency, main: primaryCurrency, isCounted: isMine, today: totals.net });
   const reminders = isSample ? [] : listRoomReminders(householdFinance ?? householdFinancePreview).filter(({ owner }) => isMine(owner));
   const day = isFromToday(counted) ? 'today' : 'on the last trading day';
   const shownParts = showAll || parts.length === FEW + 1 ? parts : parts.slice(0, FEW);
@@ -133,7 +134,8 @@ export function Home(props: HomeProps) {
                 {movers.map(({ row, amount }) => (
                   <li key={row.key}>
                     <button type="button" onClick={() => setOpenKey(row.key)} className="flex min-h-[60px] w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-page">
-                      <span className="min-w-0"><span className="block truncate">{row.main.asset.name}</span><span className="block text-sm text-mute">{percent(row.dayShare, 2)}</span></span>
+                      <HoldingLogo asset={row.main.asset} />
+                      <span className="min-w-0 flex-1"><span className="block truncate">{row.main.asset.name}</span><span className="block text-sm text-mute">{percent(row.dayShare, 2)}</span></span>
                       <Change value={amount} currency={currency} className="shrink-0 font-semibold" />
                     </button>
                   </li>

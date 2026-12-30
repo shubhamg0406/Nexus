@@ -1,4 +1,5 @@
 import React from 'react';
+import { Eye, EyeOff } from 'lucide-react';
 import { hideAmounts, useHiddenAmounts } from '../../lib/hideAmounts';
 import type { DisplayCurrency } from '../../lib/portfolioMetrics';
 import { useSampleMode } from '../../lib/samplePortfolio';
@@ -18,20 +19,22 @@ export function PageTop({ title, household, choices }: { title: string; househol
   const { portfolios, activePortfolioId, setActivePortfolioId } = usePortfolio();
   const { disableSampleMode } = useSampleMode();
   const isHidden = useHiddenAmounts();
+  const hideLabel = isHidden ? 'Show amounts' : 'Hide amounts';
   return (
     <>
       <div className="flex min-h-12 items-center justify-between gap-3">
         <h1 className="text-2xl font-[660] tracking-tight">{title}</h1>
-        <div className="flex min-w-0 items-center gap-4">
-          {portfolios.length > 1 && (
-            <select aria-label="Portfolio" className="h-11 min-w-0 shrink rounded-xl border border-line bg-card px-3 text-[15px] font-medium" value={activePortfolioId ?? ''} onChange={(event) => setActivePortfolioId(event.target.value)}>
-              {portfolios.map(({ id, name, isPersonal, ownerEmail }) => <option key={id} value={id}>{name}{isPersonal || !ownerEmail ? '' : `, ${ownerEmail}`}</option>)}
-            </select>
-          )}
-          <button type="button" className={`${LINK} shrink-0 text-[15px]`} onClick={() => hideAmounts(!isHidden)}>{isHidden ? 'Show amounts' : 'Hide amounts'}</button>
-        </div>
+        <button type="button" aria-label={hideLabel} className={`${LINK} -mr-2 flex min-w-11 shrink-0 items-center justify-center gap-2 px-2 text-[15px]`} onClick={() => hideAmounts(!isHidden)}>
+          {isHidden ? <Eye aria-hidden className="h-[22px] w-[22px]" /> : <EyeOff aria-hidden className="h-[22px] w-[22px]" />}<span className="hidden sm:inline">{hideLabel}</span>
+        </button>
       </div>
-      <div className="mb-5 mt-1"><PersonAndCurrency people={household.names} person={household.person} onPerson={choices.onPerson} currency={choices.currency} onCurrency={choices.onCurrency} /></div>
+      {portfolios.length > 1 && (
+        <select aria-label="Portfolio" className="-ml-1 -mt-1 h-11 max-w-full rounded-lg bg-transparent text-[15px] font-medium text-mute" value={activePortfolioId ?? ''} onChange={(event) => setActivePortfolioId(event.target.value)}>
+          {/* Only two with the same name need the address to tell them apart. */}
+          {portfolios.map(({ id, name, ownerEmail }) => <option key={id} value={id}>{name}{ownerEmail && portfolios.filter((other) => other.name === name).length > 1 ? `, ${ownerEmail}` : ''}</option>)}
+        </select>
+      )}
+      <div className="mb-4 mt-1"><PersonAndCurrency people={household.names} person={household.person} onPerson={choices.onPerson} currency={choices.currency} onCurrency={choices.onCurrency} /></div>
       {household.isSample && (
         <p role="status" className="mb-4 flex flex-wrap items-center gap-x-4 rounded-xl border border-line bg-card px-4 py-1">
           <span>This is a sample with made-up holdings.</span>
