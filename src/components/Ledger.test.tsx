@@ -11,7 +11,7 @@ const mockUsePortfolio = vi.hoisted(() => vi.fn());
 const mockUseSampleMode = vi.hoisted(() => vi.fn());
 
 vi.mock('../store/AuthContext', () => ({ useAuth: mockUseAuth }));
-vi.mock('../store/PortfolioContext', () => ({ usePortfolio: mockUsePortfolio, getBulkRefreshRowStatus: vi.fn(() => 'idle') }));
+vi.mock('../store/PortfolioContext', () => ({ usePortfolio: mockUsePortfolio }));
 vi.mock('../lib/samplePortfolio', () => ({ useSampleMode: mockUseSampleMode }));
 
 const mockAssets = [
@@ -26,8 +26,7 @@ beforeEach(() => {
     assets: mockAssets, assetClasses: [], baseCurrency: 'ORIGINAL', rates: {},
     priceProviderSettings: { alphaVantageApiKey: '', finnhubApiKey: '', primaryProvider: 'yahoo', secondaryProvider: 'alphavantage' },
     removeAsset: vi.fn(), duplicateAsset: vi.fn(), refreshAsset: vi.fn(),
-    refreshPrices: vi.fn(), refreshFailedPrices: vi.fn(), isRefreshing: false,
-    refreshQueue: { pendingCount: 0, isProcessing: false }, bulkRefreshState: null,
+    refreshPrices: vi.fn(), isRefreshing: false, priceNote: null,
   });
   mockUseSampleMode.mockReturnValue({ isSampleMode: false, sampleData: { assets: [], assetClasses: [], members: [], rates: {} }, toggleSampleMode: vi.fn() });
 });

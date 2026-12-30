@@ -1,3 +1,5 @@
+import { getCloseOfDate, getMarketDate } from './marketCalendar.js';
+import type { PriceIssue } from './priceStatus.js';
 import {
   getExpectedQuoteCurrencies,
   getProviderSymbol,
@@ -38,6 +40,9 @@ export interface ServerPriceResult {
   normalizedTicker: string;
   provider: 'yahoo' | 'massive' | 'amfi' | 'alphavantage' | 'upstox';
   error: string | null;
+  /** When this was the market's price (epoch ms), when the source says so. */
+  asOf?: number | null;
+  issue?: PriceIssue;
   /** Funds that might be this holding, when the match needs the user's confirmation. */
   candidates?: FundCandidate[];
 }
@@ -57,6 +62,7 @@ const serverYahooCache = new Map<string, {
   price: number;
   previousClose: number | null;
   currency: string | null;
+  asOf: number | null;
   savedAt: number;
 }>();
 const serverMarketCloseCache = new Map<string, {
@@ -66,6 +72,7 @@ const serverMarketCloseCache = new Map<string, {
   sourceUrl: string | null;
   normalizedTicker: string;
   provider: 'massive' | 'alphavantage';
+  asOf: number | null;
   savedAt: number;
   dayKey: string;
 }>();
@@ -123,6 +130,8 @@ function buildYahooResult(
   previousClose: unknown,
   currency: unknown,
   error: string | null,
+  asOf: number | null = null,
+  issue?: PriceIssue,
 ) {
   return {
     price: typeof price === 'number' ? price : null,
@@ -131,6 +140,8 @@ function buildYahooResult(
     currency: typeof currency === 'string' ? currency : null,
     sourceUrl: `https://finance.yahoo.com/quote/${encodeURIComponent(yahooTicker)}`,
     error,
+    asOf,
+    ...(issue ? { issue } : {}),
   };
 }
 
@@ -146,8 +157,8 @@ function isFreshServerYahooCache(
   return cachedResult.savedAt + maxAgeMs > Date.now();
 }
 
-function writeServerYahooCache(yahooTicker: string, price: number, previousClose: number | null, currency: string | null) {
-  setBounded(serverYahooCache, yahooTicker, { price, previousClose, currency, savedAt: Date.now() });
+function writeServerYahooCache(yahooTicker: string, price: number, previousClose: number | null, currency: string | null, asOf: number | null) {
+  setBounded(serverYahooCache, yahooTicker, { price, previousClose, currency, asOf, savedAt: Date.now() });
 }
 
 function isServerYahooCooldownActive() {
@@ -185,6 +196,7 @@ function writeServerMarketCloseCache(result: ServerPriceResult) {
     sourceUrl: result.sourceUrl,
     normalizedTicker: result.normalizedTicker,
     provider: result.provider,
+    asOf: result.asOf ?? null,
     savedAt: Date.now(),
     dayKey: getServerDayKey(),
   });
@@ -202,6 +214,7 @@ function buildCachedServerPriceResult(
     normalizedTicker: cached.normalizedTicker,
     provider: cached.provider,
     error,
+    asOf: cached.asOf,
   };
 }
 
@@ -232,7 +245,7 @@ function toMajorCurrencyUnit(price: unknown, previousClose: unknown, currency: u
 export async function fetchYahooFinancePrice(ticker: string) {
   const yahooTicker = getYahooTicker(ticker);
   if (!yahooTicker) {
-    return { ...buildYahooResult(ticker, null, null, null, getUnsupportedExchangeMessage(ticker)), sourceUrl: null };
+    return { ...buildYahooResult(ticker, null, null, null, getUnsupportedExchangeMessage(ticker), null, 'unsupported'), sourceUrl: null };
   }
   const cachedResult = readServerYahooCache(yahooTicker);
   const fromCache = (error: string | null) => buildYahooResult(
@@ -241,6 +254,8 @@ export async function fetchYahooFinancePrice(ticker: string) {
     cachedResult?.previousClose,
     cachedResult?.currency,
     error,
+    cachedResult?.asOf ?? null,
+    error ? 'temporary' : undefined,
   );
 
   if (isFreshServerYahooCache(cachedResult)) return fromCache(null);
@@ -276,8 +291,9 @@ export async function fetchYahooFinancePrice(ticker: string) {
       );
       if (response.ok && quote.price != null) {
         clearServerYahooCooldown();
-        writeServerYahooCache(yahooTicker, quote.price, quote.previousClose, quote.currency);
-        return buildYahooResult(yahooTicker, quote.price, quote.previousClose, quote.currency, null);
+        const asOf = typeof meta.regularMarketTime === 'number' ? meta.regularMarketTime * 1000 : null;
+        writeServerYahooCache(yahooTicker, quote.price, quote.previousClose, quote.currency, asOf);
+        return buildYahooResult(yahooTicker, quote.price, quote.previousClose, quote.currency, null, asOf);
       }
       if (response.status === 429) {
         setServerYahooCooldown();
@@ -297,6 +313,8 @@ export async function fetchYahooFinancePrice(ticker: string) {
       status
         ? `Yahoo lookup failed (${status}) for ${yahooTicker}. Try another provider or a different ticker format.`
         : `Yahoo lookup failed for ${yahooTicker}. Try another provider or a different ticker format.`,
+      null,
+      status === 404 ? 'not_found' : 'temporary',
     );
   })().finally(() => {
     inFlightYahooRequests.delete(yahooTicker);
@@ -316,6 +334,8 @@ async function fetchYahooServerPrice(ticker: string): Promise<ServerPriceResult>
     normalizedTicker: result.yahooTicker,
     provider: 'yahoo',
     error: result.error,
+    asOf: result.asOf,
+    ...('issue' in result ? { issue: result.issue } : {}),
   };
 }
 
@@ -324,14 +344,17 @@ async function withYahooFallback(preferred: ServerPriceResult | null, yahooTicke
   if (preferred?.price != null) return preferred;
 
   let last: ServerPriceResult | null = null;
+  let issue: PriceIssue | undefined;
   for (const yahooTicker of yahooTickers) {
     last = await fetchYahooServerPrice(yahooTicker);
     if (last.price != null) return last;
+    // The ticker is wrong only when every listing said so.
+    if (issue !== 'temporary') issue = last.issue;
   }
 
   const failure = last ?? preferred!;
   const errors = [preferred?.error, last?.error].filter(Boolean);
-  return { ...failure, error: errors.join(' ') || 'Price lookup failed.' };
+  return { ...failure, error: errors.join(' ') || 'Price lookup failed.', issue: issue ?? 'temporary' };
 }
 
 interface PriceLookupParams {
@@ -348,7 +371,7 @@ export async function fetchAutoMatchedPrice(params: PriceLookupParams): Promise<
   const problem = result.price > 0
     ? getQuoteMismatch(params.ticker, result.currency, result.provider === 'amfi' ? 'India' : params.country)
     : `No usable price was returned for ${params.ticker}.`;
-  return problem ? { ...result, price: null, previousClose: null, error: problem } : result;
+  return problem ? { ...result, price: null, previousClose: null, asOf: null, error: problem, issue: 'not_found' } : result;
 }
 
 async function lookUpPrice(params: PriceLookupParams): Promise<ServerPriceResult> {
@@ -381,6 +404,7 @@ async function lookUpPrice(params: PriceLookupParams): Promise<ServerPriceResult
       normalizedTicker: ticker,
       provider: 'yahoo',
       error: getUnsupportedExchangeMessage(ticker),
+      issue: 'unsupported',
     };
   }
 
@@ -473,6 +497,7 @@ async function fetchAlphaVantageCanadaClosePrice(ticker: string): Promise<Server
         normalizedTicker,
         provider: 'alphavantage',
         error: null,
+        asOf: getCloseOfDate('CA', sortedDates[0]),
       } satisfies ServerPriceResult;
       writeServerMarketCloseCache(result);
       return result;
@@ -589,6 +614,8 @@ async function fetchMassivePreviousClosePrice(ticker: string): Promise<ServerPri
         normalizedTicker,
         provider: 'massive',
         error: null,
+        // A daily bar carries the start of its trading day.
+        asOf: typeof latestBar.t === 'number' ? getCloseOfDate('US', getMarketDate('US', latestBar.t)) : null,
       } satisfies ServerPriceResult;
       writeServerMarketCloseCache(result);
       return result;
@@ -650,7 +677,7 @@ async function fetchAmfiNavPrice(params: { ticker: string; name: string }): Prom
   };
 
   if (match?.scheme) {
-    return { ...base, price: match.scheme.nav, normalizedTicker: match.scheme.schemeCode, error: null };
+    return { ...base, price: match.scheme.nav, normalizedTicker: match.scheme.schemeCode, error: null, asOf: parseNavDate(match.scheme.date) };
   }
 
   const candidates = match?.candidates ?? [];
@@ -665,8 +692,15 @@ async function fetchAmfiNavPrice(params: { ticker: string; name: string }): Prom
         : candidates.length > 0
           ? 'Confirm which fund this is: open Edit Ticker, check the quote and pick the exact plan and option.'
           : 'No AMFI scheme matches this fund. Edit the ticker and enter its AMFI scheme code or ISIN.',
+    issue: !match ? 'temporary' : candidates.length > 0 ? 'confirm_fund' : 'not_found',
     ...(candidates.length > 0 ? { candidates } : {}),
   };
+}
+
+/** AMFI dates look like 28-Dec-2026. */
+function parseNavDate(date: string) {
+  const time = Date.parse(`${date.replace(/-/g, ' ')} UTC`);
+  return Number.isNaN(time) ? null : getCloseOfDate('IN_FUND', new Date(time).toISOString().slice(0, 10));
 }
 
 async function getAmfiNavEntries() {
@@ -1042,6 +1076,7 @@ async function fetchUpstoxIndiaStockPrice(ticker: string): Promise<ServerPriceRe
       sourceUrl: `https://upstox.com/stocks/${encodeURIComponent(String(match.trading_symbol || match.tradingsymbol || target.query))}-share-price/`,
       normalizedTicker: match.instrument_key,
       provider: 'upstox',
+      asOf: Number(quoteRecord?.last_trade_time) > 0 ? Number(quoteRecord.last_trade_time) : null,
       error: lastPrice == null ? `Upstox did not return a usable quote for ${ticker}.` : null,
     };
   } catch {

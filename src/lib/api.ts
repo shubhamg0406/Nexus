@@ -5,7 +5,9 @@ import {
   isIndianFundTicker,
   parseListing,
 } from './exchanges.js';
+import { getCloseOfDate, getMarket } from './marketCalendar.js';
 import { fetchWithTimeout } from './fetchWithTimeout.js';
+import type { PriceIssue } from './priceStatus.js';
 
 export type PriceProvider = 'yahoo' | 'alphavantage' | 'finnhub';
 export type ResolvedPriceProvider = PriceProvider | 'massive' | 'amfi' | 'upstox' | 'gold';
@@ -24,7 +26,11 @@ export interface PriceFetchResult {
   normalizedTicker?: string;
   currency?: string;
   sourceUrl?: string;
+  /** With a price, it means the price is an earlier one and the lookup itself failed. */
   error?: string;
+  /** When this was the market's price (epoch ms); null when the source does not say. */
+  asOf?: number | null;
+  issue?: PriceIssue;
   /** Indian funds that might be this holding; the user has to pick one before it can be priced. */
   candidates?: FundCandidate[];
 }
@@ -42,6 +48,7 @@ interface CachedPriceResult {
   currency?: string;
   sourceUrl?: string;
   normalizedTicker?: string;
+  asOf: number | null;
   savedAt: number;
 }
 
@@ -149,7 +156,14 @@ function rejectMismatchedQuote(result: PriceFetchResult, ticker: string, country
   const error = result.price > 0
     ? getQuoteMismatch(ticker, result.currency, country)
     : `No usable price was returned for ${ticker}.`;
-  return error ? { ...result, price: null, previousClose: null, error } : result;
+  return error ? { ...result, price: null, previousClose: null, asOf: null, error, issue: 'not_found' } : result;
+}
+
+function readQuoteState(data: any): Pick<PriceFetchResult, 'asOf' | 'issue'> {
+  return {
+    asOf: typeof data?.asOf === 'number' ? data.asOf : null,
+    ...(typeof data?.issue === 'string' ? { issue: data.issue as PriceIssue } : {}),
+  };
 }
 
 async function lookUpPriceForAsset(asset: PricedAsset, settings: PriceProviderSettings): Promise<PriceFetchResult> {
@@ -186,6 +200,7 @@ async function lookUpPriceForAsset(asset: PricedAsset, settings: PriceProviderSe
       currency: typeof data?.currency === 'string' ? data.currency : undefined,
       sourceUrl: typeof data?.sourceUrl === 'string' ? data.sourceUrl : undefined,
       error: typeof data?.error === 'string' ? data.error : data ? undefined : failure,
+      ...readQuoteState(data),
       ...(Array.isArray(data?.candidates) ? { candidates: data.candidates as FundCandidate[] } : {}),
     } satisfies PriceFetchResult;
 
@@ -449,6 +464,7 @@ export async function fetchGoldSystemQuote(): Promise<PriceFetchResult> {
         normalizedTicker: 'XAU',
         currency: 'USD',
         sourceUrl: 'https://gold-api.com/',
+        asOf: Date.parse(data?.updatedAt) || null,
       };
     }
 
@@ -512,6 +528,7 @@ async function fetchYahooPrice(originalTicker: string, normalizedTicker: string)
       provider: 'yahoo',
       normalizedTicker,
       error,
+      ...readQuoteState(data),
     };
   }
   const data = await safeJson(response);
@@ -530,10 +547,11 @@ async function fetchYahooPrice(originalTicker: string, normalizedTicker: string)
     normalizedTicker,
     currency: typeof data?.currency === 'string' ? data.currency : undefined,
     sourceUrl: typeof data?.sourceUrl === 'string' ? data.sourceUrl : buildProviderQuoteUrl('yahoo', normalizedTicker),
-    error: typeof data?.price === 'number' ? undefined : 'Yahoo did not return a usable price.',
+    error: typeof data?.price === 'number' ? (data.error || undefined) : 'Yahoo did not return a usable price.',
+    ...readQuoteState(data),
   };
 
-  if (result.price != null) {
+  if (result.price != null && !result.error) {
     clearYahooCooldown();
     writeCachedPrice(originalTicker, result);
   }
@@ -563,6 +581,7 @@ async function fetchAlphaVantagePrice(ticker: string, apiKey: string): Promise<P
   }
   const price = Number.parseFloat(data?.['Global Quote']?.['05. price']);
   const previousClose = Number.parseFloat(data?.['Global Quote']?.['08. previous close']);
+  const tradingDay = String(data?.['Global Quote']?.['07. latest trading day'] ?? '');
 
   if (Number.isFinite(price) && price > 0) {
     return {
@@ -572,6 +591,7 @@ async function fetchAlphaVantagePrice(ticker: string, apiKey: string): Promise<P
       normalizedTicker: ticker,
       currency: inferCurrencyFromTicker(ticker),
       sourceUrl: buildProviderQuoteUrl('alphavantage', ticker),
+      asOf: /^\d{4}-\d{2}-\d{2}$/.test(tradingDay) ? getCloseOfDate(getMarket({ ticker, assetClass: '', country: '' }), tradingDay) : null,
     };
   }
 
@@ -614,6 +634,7 @@ async function fetchFinnhubPrice(ticker: string, apiKey: string): Promise<PriceF
       normalizedTicker: ticker,
       currency: inferCurrencyFromTicker(ticker),
       sourceUrl: buildProviderQuoteUrl('finnhub', ticker),
+      asOf: Number(data?.t) > 0 ? Number(data.t) * 1000 : null,
     };
   }
 
@@ -718,7 +739,8 @@ function readCachedPrice(ticker: string, provider: PriceProvider): CachedPriceRe
       currency: typeof parsed.currency === 'string' ? parsed.currency : undefined,
       sourceUrl: typeof parsed.sourceUrl === 'string' ? parsed.sourceUrl : undefined,
       normalizedTicker: typeof parsed.normalizedTicker === 'string' ? parsed.normalizedTicker : undefined,
-      savedAt: typeof parsed.savedAt === 'number' ? parsed.savedAt : Date.now(),
+      asOf: parsed.asOf ?? parsed.savedAt ?? null,
+      savedAt: parsed.savedAt ?? 0,
     };
   } catch {
     storage.removeItem(getPriceCacheKey(ticker, provider));
@@ -736,6 +758,7 @@ function writeCachedPrice(ticker: string, result: PriceFetchResult) {
     currency: result.currency,
     sourceUrl: result.sourceUrl,
     normalizedTicker: result.normalizedTicker,
+    asOf: result.asOf ?? null,
     savedAt: Date.now(),
   };
 

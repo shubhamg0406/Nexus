@@ -149,6 +149,18 @@ More detail: [Capability and Cost Posture](capability-cost-posture.md#current-ca
 
 Google Drive supports Drive sync, backup, or export workflows when configured.
 
+### Prices from Google
+
+With the same client ID, a user can connect a price sheet in **Settings → Connections**. Nexus creates a spreadsheet called **Nexus Prices** in that user's own Drive, writes ticker symbols and `GOOGLEFINANCE` formulas to it, and reads the results.
+
+- Enable the **Google Drive API** and the **Google Sheets API** in the Google Cloud project that owns the client ID. Both are free.
+- The only permission is `drive.file`, which reaches files Nexus created and nothing else.
+- The access token stays in browser memory for about an hour. There is no refresh token, and nothing is sent to the Nexus server.
+- The sheet never holds quantities, values, names or accounts.
+- Google's prices are shown on the connected device only and are not written to Firestore, because Google's terms do not allow storing the data. Other household members see prices from the other sources.
+- Google covers `NASDAQ`, `NYSE`, `AMEX`, `NYSEARCA`, `BATS`, `TSE`, `CVE`, `CNSX`, `NSE`, `BOM`, `FRA` and `TYO` here. `NEOE`, `LON` and anything Google does not answer for keep the other sources. Indian funds with a confirmed `AMFI:` code stay with AMFI.
+- Prices can be delayed by up to 20 minutes and are for information only, not for trading or professional use.
+
 Create a Google Cloud OAuth client for a browser application and allow your app origin.
 
 Typical authorized JavaScript origins:
@@ -231,8 +243,9 @@ Provider-specific notes:
 - Supported exchange prefixes: `NASDAQ`, `NYSE`, `AMEX`, `NYSEARCA`, `BATS`, `TSE`/`TSX`, `CVE`/`TSXV`, `NEOE` (Cboe Canada), `CNSX` (CSE), `NSE`, `BOM`/`BSE`, `LON`, `FRA` and `TYO`. A ticker on any other exchange gets no price; it is never looked up as a U.S. symbol.
 - `NEOE`, `CNSX` and `LON` listings are priced through Yahoo only.
 - A quote in a currency the exchange does not use is dropped, and the saved price stays.
-- Indian mutual funds are priced by AMFI scheme code or ISIN, or by a name that states the exact scheme, plan (Direct or Regular) and option (Growth or IDCW). Otherwise, including for Google Finance `MUTF_IN:` codes, open **Edit Ticker**, choose **Check quote** and pick the fund. Nexus saves it as `AMFI:<scheme code>`.
-- Numeric BSE codes such as `BOM:500325` have no free price source. Use the symbol: `BOM:RELIANCE` or `NSE:RELIANCE`.
+- Indian mutual funds are priced by AMFI scheme code or ISIN, or by a name that states the exact scheme, plan (Direct or Regular) and option (Growth or IDCW). Otherwise, open **Edit Ticker**, choose **Check quote** and pick the fund. Nexus saves it as `AMFI:<scheme code>`.
+- Google Finance `MUTF_IN:` codes also need that step, unless Prices from Google is connected and returns a NAV for them.
+- Numeric BSE codes such as `BOM:500325` have no dependable free price source. Use the symbol: `BOM:RELIANCE` or `NSE:RELIANCE`.
 - Server-only price keys should not be exposed in browser-visible variables.
 
 More detail: [Capability and Cost Posture](capability-cost-posture.md#current-capabilities), [Troubleshooting](troubleshooting.md#price-refresh).

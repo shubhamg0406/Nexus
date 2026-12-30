@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { getBulkRefreshRowStatus, usePortfolio } from '../store/PortfolioContext';
+import { usePortfolio } from '../store/PortfolioContext';
 import { useAuth } from '../store/AuthContext';
 import { Asset } from '../store/db';
 import {
@@ -17,11 +17,11 @@ import { Input } from './ui/input';
 import { Button } from './ui/button';
 import { HouseholdPendingNote } from './HouseholdPendingNote';
 import { TickerRepairModal } from './TickerRepairModal';
+import { PriceFreshness, PriceMarker } from './PriceFreshness';
 import { useSampleMode } from '../lib/samplePortfolio';
-import { Dialog, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
-import { AlertCircle, AlertTriangle, Building2, Check, CheckCircle2, ChevronDown, ChevronRight, Clock, Cloud, Database, Edit, Ellipsis, Filter, Gem, Landmark, LineChart, PiggyBank, Plus, RefreshCw, ShieldCheck, Trash2, WalletCards, XCircle } from 'lucide-react';
+import { AlertTriangle, Building2, Check, ChevronDown, ChevronRight, Cloud, Edit, Ellipsis, Filter, Gem, Landmark, LineChart, PiggyBank, Plus, RefreshCw, ShieldCheck, Trash2, WalletCards } from 'lucide-react';
 import { convertAmount, formatCurrency, formatPercent, getAssetXirr, getCurrentPrice, getCurrentTotal, getGrowthTotal, getInvestmentPrice, getInvestmentTotal, isDebtAssetClass } from '../lib/portfolioMetrics';
-import { getTickerRecommendation } from '../lib/api';
+import { getPriceStatus } from '../lib/priceStatus';
 import { Select } from './ui/select';
 import { AssetClassLogo } from '../lib/assetClassBranding';
 import { AssetMarketLogo } from '../lib/assetLogos';
@@ -95,13 +95,12 @@ const TAX_LOSS_THRESHOLD = -0.05;
 
 export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asset) => void; onAddAsset?: () => void }) {
   const { user } = useAuth();
-  const { assets: realAssets, assetClasses: realClasses, baseCurrency, rates: realRates, membersWaitingToJoin, priceProviderSettings, removeAsset, duplicateAsset, refreshAsset, refreshPrices, refreshFailedPrices, isRefreshing, refreshQueue, bulkRefreshState } = usePortfolio();
+  const { assets: realAssets, assetClasses: realClasses, baseCurrency, rates: realRates, membersWaitingToJoin, removeAsset, duplicateAsset, refreshAsset, refreshPrices, isRefreshing } = usePortfolio();
   const { isSampleMode, sampleData } = useSampleMode();
   const assets = isSampleMode ? sampleData.assets : realAssets;
   const assetClasses = isSampleMode ? sampleData.assetClasses : realClasses;
   const rates = isSampleMode ? sampleData.rates : realRates;
   const indiaDisplayCurrency: SubtotalCurrency = 'INR';
-  const safeBulkRefreshState = normalizeBulkRefreshState(bulkRefreshState);
   const [sortMode, setSortMode] = useState<LedgerSortMode>('default');
   const [memberFilter, setMemberFilter] = useState('ALL');
   const [assetClassFilter, setAssetClassFilter] = useState('ALL');
@@ -112,8 +111,6 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
   const [refreshingRowIds, setRefreshingRowIds] = useState<string[]>([]);
   const [columnFilters, setColumnFilters] = useState<FilterState>(EMPTY_FILTER_STATE);
   const [openColumnFilter, setOpenColumnFilter] = useState<FilterColumnId | null>(null);
-  const [statsModal, setStatsModal] = useState<{ type: 'rows' | 'failed' | 'manual'; open: boolean }>({ type: 'rows', open: false });
-  const [refreshCenterOpen, setRefreshCenterOpen] = useState(false);
   const [openRowMenuId, setOpenRowMenuId] = useState<string | null>(null);
   const rowMenuRef = useRef<HTMLDivElement | null>(null);
   const ledgerSorting = useMemo(() => getSortingForMode(sortMode), [sortMode]);
@@ -266,8 +263,8 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
     if (columnId === 'name') return [asset.name];
     if (columnId === 'assetClass') return [getCanonicalAssetClass(asset.assetClass)];
     if (columnId === 'notes') {
-      const rowStatus = getBulkRefreshRowStatus(asset);
-      const tags = [isLivePricingAsset(asset) ? (rowStatus === 'failed_actionable' ? 'Needs Attention' : rowStatus === 'queued_next_window' ? 'Queued Refresh' : rowStatus === 'using_cached_close_today' ? 'Cached Close' : rowStatus === 'using_last_saved_price' ? 'Using Last Saved Price' : 'Live Price') : 'Manual Pricing'];
+      const { state } = getPriceStatus(asset);
+      const tags = [state === 'manual' ? 'Manual Pricing' : state === 'attention' ? 'Needs Attention' : state === 'older' ? 'Older Price' : 'Latest Price'];
       tags.push(asset.comments ? 'Has Comments' : 'No Comments');
       if (asset.holdingPlatform) tags.push(asset.holdingPlatform);
       return tags;
@@ -418,9 +415,7 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
         cell: (info) => {
           const asset = info.row.original;
           const supportsTickerPricing = showsTickerManagement(asset);
-          const hasFailedPrice = supportsTickerPricing && hasActionablePriceFailure(asset);
-          const rowRefreshStatus = getBulkRefreshRowStatus(asset);
-          const providerForRecommendation = asset.priceProvider === 'finnhub' || asset.priceProvider === 'alphavantage' || asset.priceProvider === 'yahoo' ? asset.priceProvider : 'yahoo';
+          const problem = getPriceStatus(asset).problem;
           const assetMeta = [shouldDisplayTicker(asset) ? asset.ticker || null : null, getCanonicalAssetClass(asset.assetClass), asset.owner].filter(Boolean).join(' • ');
           const isRowRefreshing = refreshingRowIds.includes(asset.id);
           const toneClasses = getAssetToneClasses(asset);
@@ -463,11 +458,11 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
                     <button
                       type="button"
                       onClick={() => setTickerRepairAsset(asset)}
-                      className={`inline-flex items-center gap-1 text-xs font-medium ${hasFailedPrice ? 'text-amber-600 hover:text-amber-700' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-100'}`}
-                      title={hasFailedPrice ? `${asset.priceFetchMessage || 'Price fetch failed.'} ${getTickerRecommendation(asset.ticker || '', providerForRecommendation)}` : isGoldAsset(asset) ? 'Adjust system gold pricing settings' : 'Check or update ticker/provider'}
+                      className={`inline-flex items-center gap-1 text-xs font-medium ${problem ? 'text-amber-600 hover:text-amber-700' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-100'}`}
+                      title={problem ? problem.title : isGoldAsset(asset) ? 'Adjust system gold pricing settings' : 'Check or update ticker/provider'}
                     >
-                      {hasFailedPrice ? <AlertTriangle className="h-3.5 w-3.5" /> : null}
-                      {getPricingActionLabel(asset)}
+                      {problem ? <AlertTriangle className="h-3.5 w-3.5" /> : null}
+                      {problem?.fix ?? getPricingActionLabel(asset)}
                     </button>
                     {((!isGoldAsset(asset) && asset.ticker) || asset.connectedProvider === 'splitwise') ? (
                       <button
@@ -522,40 +517,19 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
       }),
       columnHelper.accessor('currentPrice', {
         id: 'currentPrice',
-        header: (
-          <div className="flex items-center gap-2">
-            <span>Current Price</span>
-            <button
-              type="button"
-              onClick={(event) => {
-                event.stopPropagation();
-                void refreshFailedPrices();
-              }}
-              className="inline-flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-              title="Retry failed price fetches"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            </button>
-          </div>
-        ),
+        header: 'Current Price',
         cell: (info) => {
           const asset = info.row.original;
           const displayCurrency = getDisplayCurrency(asset);
-          const supportsTickerPricing = showsTickerManagement(asset);
-          const hasFailedPrice = supportsTickerPricing && hasActionablePriceFailure(asset);
-          const rowRefreshStatus = getBulkRefreshRowStatus(asset);
-          const providerForRecommendation = asset.priceProvider === 'finnhub' || asset.priceProvider === 'alphavantage' || asset.priceProvider === 'yahoo' ? asset.priceProvider : 'yahoo';
           const previousClose = getPreviousClose(asset);
-          const currentPrice = hasFailedPrice
-            ? (asset.currentPrice ? getCurrentPrice(asset) : getInvestmentPrice(asset))
-            : getCurrentPrice(asset);
+          const currentPrice = getCurrentPrice(asset);
           const convertedPreviousClose = previousClose ?? null;
           const dailyChange = convertedPreviousClose !== null ? currentPrice - convertedPreviousClose : null;
           const dailyChangePercent = convertedPreviousClose ? dailyChange! / convertedPreviousClose : null;
 
           return (
             <div className="space-y-1" style={{ fontVariantNumeric: 'tabular-nums' }}>
-              <div className={`text-sm font-semibold ${hasFailedPrice ? 'text-amber-600' : 'text-slate-900 dark:text-slate-100'}`}>{currentPrice ? formatCurrency(currentPrice, displayCurrency) : '-'}</div>
+              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">{currentPrice ? formatCurrency(currentPrice, displayCurrency) : '-'}</div>
               {dailyChange !== null && dailyChangePercent !== null ? (
                 <div className={`text-xs ${getStatusColor(dailyChange)}`}>
                   {formatCurrency(dailyChange, displayCurrency)} ({formatPercent(dailyChangePercent)})
@@ -563,36 +537,7 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
               ) : (
                 <div className="text-xs text-slate-500 dark:text-slate-400">Daily change unavailable</div>
               )}
-              {hasFailedPrice && (
-                <div className="flex items-center gap-1 text-[11px] text-amber-600" title={`${asset.priceFetchMessage || 'Price fetch failed.'} ${getTickerRecommendation(asset.ticker || '', providerForRecommendation)}`}>
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                  Last known value shown
-                </div>
-              )}
-              {!hasFailedPrice && rowRefreshStatus === 'queued_next_window' && (
-                <div className="flex items-center gap-1 text-[11px] text-sky-600" title={asset.priceFetchMessage}>
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Queued for next window
-                </div>
-              )}
-              {!hasFailedPrice && rowRefreshStatus === 'using_cached_close_today' && (
-                <div className="flex items-center gap-1 text-[11px] text-slate-500" title={asset.priceFetchMessage}>
-                  <Check className="h-3.5 w-3.5" />
-                  Using today&apos;s cached close
-                </div>
-              )}
-              {!hasFailedPrice && rowRefreshStatus === 'using_last_saved_price' && (
-                <div className="flex items-center gap-1 text-[11px] text-amber-600" title={asset.priceFetchMessage}>
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                  Using last saved price
-                </div>
-              )}
-              {!hasFailedPrice && rowRefreshStatus === 'blocked_missing_credentials' && (
-                <div className="flex items-center gap-1 text-[11px] text-amber-600" title={asset.priceFetchMessage}>
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                  Setup needed
-                </div>
-              )}
+              <PriceMarker asset={asset} />
             </div>
           );
         },
@@ -727,7 +672,7 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
         },
       }),
     ];
-  }, [baseCurrency, duplicateAsset, getConvertedValue, getDisplayCurrency, handleRefreshRow, onEditAsset, openRowMenuId, rates, refreshFailedPrices, refreshingRowIds, removeAsset, user?.displayName, user?.email]);
+  }, [baseCurrency, duplicateAsset, getConvertedValue, getDisplayCurrency, handleRefreshRow, onEditAsset, openRowMenuId, rates, refreshingRowIds, removeAsset, user?.displayName, user?.email]);
 
   const canadaAssets = useMemo(
     () => filteredAssets.filter((asset) => getAssetCountryForFilter(asset) === 'Canada'),
@@ -737,46 +682,6 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
     () => filteredAssets.filter((asset) => asset.country === 'India'),
     [filteredAssets],
   );
-  const failedAssets = useMemo(
-    () => filteredAssets.filter((asset) => hasActionablePriceFailure(asset)),
-    [filteredAssets],
-  );
-  const queuedAssets = useMemo(
-    () => filteredAssets.filter((asset) => getBulkRefreshRowStatus(asset) === 'queued_next_window'),
-    [filteredAssets],
-  );
-  const manualAssets = useMemo(
-    () => filteredAssets.filter((asset) => !isLivePricingAsset(asset)),
-    [filteredAssets],
-  );
-  const globalFailedAssets = useMemo(
-    () => assets.filter((asset) => hasActionablePriceFailure(asset)),
-    [assets],
-  );
-  const globalManualAssets = useMemo(
-    () => assets.filter((asset) => !isLivePricingAsset(asset)),
-    [assets],
-  );
-  const globalMarketLinkedAssets = useMemo(
-    () => assets.filter((asset) => isLivePricingAsset(asset)),
-    [assets],
-  );
-  const statsModalAssets = statsModal.type === 'failed'
-    ? globalFailedAssets
-    : statsModal.type === 'manual'
-      ? globalManualAssets
-      : assets;
-  const statsModalTitle = statsModal.type === 'failed'
-    ? 'Price Rows Needing Attention'
-    : statsModal.type === 'manual'
-      ? 'Manual Pricing Rows'
-      : 'All Portfolio Rows';
-  const statsModalDescription = statsModal.type === 'failed'
-    ? 'These rows still need attention. Queued refreshes waiting for the next Massive window are excluded from this count.'
-    : statsModal.type === 'manual'
-      ? 'These rows are set to manual pricing and will not use ticker refreshes.'
-      : 'These are all rows in the portfolio. Bulk refresh operates on all market-linked rows, not just the filtered view.';
-
   const canadaTable = useReactTable<Asset>({
     data: canadaAssets,
     columns,
@@ -817,7 +722,7 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={refreshPrices} disabled={isRefreshing} className="hidden sm:flex items-center gap-2">
             <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-            Refresh Rates
+            Refresh prices
           </Button>
           <Button onClick={onAddAsset} className="bg-[#00875A] hover:bg-[#007A51] text-white rounded-lg shrink-0 px-4">
             <Plus className="h-4 w-4 sm:mr-2" />
@@ -826,6 +731,7 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
         </div>
       </div>
 
+      {!isSampleMode && <PriceFreshness onEditAsset={onEditAsset} />}
       {!isSampleMode && <HouseholdPendingNote emails={membersWaitingToJoin} />}
 
       <section aria-label="Holdings totals" className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-950">
@@ -855,7 +761,6 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
 
       <div className="flex flex-col gap-4">
         <div className="rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-950">
-          <div className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(360px,0.8fr)]">
             <div className="space-y-5">
               <div className="space-y-2">
                 <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500 dark:text-slate-400">Search</p>
@@ -943,56 +848,6 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
               )}
             </div>
 
-            <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-950">
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <RefreshCw className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-                  <p className="text-xs font-semibold uppercase tracking-[0.24em] text-slate-500 dark:text-slate-400">Data Freshness</p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-                    safeBulkRefreshState.status === 'queued'
-                      ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
-                      : safeBulkRefreshState.status === 'partial'
-                        ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                        : safeBulkRefreshState.status === 'running'
-                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                          : 'bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300'
-                  }`}>
-                    {safeBulkRefreshState.status === 'running' && <RefreshCw className="h-3 w-3 animate-spin" />}
-                    {formatBulkRefreshStatusLabel(safeBulkRefreshState.status)}
-                  </span>
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-3">
-                <StatPill label="Total Assets" value={String(assets.length)} onClick={() => setStatsModal({ type: 'rows', open: true })} />
-                <StatPill label="Manual Entries" value={String(globalManualAssets.length)} onClick={() => setStatsModal({ type: 'manual', open: true })} />
-                <StatPill label="Needs Review" value={String(globalFailedAssets.length)} tone={globalFailedAssets.length > 0 ? 'warning' : 'neutral'} onClick={() => setStatsModal({ type: 'failed', open: true })} />
-              </div>
-
-              <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                <RefreshMetricCard label="Tracked Assets" value={String(globalMarketLinkedAssets.length)} tone="neutral" />
-                <RefreshMetricCard label="Fresh Data" value={String(safeBulkRefreshState.counts.updatedNow)} tone="positive" />
-                <RefreshMetricCard label="Queued" value={String(safeBulkRefreshState.counts.queued)} tone="info" />
-                <RefreshMetricCard label="Action Needed" value={String(safeBulkRefreshState.counts.needsAttention)} tone="warning" />
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50 px-4 py-3 dark:bg-slate-900">
-                <p className="text-sm text-slate-500 dark:text-slate-400">
-                  {safeBulkRefreshState.queues.length > 0
-                    ? buildCompactRefreshSummary(safeBulkRefreshState)
-                    : 'All tracked assets are up to date. Use the control center for detailed queue and issue breakdowns.'}
-                  {queuedAssets.length > 0 && (
-                    <span className="ml-1 text-sky-600 dark:text-sky-400">{queuedAssets.length} row{queuedAssets.length === 1 ? '' : 's'} queued.</span>
-                  )}
-                </p>
-                <Button variant="outline" size="sm" className="rounded-full" onClick={() => setRefreshCenterOpen(true)}>
-                  Control Center
-                </Button>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
 
@@ -1125,11 +980,11 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
                             <button
                               type="button"
                               onClick={() => setTickerRepairAsset(asset)}
-                              className={`mt-1 inline-flex items-center gap-1 text-xs font-medium ${hasActionablePriceFailure(asset) ? 'text-amber-600' : 'text-slate-500'}`}
-                              title={hasActionablePriceFailure(asset) ? asset.priceFetchMessage || 'Price fetch failed.' : isGoldAsset(asset) ? 'Adjust system gold pricing settings' : 'Check or update ticker/provider'}
+                              className={`mt-1 inline-flex items-center gap-1 text-xs font-medium ${getPriceStatus(asset).problem ? 'text-amber-600' : 'text-slate-500'}`}
+                              title={getPriceStatus(asset).problem?.title ?? (isGoldAsset(asset) ? 'Adjust system gold pricing settings' : 'Check or update ticker/provider')}
                             >
-                              {hasActionablePriceFailure(asset) ? <AlertTriangle className="h-3.5 w-3.5" /> : null}
-                              {getPricingActionLabel(asset)}
+                              {getPriceStatus(asset).problem ? <AlertTriangle className="h-3.5 w-3.5" /> : null}
+                              {getPriceStatus(asset).problem?.fix ?? getPricingActionLabel(asset)}
                             </button>
                             {((!isGoldAsset(asset) && asset.ticker) || asset.connectedProvider === 'splitwise') ? (
                               <button
@@ -1167,6 +1022,7 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
                     <div>
                       <div className="text-slate-500">{showsAsDebt ? 'Current Balance per Unit' : 'Current Price'}</div>
                       <div className={showsAsDebt ? 'font-medium text-red-500' : ''}>{asset.currentPrice ? formatCurrency(currentPrice, displayCurrency) : '-'}</div>
+                      <PriceMarker asset={asset} />
                     </div>
                     <div>
                       <div className="text-slate-500">{showsAsDebt ? 'Current Debt' : 'Current Total'}</div>
@@ -1209,204 +1065,8 @@ export function Ledger({ onEditAsset, onAddAsset }: { onEditAsset?: (asset: Asse
         }}
       />
 
-      <Dialog open={refreshCenterOpen} onOpenChange={setRefreshCenterOpen}>
-        <DialogHeader>
-          <DialogTitle>Refresh Control Center</DialogTitle>
-          <DialogDescription>
-            Dashboard data freshness overview. Refresh covers all tracked assets, not just the current filtered view.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-              <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${
-                safeBulkRefreshState.status === 'queued'
-                  ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300'
-                  : safeBulkRefreshState.status === 'partial'
-                    ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                    : safeBulkRefreshState.status === 'running'
-                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                      : 'bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300'
-              }`}>
-                {safeBulkRefreshState.status === 'running' && <RefreshCw className="h-3 w-3 animate-spin" />}
-                {formatBulkRefreshStatusLabel(safeBulkRefreshState.status)}
-              </span>
-              <span>
-                {safeBulkRefreshState.queues.length > 0
-                  ? buildCompactRefreshSummary(safeBulkRefreshState)
-                  : 'All providers are idle.'}
-              </span>
-            </div>
-            <Button variant="outline" size="sm" onClick={refreshPrices} disabled={isRefreshing}>
-              <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-              Refresh Now
-            </Button>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            <RefreshMetricCard label="Tracked Assets" value={String(globalMarketLinkedAssets.length)} tone="neutral" />
-            <RefreshMetricCard label="Fresh Data" value={String(safeBulkRefreshState.counts.updatedNow)} tone="positive" />
-            <RefreshMetricCard label="Using Cached Close" value={String(safeBulkRefreshState.counts.usingCachedClose)} tone="neutral" />
-            <RefreshMetricCard label="Queued" value={String(safeBulkRefreshState.counts.queued)} tone="info" />
-            <RefreshMetricCard label="Action Needed" value={String(safeBulkRefreshState.counts.needsAttention)} tone="warning" />
-            <RefreshMetricCard label="Manual Entries" value={String(globalManualAssets.length)} tone="neutral" />
-          </div>
-
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
-              <div className="mb-3 flex items-center gap-2">
-                <RefreshCw className="h-3.5 w-3.5 text-slate-500" />
-                <div className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500 dark:text-slate-400">Provider Queues</div>
-              </div>
-              <div className="mt-2 text-sm text-slate-600 dark:text-slate-300">
-                {safeBulkRefreshState.queues.length > 0
-                  ? safeBulkRefreshState.queues.map((queue) => (
-                      <div key={queue.provider} className="mb-2 flex items-start justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-950">
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <Clock className="h-3.5 w-3.5 text-sky-500" />
-                            <div className="font-medium text-slate-900 dark:text-slate-100">{queue.provider === 'massive' ? 'Massive' : 'Alpha Vantage'}</div>
-                          </div>
-                          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                            {queue.pendingRows} asset{queue.pendingRows === 1 ? '' : 's'} ({queue.pendingRequests} request{queue.pendingRequests === 1 ? '' : 's'})
-                          </div>
-                        </div>
-                        <div className="text-xs font-medium text-sky-700 dark:text-sky-300">
-                          {queue.nextRunAt ? `Next: ${formatQueueTime(queue.nextRunAt)}` : 'Waiting'}
-                        </div>
-                      </div>
-                    ))
-                  : (
-                    <div className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                      No provider queues waiting. All eligible assets are fresh.
-                    </div>
-                  )}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
-              <div className="mb-3 flex items-center gap-2">
-                <AlertTriangle className="h-3.5 w-3.5 text-slate-500" />
-                <div className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500 dark:text-slate-400">Issues</div>
-              </div>
-              <div className="mt-2 space-y-2">
-                {safeBulkRefreshState.issues.length > 0 ? (
-                  safeBulkRefreshState.issues.map((issue) => (
-                    <div key={issue.key} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-slate-950">
-                      <div className="flex items-center gap-2">
-                        {issue.tone === 'rose' ? <XCircle className="h-3.5 w-3.5 text-rose-500" />
-                          : issue.tone === 'amber' ? <AlertCircle className="h-3.5 w-3.5 text-amber-500" />
-                          : <AlertTriangle className="h-3.5 w-3.5 text-slate-400" />}
-                        <div className="text-sm text-slate-700 dark:text-slate-200">{issue.label}</div>
-                      </div>
-                      <span className={getIssueBadgeClass(issue.tone)}>{issue.count}</span>
-                    </div>
-                  ))
-                ) : (
-                  <div className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                    No issues. All tracked assets are up to date.
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      </Dialog>
-
-      <Dialog open={statsModal.open} onOpenChange={(open) => setStatsModal((current) => ({ ...current, open }))}>
-        <DialogHeader>
-          <DialogTitle>{statsModalTitle}</DialogTitle>
-          <DialogDescription>{statsModalDescription}</DialogDescription>
-        </DialogHeader>
-        <div className="max-h-[65vh] space-y-3 overflow-y-auto pr-1">
-          {statsModalAssets.length ? (
-            statsModalAssets.map((asset) => {
-              const isRowRefreshing = refreshingRowIds.includes(asset.id);
-              const supportsTickerPricing = showsTickerManagement(asset);
-              return (
-                <div key={asset.id} className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{asset.name}</div>
-                      <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        {getCanonicalAssetClass(asset.assetClass)} • {asset.owner} • {asset.country}
-                        {shouldDisplayTicker(asset) && asset.ticker ? ` • ${asset.ticker}` : ''}
-                      </div>
-                      <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                        {isLivePricingAsset(asset) ? (
-                          hasActionablePriceFailure(asset)
-                            ? <span className="text-amber-600">{getVisiblePriceFetchMessage(asset, priceProviderSettings)}</span>
-                            : isQueuedAsset(asset)
-                              ? <span className="text-sky-600">{asset.priceFetchMessage}</span>
-                              : getBulkRefreshRowStatus(asset) === 'using_cached_close_today'
-                                ? <span className="text-slate-500">{asset.priceFetchMessage}</span>
-                                : getBulkRefreshRowStatus(asset) === 'using_last_saved_price' || getBulkRefreshRowStatus(asset) === 'blocked_missing_credentials'
-                                  ? <span className="text-amber-600">{asset.priceFetchMessage}</span>
-                              : 'Live price enabled'
-                        ) : 'Manual pricing'}
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {supportsTickerPricing ? (
-                        <>
-                          <Button variant="outline" size="sm" onClick={() => setTickerRepairAsset(asset)}>
-                            {getPricingActionLabel(asset)}
-                          </Button>
-                          {!isGoldAsset(asset) && asset.ticker ? (
-                            <Button variant="outline" size="sm" onClick={() => void handleRefreshRow(asset.id)} disabled={isRowRefreshing}>
-                              <RefreshCw className={`mr-2 h-3.5 w-3.5 ${isRowRefreshing ? 'animate-spin' : ''}`} />
-                              Refresh row
-                            </Button>
-                          ) : null}
-                        </>
-                      ) : null}
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setStatsModal((current) => ({ ...current, open: false }));
-                          onEditAsset?.(asset);
-                        }}
-                      >
-                        <Edit className="mr-2 h-3.5 w-3.5" />
-                        Edit
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-              No rows match this summary right now.
-            </div>
-          )}
-        </div>
-      </Dialog>
     </div>
   );
-}
-
-function getVisiblePriceFetchMessage(asset: Asset, priceProviderSettings: { alphaVantageApiKey: string; finnhubApiKey: string; primaryProvider: string; secondaryProvider: string }) {
-  const rawMessage = asset.priceFetchMessage || 'Price fetch failed.';
-
-  if (
-    asset.preferredPriceProvider === 'alphavantage' &&
-    !priceProviderSettings.alphaVantageApiKey?.trim() &&
-    rawMessage.toLowerCase().includes('missing alpha vantage api key')
-  ) {
-    return 'Saved provider Alpha Vantage is not configured. Refresh row will use Yahoo fallback.';
-  }
-
-  if (
-    asset.preferredPriceProvider === 'finnhub' &&
-    !priceProviderSettings.finnhubApiKey?.trim() &&
-    rawMessage.toLowerCase().includes('missing finnhub api key')
-  ) {
-    return 'Saved provider Finnhub is not configured. Refresh row will use Yahoo fallback.';
-  }
-
-  return rawMessage;
 }
 
 function LedgerTotal({ label, value, detail, tone = 'neutral' }: {
@@ -1504,23 +1164,6 @@ function AssetClassFilterChip({
   );
 }
 
-function StatPill({ label, value, tone = 'neutral', onClick }: React.PropsWithChildren<{ label: string; value: string; tone?: 'neutral' | 'warning'; onClick?: () => void }>) {
-  const toneBorder = tone === 'warning' ? 'border-amber-200 dark:border-amber-800 hover:border-amber-300 dark:hover:border-amber-700' : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700';
-  const toneValue = tone === 'warning' ? 'text-amber-700 dark:text-amber-300' : 'text-slate-900 dark:text-slate-100';
-  const toneBg = tone === 'warning' ? 'bg-amber-50 dark:bg-amber-950/20' : 'bg-white dark:bg-slate-950';
-
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded-2xl border ${toneBorder} ${toneBg} px-4 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-900`}
-    >
-      <div className="text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">{label}</div>
-      <div className={`mt-1 text-xl font-semibold ${toneValue}`}>{value}</div>
-    </button>
-  );
-}
-
 function ClassTotalRow({ group, columnsLength }: { key?: React.Key; group: LedgerDisplayGroup; columnsLength: number }) {
   const toneClasses = getAssetToneClasses(group.rows[0]?.original);
 
@@ -1584,38 +1227,6 @@ function MobileClassTotalCard({ group }: { key?: React.Key; group: LedgerDisplay
   );
 }
 
-function RefreshMetricCard({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: string;
-  tone: 'neutral' | 'positive' | 'info' | 'warning';
-}) {
-  const [icon, bgClass, toneClass] = tone === 'positive'
-    ? [CheckCircle2, 'bg-emerald-50 dark:bg-emerald-950/30', 'text-emerald-700 dark:text-emerald-300']
-    : tone === 'info'
-      ? [Clock, 'bg-sky-50 dark:bg-sky-950/30', 'text-sky-700 dark:text-sky-300']
-      : tone === 'warning'
-        ? [AlertCircle, 'bg-amber-50 dark:bg-amber-950/30', 'text-amber-700 dark:text-amber-300']
-        : [Database, 'bg-slate-50 dark:bg-slate-900', 'text-slate-900 dark:text-slate-100'];
-
-  const Icon = icon;
-
-  return (
-    <div className={`flex items-center gap-3 rounded-2xl border border-slate-200 ${bgClass} px-4 py-3 dark:border-slate-800`}>
-      <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tone === 'neutral' ? 'bg-white dark:bg-slate-800' : 'bg-white/70 dark:bg-slate-800/70'} shadow-sm`}>
-        <Icon className={`h-4 w-4 ${toneClass}`} />
-      </div>
-      <div className="min-w-0">
-        <div className="text-xs font-medium text-slate-500 dark:text-slate-400">{label}</div>
-        <div className={`mt-0.5 text-lg font-semibold ${toneClass}`}>{value}</div>
-      </div>
-    </div>
-  );
-}
-
 function MetricTile({ label, value, tone = 'neutral' }: { label: string; value: string; tone?: 'neutral' | 'positive' | 'negative' }) {
   const toneClass = tone === 'positive' ? 'text-emerald-600' : tone === 'negative' ? 'text-red-600' : 'text-slate-900 dark:text-slate-100';
   return (
@@ -1624,143 +1235,6 @@ function MetricTile({ label, value, tone = 'neutral' }: { label: string; value: 
       <div className={`mt-1 text-sm font-semibold ${toneClass}`}>{value}</div>
     </div>
   );
-}
-
-type NormalizedBulkRefreshState = {
-  status: 'idle' | 'running' | 'queued' | 'completed' | 'partial';
-  counts: {
-    eligibleMarketLinked: number;
-    updatedNow: number;
-    usingCachedClose: number;
-    queued: number;
-    skippedManual: number;
-    blockedBySetup: number;
-    needsAttention: number;
-  };
-  queues: Array<{
-    provider: 'massive' | 'alphavantage';
-    pendingRequests: number;
-    pendingRows: number;
-    nextRunAt: number | null;
-  }>;
-  issues: Array<{
-    key: string;
-    label: string;
-    count: number;
-    tone: 'sky' | 'amber' | 'rose' | 'emerald' | 'slate';
-  }>;
-};
-
-function normalizeBulkRefreshState(state: unknown): NormalizedBulkRefreshState {
-  const candidate = (state && typeof state === 'object') ? state as Record<string, unknown> : {};
-  const rawCounts = (candidate.counts && typeof candidate.counts === 'object') ? candidate.counts as Record<string, unknown> : {};
-  const rawQueues = Array.isArray(candidate.queues) ? candidate.queues : [];
-  const rawIssues = Array.isArray(candidate.issues) ? candidate.issues : [];
-  const queues: NormalizedBulkRefreshState['queues'] = rawQueues
-    .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object')
-    .map((entry) => ({
-      provider: entry.provider === 'alphavantage' ? 'alphavantage' : 'massive',
-      pendingRequests: typeof entry.pendingRequests === 'number' ? entry.pendingRequests : 0,
-      pendingRows: typeof entry.pendingRows === 'number' ? entry.pendingRows : 0,
-      nextRunAt: typeof entry.nextRunAt === 'number' ? entry.nextRunAt : null,
-    }));
-  const issues: NormalizedBulkRefreshState['issues'] = rawIssues
-    .filter((entry): entry is Record<string, unknown> => Boolean(entry) && typeof entry === 'object')
-    .map((entry) => ({
-      key: typeof entry.key === 'string' ? entry.key : crypto.randomUUID(),
-      label: typeof entry.label === 'string' ? entry.label : 'Refresh issue',
-      count: typeof entry.count === 'number' ? entry.count : 0,
-      tone:
-        entry.tone === 'sky' || entry.tone === 'amber' || entry.tone === 'rose' || entry.tone === 'emerald'
-          ? entry.tone
-          : 'slate',
-    }));
-
-  return {
-    status: candidate.status === 'running' || candidate.status === 'queued' || candidate.status === 'completed' || candidate.status === 'partial'
-      ? candidate.status
-      : 'idle',
-    counts: {
-      eligibleMarketLinked: typeof rawCounts.eligibleMarketLinked === 'number' ? rawCounts.eligibleMarketLinked : 0,
-      updatedNow: typeof rawCounts.updatedNow === 'number' ? rawCounts.updatedNow : 0,
-      usingCachedClose: typeof rawCounts.usingCachedClose === 'number' ? rawCounts.usingCachedClose : 0,
-      queued: typeof rawCounts.queued === 'number' ? rawCounts.queued : 0,
-      skippedManual: typeof rawCounts.skippedManual === 'number' ? rawCounts.skippedManual : 0,
-      blockedBySetup: typeof rawCounts.blockedBySetup === 'number' ? rawCounts.blockedBySetup : 0,
-      needsAttention: typeof rawCounts.needsAttention === 'number' ? rawCounts.needsAttention : 0,
-    },
-    queues,
-    issues,
-  };
-}
-
-function formatBulkRefreshStatusLabel(status: 'idle' | 'running' | 'queued' | 'completed' | 'partial') {
-  switch (status) {
-    case 'running':
-      return 'Refreshing';
-    case 'queued':
-      return 'Queued';
-    case 'completed':
-      return 'Up to Date';
-    case 'partial':
-      return 'Needs Refresh';
-    default:
-      return 'Ready';
-  }
-}
-
-function getIssueBadgeClass(tone: 'sky' | 'amber' | 'rose' | 'emerald' | 'slate') {
-  switch (tone) {
-    case 'sky':
-      return 'inline-flex rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300';
-    case 'amber':
-      return 'inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:bg-amber-950/60 dark:text-amber-300';
-    case 'rose':
-      return 'inline-flex rounded-full bg-rose-100 px-2.5 py-1 text-xs font-semibold text-rose-700 dark:bg-rose-950/60 dark:text-rose-300';
-    case 'emerald':
-      return 'inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300';
-    default:
-      return 'inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-900 dark:text-slate-300';
-  }
-}
-
-function buildCompactRefreshSummary(state: NormalizedBulkRefreshState) {
-  if (state.queues.length === 0) {
-    return 'No provider queues are waiting right now.';
-  }
-
-  return state.queues
-    .map((queue) => {
-      const providerLabel = queue.provider === 'massive' ? 'Massive' : 'Alpha Vantage';
-      const timing = queue.nextRunAt ? ` at ${formatQueueTime(queue.nextRunAt)}` : '';
-      return `${providerLabel} has ${queue.pendingRows} queued row${queue.pendingRows === 1 ? '' : 's'}${timing}`;
-    })
-    .join(' • ');
-}
-
-function isQueuedAsset(asset: Asset) {
-  return getBulkRefreshRowStatus(asset) === 'queued_next_window';
-}
-
-function hasActionablePriceFailure(asset: Asset) {
-  return getBulkRefreshRowStatus(asset) === 'failed_actionable';
-}
-
-function isQueuedPriceMessage(message?: string) {
-  return Boolean(
-    message &&
-    (
-      message.toLowerCase().includes('queued for the next massive refresh window') ||
-      message.toLowerCase().includes('queued for the next alpha vantage daily close window')
-    ),
-  );
-}
-
-function formatQueueTime(timestamp: number) {
-  return new Date(timestamp).toLocaleTimeString([], {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
 }
 
 function CountryTableSection({

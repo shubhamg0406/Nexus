@@ -1,0 +1,158 @@
+import React, { useMemo, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import type { Asset } from '../store/db';
+import { usePortfolio } from '../store/PortfolioContext';
+import { formatPriceDate, formatPriceTime, getPriceStatus, summarizePrices } from '../lib/priceStatus';
+import { getCurrentPrice, formatCurrency } from '../lib/portfolioMetrics';
+import { TickerRepairModal } from './TickerRepairModal';
+import { Button } from './ui/button';
+import { Dialog, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+
+/** One quiet line about prices. It opens the list of what is behind it. */
+export function PriceFreshness({ onEditAsset }: { onEditAsset?: (asset: Asset) => void }) {
+  const { assets, isRefreshing, priceNote, refreshPrices } = usePortfolio();
+  const [isOpen, setIsOpen] = useState(false);
+  const [repairId, setRepairId] = useState<string | null>(null);
+  // Recomputed on every render on purpose: a price goes out of date without the rows changing.
+  const summary = summarizePrices(assets);
+  const tracked = summary.current.length + summary.older.length + summary.attention.length;
+  const repairAsset = useMemo(() => assets.find((asset) => asset.id === repairId), [assets, repairId]);
+  if (tracked === 0) return null;
+
+  const parts = [
+    isRefreshing ? 'Updating prices…' : summary.checkedAt ? `Prices as of ${formatPriceTime(summary.checkedAt)}` : 'No up-to-date prices yet',
+    summary.older.length > 0 && !isRefreshing ? `${summary.older.length} older` : '',
+  ].filter(Boolean);
+
+  return (
+    <div className="text-sm text-slate-500 dark:text-slate-400">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <button type="button" onClick={() => setIsOpen(true)} className="rounded text-left hover:text-slate-900 hover:underline dark:hover:text-slate-100">
+          {parts.join(' · ')}
+          {summary.attention.length > 0 && (
+            <span className="font-medium text-amber-700 dark:text-amber-300">
+              {' · '}{summary.attention.length} need{summary.attention.length === 1 ? 's' : ''} attention
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => void refreshPrices()}
+          disabled={isRefreshing}
+          aria-label="Refresh prices"
+          title="Refresh prices"
+          className="rounded p-1 hover:text-slate-900 disabled:opacity-50 dark:hover:text-slate-100"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+        </button>
+      </div>
+      {priceNote && <p role="status" className="mt-1">{priceNote}</p>}
+
+      <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <DialogHeader>
+          <DialogTitle>Prices</DialogTitle>
+          <DialogDescription>
+            {summary.current.length} of {tracked} holdings have the latest price from their market.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="max-h-[70vh] space-y-6 overflow-y-auto pr-1">
+          {summary.attention.length > 0 && (
+            <PriceGroup title="Need attention">
+              {summary.attention.map((asset) => {
+                const problem = getPriceStatus(asset).problem;
+                return (
+                  <PriceRow key={asset.id} asset={asset} detail={problem?.title}>
+                    <Button variant="outline" size="sm" onClick={() => { setIsOpen(false); setRepairId(asset.id); }}>
+                      {problem?.fix}
+                    </Button>
+                  </PriceRow>
+                );
+              })}
+            </PriceGroup>
+          )}
+          {summary.older.length > 0 && (
+            <PriceGroup title="Older prices" hint="Nothing to do here. Nexus tries these again by itself.">
+              {summary.older.map((asset) => <PriceRow key={asset.id} asset={asset} />)}
+            </PriceGroup>
+          )}
+          {summary.attention.length + summary.older.length === 0 && (
+            <p className="text-sm text-slate-500 dark:text-slate-400">Every price is up to date.</p>
+          )}
+          {summary.manual.length > 0 && (
+            <details>
+              <summary className="cursor-pointer text-sm font-medium text-slate-700 dark:text-slate-200">
+                {summary.manual.length} valued by hand
+              </summary>
+              <ul className="mt-2 divide-y divide-slate-200 dark:divide-slate-800">
+                {summary.manual.map((asset) => (
+                  <PriceRow key={asset.id} asset={asset} hideDate>
+                    {onEditAsset && (
+                      <Button variant="outline" size="sm" onClick={() => { setIsOpen(false); onEditAsset(asset); }}>Edit</Button>
+                    )}
+                  </PriceRow>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      </Dialog>
+
+      <TickerRepairModal asset={repairAsset} open={Boolean(repairAsset)} onOpenChange={(open) => { if (!open) setRepairId(null); }} />
+    </div>
+  );
+}
+
+function PriceGroup({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <section aria-label={title}>
+      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">{title}</h3>
+      {hint && <p className="text-sm text-slate-500 dark:text-slate-400">{hint}</p>}
+      <ul className="mt-2 divide-y divide-slate-200 dark:divide-slate-800">{children}</ul>
+    </section>
+  );
+}
+
+function PriceRow({ asset, detail, hideDate, children }: {
+  key?: React.Key;
+  asset: Asset;
+  detail?: string;
+  hideDate?: boolean;
+  children?: React.ReactNode;
+}) {
+  const price = asset.currentPrice != null ? formatCurrency(getCurrentPrice(asset), asset.currency) : 'No price yet';
+  return (
+    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+      <div className="min-w-0">
+        <div className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">{asset.name}</div>
+        <div className="text-xs text-slate-500 dark:text-slate-400">{[asset.ticker, asset.owner].filter(Boolean).join(' · ')}</div>
+        {detail && <div className="mt-0.5 text-xs text-amber-700 dark:text-amber-300">{detail}</div>}
+      </div>
+      <div className="flex shrink-0 items-center justify-between gap-4">
+        <div className="text-xs tabular-nums sm:text-right text-slate-500 dark:text-slate-400">
+          <div className="text-sm text-slate-900 dark:text-slate-100">{price}</div>
+          {!hideDate && asset.currentPrice != null && <PriceAge asset={asset} />}
+        </div>
+        {children}
+      </div>
+    </li>
+  );
+}
+
+function PriceAge({ asset }: { asset: Asset }) {
+  const date = formatPriceDate(asset);
+  return <div>{date ? `Price from ${date}` : 'Date unknown'}</div>;
+}
+
+/** The one marker a holding carries when its price is not the latest. */
+export function PriceMarker({ asset }: { asset: Asset }) {
+  const { state, problem } = getPriceStatus(asset);
+  if (state !== 'older' && state !== 'attention') return null;
+  return (
+    <div
+      className={`text-[11px] ${state === 'attention' ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'}`}
+      title={problem?.title}
+    >
+      {asset.currentPrice != null ? <PriceAge asset={asset} /> : 'No price yet'}
+    </div>
+  );
+}

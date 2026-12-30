@@ -15,6 +15,7 @@ import {
   type ImportPreview,
   type NexusExportData,
 } from '../lib/dataPortability';
+import { PriceSheetCard } from './PriceSheetCard';
 import { GoogleDriveSync } from './GoogleDriveSync';
 import { useSampleMode } from '../lib/samplePortfolio';
 import { SyncHistoryPanel } from './SyncHistoryPanel';
@@ -1726,7 +1727,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
               <TrendingUp className="h-5 w-5 text-slate-700 dark:text-slate-300" />
               <CardTitle>Price Updates</CardTitle>
             </div>
-            <CardDescription>Refresh live prices using your configured provider fallback order.</CardDescription>
+            <CardDescription>Nexus updates prices by itself when you open it. Use this to update them now.</CardDescription>
           </div>
           <Button variant="outline" onClick={refreshPrices} disabled={isRefreshing} className="rounded-full">
             <RefreshCw className={`h-4 w-4 mr-2 ${isRefreshing ? 'animate-spin' : ''}`} />
@@ -2592,6 +2593,8 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
               )}
             </div>
           </div>
+
+          <PriceSheetCard />
 
           <SetupHealthCard />
 

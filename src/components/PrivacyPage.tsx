@@ -27,6 +27,7 @@ const SECTIONS: Array<{ title: string; items: string[] }> = [
       'People you invite see the whole portfolio. They see balances from your connected accounts only after you have opened that portfolio yourself.',
       'Vercel runs the server and keeps short-lived request logs that include IP addresses.',
       'Price sources (such as Yahoo Finance and AMFI) receive ticker symbols from the server, without your name or quantities. Exchange rates, gold prices and logos are requested by your browser, so those services see your IP address.',
+      'If you connect Google for prices: Google receives ticker symbols and currency pairs in a sheet in your own Drive, never quantities, values or names. The sign-in lasts about an hour, stays in your browser and is not saved. The prices stay in your browser too.',
       'The AI provider you choose receives your question with a summary of your portfolio, or the screenshot you upload. This happens only when you use those features.',
       'A CAS statement is sent to the parser that this deployment is set up to use, and is not kept by the app.',
       'There are no ads, analytics or tracking scripts, and data is not sold.',
@@ -37,6 +38,7 @@ const SECTIONS: Array<{ title: string; items: string[] }> = [
     items: [
       'Export your holdings at any time in Settings, Data & privacy.',
       'Disconnect Upstox or Splitwise, or remove an AI key, in Settings. The stored token or key is deleted.',
+      'Disconnect Google prices in Settings, Connections. The Nexus Prices sheet stays in your Drive until you delete it, and you can remove the permission in your Google Account.',
       'Delete your account in Settings, Household. This removes your personal portfolio, tokens, keys, AI history and sign-in. A portfolio shared with you stays with its other members; if you were its only owner, one of them becomes the owner.',
     ],
   },

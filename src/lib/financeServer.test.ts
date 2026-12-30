@@ -240,11 +240,42 @@ describe('financeServer refresh policy', () => {
       expect(result).toMatchObject({ price: 44.79, currency: 'CAD', normalizedTicker: 'XGRO.TO' });
     });
 
+    it('passes on the time of the quote, not of the request', async () => {
+      const time = Date.parse('2026-12-24T18:00:00Z');
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+        ok: true, status: 200,
+        json: async () => ({ chart: { result: [{ meta: { regularMarketPrice: 10, currency: 'USD', regularMarketTime: time / 1000 } }] } }),
+      }));
+      expect(await fetchAutoMatchedPrice({ ticker: 'NYSE:TIMED' })).toMatchObject({ price: 10, asOf: time });
+    });
+
+    it.each([
+      ['every listing is unknown', [404, 404], 'not_found'],
+      ['one listing could not be asked', [503, 503, 404], 'temporary'],
+    ])('blames the ticker only when %s', async (_case, statuses, issue) => {
+      const fetchMock = vi.fn();
+      for (const status of statuses) fetchMock.mockResolvedValueOnce({ ok: false, status, json: async () => null });
+      vi.stubGlobal('fetch', fetchMock);
+      expect(await fetchAutoMatchedPrice({ ticker: 'NOWHERE', country: 'Canada', assetClass: 'ETF' })).toMatchObject({ price: null, issue });
+    });
+
     it('reports London pence quotes in pounds', async () => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(chart(12595, 'GBp', 12705)));
       const result = await fetchAutoMatchedPrice({ ticker: 'LON:AZN', country: 'United Kingdom', assetClass: 'Stocks' });
       expect(result).toMatchObject({ price: 125.95, previousClose: 127.05, currency: 'GBP' });
     });
+  });
+
+  it('dates an AMFI price by its NAV day', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true, status: 200,
+      text: async () => 'Scheme Code;A;B;Scheme Name;Plan;Option;Net Asset Value;Date\n900001;-;-;Sample Fund;Direct Plan;Growth;50;28-Dec-2026',
+    }));
+    vi.resetModules(); // The NAV file is cached per module.
+    const fresh = await import('./financeServer');
+    const result = await fresh.fetchAutoMatchedPrice({ ticker: 'AMFI:900001', name: 'Sample Fund', country: 'India', assetClass: 'Mutual Funds' });
+    expect(result.price).toBe(50);
+    expect(new Date(result.asOf!).toISOString()).toBe('2026-12-28T18:00:00.000Z');
   });
 
   describe('exchange safety', () => {

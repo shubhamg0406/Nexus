@@ -3,7 +3,7 @@ import type { User } from 'firebase/auth';
 import type { Asset, AssetClassDef } from '../store/db';
 import type { PortfolioBaseCurrency, PortfolioCurrency, PortfolioDocument, PortfolioMember, PortfolioSummary } from '../store/portfolioHelpers';
 import type { PriceProviderSettings } from '../lib/api';
-import { PortfolioContext, type BulkRefreshRunState, type ImportProgress, type PortfolioContextType } from '../store/PortfolioContext';
+import { PortfolioContext, type ImportProgress, type PortfolioContextType } from '../store/PortfolioContext';
 import type { UserBrokerConnections, UserProviderOverrides } from '../store/userPreferences';
 import { SplitwiseContext, type SplitwiseContextType } from '../store/SplitwiseContext';
 import { ConnectedAccountsContext, type ConnectedAccountsContextType } from '../store/ConnectedAccountsContext';
@@ -40,11 +40,11 @@ const MOCK_PORTFOLIO_ID = 'mock-portfolio';
 
 const MOCK_PORTFOLIO_DOC: PortfolioDocument = {
   assets: [
-    { id: 'asset-1', name: 'VTI', ticker: 'VTI', quantity: 10, costBasis: 2600, currency: 'USD', owner: 'Demo User', country: 'Canada', assetClass: 'US Total Market ETF', autoUpdate: true, currentPrice: 275.5, priceFetchStatus: 'success', priceProvider: 'yahoo' },
-    { id: 'asset-2', name: 'VXUS', ticker: 'VXUS', quantity: 8, costBasis: 900, currency: 'USD', owner: 'Demo User', country: 'Canada', assetClass: 'International Equity ETF', autoUpdate: true, currentPrice: 62.3, priceFetchStatus: 'success', priceProvider: 'yahoo' },
-    { id: 'asset-3', name: 'XIC', ticker: 'XIC:TO', quantity: 15, costBasis: 540, currency: 'CAD', owner: 'Demo User', country: 'Canada', assetClass: 'Canada Equity ETF', autoUpdate: true, currentPrice: 38.2, priceFetchStatus: 'success', priceProvider: 'yahoo' },
-    { id: 'asset-4', name: 'VAB', ticker: 'VAB:TO', quantity: 20, costBasis: 480, currency: 'CAD', owner: 'Demo User', country: 'Canada', assetClass: 'Canadian Bond ETF', autoUpdate: true, currentPrice: 24.1, priceFetchStatus: 'success', priceProvider: 'yahoo' },
-    { id: 'asset-5', name: 'NIFTY 50 ETF', ticker: 'NSE:NIFTY', quantity: 5, costBasis: 1200, currency: 'INR', owner: 'Demo User', country: 'India', assetClass: 'India Index ETF', autoUpdate: true, currentPrice: 255, priceFetchStatus: 'success', priceProvider: 'yahoo' },
+    { id: 'asset-1', name: 'VTI', ticker: 'VTI', quantity: 10, costBasis: 2600, currency: 'USD', owner: 'Demo User', country: 'Canada', assetClass: 'US Total Market ETF', autoUpdate: true, currentPrice: 275.5, priceFetchStatus: 'success', priceProvider: 'yahoo', priceAsOf: Date.now(), priceCheckedAt: Date.now() },
+    { id: 'asset-2', name: 'VXUS', ticker: 'VXUS', quantity: 8, costBasis: 900, currency: 'USD', owner: 'Demo User', country: 'Canada', assetClass: 'International Equity ETF', autoUpdate: true, currentPrice: 62.3, priceFetchStatus: 'success', priceProvider: 'yahoo', priceAsOf: Date.now(), priceCheckedAt: Date.now() },
+    { id: 'asset-3', name: 'XIC', ticker: 'XIC:TO', quantity: 15, costBasis: 540, currency: 'CAD', owner: 'Demo User', country: 'Canada', assetClass: 'Canada Equity ETF', autoUpdate: true, currentPrice: 38.2, priceFetchStatus: 'success', priceProvider: 'yahoo', priceAsOf: Date.now(), priceCheckedAt: Date.now() },
+    { id: 'asset-4', name: 'VAB', ticker: 'VAB:TO', quantity: 20, costBasis: 480, currency: 'CAD', owner: 'Demo User', country: 'Canada', assetClass: 'Canadian Bond ETF', autoUpdate: true, currentPrice: 24.1, priceFetchStatus: 'success', priceProvider: 'yahoo', priceAsOf: Date.now() - 6 * 86_400_000 },
+    { id: 'asset-5', name: 'NIFTY 50 ETF', ticker: 'NSE:NIFTY', quantity: 5, costBasis: 1200, currency: 'INR', owner: 'Demo User', country: 'India', assetClass: 'India Index ETF', autoUpdate: true, currentPrice: 255, priceFetchStatus: 'failed', priceProvider: 'yahoo', priceIssue: 'not_found' },
     { id: 'asset-6', name: 'HDFC Bank', ticker: 'NSE:HDFCBANK', quantity: 3, costBasis: 450, currency: 'INR', owner: 'Demo User', country: 'India', assetClass: 'Stocks', autoUpdate: true, currentPrice: 160, priceFetchStatus: 'success', priceProvider: 'yahoo' },
     { id: 'asset-7', name: 'Emergency Fund', quantity: 1, costBasis: 10000, currency: 'CAD', owner: 'Demo User', country: 'Canada', assetClass: 'Cash', autoUpdate: false, currentPrice: 10000, priceFetchStatus: 'success' },
     { id: 'asset-8', name: 'Chequing Account', quantity: 1, costBasis: 3500, currency: 'CAD', owner: 'Partner', country: 'Canada', assetClass: 'Cash', autoUpdate: false, currentPrice: 3500, priceFetchStatus: 'success' },
@@ -84,11 +84,6 @@ const MOCK_SUMMARIES: PortfolioSummary[] = [
   { id: `${MOCK_PORTFOLIO_ID}-personal`, name: 'My Portfolio', ownerEmail: 'demo@nexus.local', isPersonal: true },
 ];
 
-const EMPTY_BULK_REFRESH: BulkRefreshRunState = {
-  status: 'idle', startedAt: null, completedAt: null,
-  counts: { eligibleMarketLinked: 0, updatedNow: 0, usingCachedClose: 0, queued: 0, skippedManual: 0, blockedBySetup: 0, needsAttention: 0 },
-  queues: [], issues: [],
-};
 const EMPTY_PROGRESS: ImportProgress = { visible: false, current: 0, total: 0, message: '' };
 /** Units per US dollar, the same shape the live rate sources return. */
 const MOCK_RATES: Record<string, number> = { USD: 1, CAD: 1.37, INR: 84 };
@@ -96,6 +91,7 @@ const noop = async () => {};
 
 export function MockApp() {
   const [user, setUser] = useState<User | null>(MOCK_USER);
+  const [sheetConnected, setSheetConnected] = useState(false);
   const [portfolio, setPortfolio] = useState<PortfolioDocument>(MOCK_PORTFOLIO_DOC);
   const [activePortfolioId, setActivePortfolioIdState] = useState<string | null>(MOCK_PORTFOLIO_ID);
   const [userProviderOverrides, setUserProviderOverrides] = useState<UserProviderOverrides>(DEFAULT_USER_PROVIDER_OVERRIDES);
@@ -219,7 +215,6 @@ export function MockApp() {
     },
     refreshAsset: noop,
     refreshPrices: noop,
-    refreshFailedPrices: noop,
     importAssets: async (assets) => {
       setPortfolio((prev) => ({ ...prev, assets }));
     },
@@ -248,14 +243,14 @@ export function MockApp() {
     inviteMember: noop,
     removeMember: noop,
     isRefreshing: false,
-    refreshQueue: { pending: 0, nextRunAt: null, provider: null },
-    bulkRefreshState: EMPTY_BULK_REFRESH,
+    priceNote: null,
+    priceSheet: { status: sheetConnected ? 'connected' : 'off', url: null, connect: async () => setSheetConnected(true), disconnect: () => setSheetConnected(false) },
     isPortfolioLoading: false,
     hasAccess: true,
     accessError: null,
     importProgress: EMPTY_PROGRESS,
     setImportProgress: () => {},
-  }), [mergedAssets, portfolio, activePortfolioId, currentUserRole, userProviderOverrides, userBrokerConnections]);
+  }), [mergedAssets, portfolio, activePortfolioId, currentUserRole, userProviderOverrides, userBrokerConnections, sheetConnected]);
 
   const MockMainApp = lazy(() => import('../App').then((m) => ({ default: m.MainApp })));
 
