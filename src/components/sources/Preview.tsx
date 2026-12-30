@@ -6,7 +6,7 @@ import type { HoldingChange, UpdateAnswers } from '../../lib/holdingsUpdate';
 import { getPlatform } from '../../lib/platforms';
 import type { HoldingsUndo, NewMoney, Person, SourceRecord } from '../../lib/sources';
 import type { AccountKind, Statement } from '../../lib/statements/types';
-import { Answers, formatMoney, formatQuantity, MainButton, messageOf, Notice, Panel, PlainButton, Step } from './parts';
+import { Answers, CanadianValue, formatMoney, formatQuantity, MainButton, messageOf, Notice, Panel, PlainButton, Step } from './parts';
 
 const KIND_LABELS: Partial<Record<AccountKind, string>> = { NON_REGISTERED: 'Non-registered' };
 const kindLabel = (kind: AccountKind) => KIND_LABELS[kind] ?? kind;
@@ -34,6 +34,7 @@ function ChangeRow({ change, isDone, children }: { key?: React.Key; change: Hold
           {isRemoval && <p className="text-sm text-slate-500 dark:text-slate-400">{isDone ? 'Was' : 'Now'} {show(before)}</p>}
           {difference !== 0 && <p className="text-sm text-slate-500 dark:text-slate-400">{difference > 0 ? '+' : '−'}{formatQuantity(Math.abs(difference))}</p>}
           {kind === 'added' && !isMoney && amount(after) > 0 && <p className="text-sm text-slate-500 dark:text-slate-400">{formatMoney(amount(after), asset.currency)}</p>}
+          {(isMoney || kind === 'added') && <CanadianValue value={amount(after ?? before)} currency={asset.currency} />}
         </div>
       </div>
       {children}

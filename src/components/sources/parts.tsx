@@ -1,4 +1,6 @@
 import React from 'react';
+import { convertAmount } from '../../lib/portfolioMetrics';
+import { usePortfolio } from '../../store/PortfolioContext';
 import { ChevronLeft } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/button';
@@ -98,5 +100,14 @@ export function Steps({ steps }: { steps: string[] }) {
 }
 
 export const formatQuantity = (value: number) => value.toLocaleString('en-CA', { maximumFractionDigits: 6 });
-export const formatMoney = (value: number, currency: string) => value.toLocaleString('en-CA', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' });
+/** "$" is Canadian; U.S. dollars are written US$. */
+export const formatMoney = (value: number, currency: string) => value.toLocaleString('en-CA', { style: 'currency', currency });
+
+/** What U.S. dollars are worth in Canadian ones, under the amount itself. */
+export function CanadianValue({ value, currency }: { value: number; currency: string }) {
+  const { rates } = usePortfolio();
+  if (currency !== 'USD' || !value) return null;
+  const canadian = convertAmount(value, 'USD', 'CAD', rates);
+  return Number.isFinite(canadian) ? <p className="text-sm text-slate-500 dark:text-slate-400">{formatMoney(canadian, 'CAD')} CAD</p> : null;
+}
 export const messageOf = (error: unknown) => (error instanceof Error && error.message ? error.message : 'Something went wrong. Please try again.');

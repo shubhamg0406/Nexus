@@ -5,7 +5,7 @@ import type { HoldingChange } from '../../lib/holdingsUpdate';
 import { getPlatform, PLATFORMS } from '../../lib/platforms';
 import type { Person, SourceRecord } from '../../lib/sources';
 import { getCurrentTotal } from '../../lib/portfolioMetrics';
-import { Field, FIELD, formatMoney, MainButton, messageOf, Notice, Panel, PlainButton, Step } from './parts';
+import { CanadianValue, Field, FIELD, formatMoney, MainButton, messageOf, Notice, Panel, PlainButton, Step } from './parts';
 
 /** Says for several holdings at once which platform they are on. */
 export function PlatformStep({ person, holdings, source, onBack, onSaved }: { person: Person; holdings: Asset[]; source: SourceRecord; onBack: () => void; onSaved: (note: string) => void }) {
@@ -51,7 +51,7 @@ export function PlatformStep({ person, holdings, source, onBack, onSaved }: { pe
           <label key={asset.id} className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2">
             <input type="checkbox" className="h-5 w-5 shrink-0 accent-[#1f6f50]" checked={chosen.has(asset.id)} onChange={() => toggle(asset.id)} />
             <span className="min-w-0 flex-1"><span className="block break-words font-medium">{asset.name}</span><span className="text-sm text-slate-500 dark:text-slate-400">{asset.assetClass}</span></span>
-            <span className="shrink-0 tabular-nums">{formatMoney(getCurrentTotal(asset), asset.currency)}</span>
+            <div className="shrink-0 text-right tabular-nums">{formatMoney(getCurrentTotal(asset), asset.currency)}<CanadianValue value={getCurrentTotal(asset)} currency={asset.currency} /></div>
           </label>
         ))}
       </Panel>

@@ -65,24 +65,39 @@ export interface Person {
   name: string;
   aliases: string[];
   memberEmail?: string;
+  hasHoldings: boolean;
 }
 
-/** Labels the household linked to the same member are one person; everyone else stands alone. */
-export function listPeople(assets: Asset[], profiles: PersonProfile[], members: Array<{ email: string }>): Person[] {
+/**
+ * Labels the household linked to the same member are one person; everyone else stands alone.
+ * `names` are the names members sign in with. One links a label that is the same, or is its first name, unless that fits several.
+ */
+export function listPeople(assets: Asset[], profiles: PersonProfile[], members: Array<{ email: string }>, names: Array<{ email: string; name: string }> = []): Person[] {
   const labels = new Map<string, { label: string; count: number }>();
   for (const label of [...assets.filter((asset) => !asset.sourceManaged).map((asset) => asset.owner), ...members.map((member) => member.email)]) {
     if (!label.trim()) continue;
     const entry = labels.get(plain(label)) ?? { label: label.trim(), count: 0 };
     labels.set(plain(label), { ...entry, count: entry.count + 1 });
   }
+  const linked = new Set(profiles.flatMap((profile) => profile.linkedMemberEmail?.toLowerCase() ?? []));
+  const isNameOf = (key: string, name: string) => key === plain(name) || key === plain(name).split(/\s+/)[0];
+  const emailByName = (key: string) => {
+    const emails = new Set(names.filter(({ email, name }) => name.trim() && isNameOf(key, name) && members.some((member) => plain(member.email) === plain(email))).map(({ email }) => plain(email)));
+    const [email] = emails;
+    if (emails.size !== 1 || linked.has(email)) return undefined;
+    const own = names.filter((entry) => plain(entry.email) === email && entry.name.trim());
+    return [...labels.keys()].some((other) => other !== key && !other.includes('@') && own.some(({ name }) => isNameOf(other, name))) ? undefined : email;
+  };
   const people = new Map<string, Person & { count: number }>();
   for (const [key, { label, count }] of labels) {
     const profile = profiles.find((candidate) => plain(candidate.sourceOwnerLabel) === key);
-    const memberEmail = profile?.linkedMemberEmail?.toLowerCase() ?? members.find((member) => plain(member.email) === key)?.email.toLowerCase();
+    const memberEmail = profile?.linkedMemberEmail?.toLowerCase() ?? members.find((member) => plain(member.email) === key)?.email.toLowerCase() ?? emailByName(key);
     const name = profile?.displayName && plain(profile.displayName) !== key ? profile.displayName : label;
     const person = people.get(memberEmail ?? key);
-    if (!person) people.set(memberEmail ?? key, { label, name, aliases: [label], memberEmail, count });
+    const hasHoldings = assets.some((asset) => !asset.sourceManaged && plain(asset.owner) === key);
+    if (!person) people.set(memberEmail ?? key, { label, name, aliases: [label], memberEmail, hasHoldings, count });
     else {
+      person.hasHoldings ||= hasHoldings;
       person.aliases.push(label);
       // A name reads better than an address.
       if (person.name.includes('@') && !name.includes('@')) person.name = name;

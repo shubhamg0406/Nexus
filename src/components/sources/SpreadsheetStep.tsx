@@ -14,7 +14,7 @@ import type { Connection, MatchAnswers, MatchQuestion, OnlyInNexus, PersonTotal,
 import type { StatementCurrency } from '../../lib/statements/types';
 import type { SheetTab } from '../../lib/tables/types';
 import { cn } from '../../lib/utils';
-import { Answers, Field, FIELD, formatMoney, formatQuantity, MainButton, messageOf, Notice, Panel, PlainButton, Step, Steps } from './parts';
+import { Answers, CanadianValue, Field, FIELD, formatMoney, formatQuantity, MainButton, messageOf, Notice, Panel, PlainButton, Step, Steps } from './parts';
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const MUTED = 'text-slate-500 dark:text-slate-400';
@@ -149,11 +149,14 @@ function QuestionCard({ question, people, onSheetAnswer, onMatchAnswer }: {
     );
   }
   if (question.kind === 'owner') {
+    // An address nothing belongs to is someone who is, or can be added, under their name.
+    const named = people.filter((person) => !person.name.includes('@') || person.hasHoldings);
+    const choices = named.length > 0 ? named : people;
     return (
       <>
         <p>{question.owner ? <>Who is <strong>{question.owner}</strong> in Nexus?</> : <>Who owns the {count(question.count, 'purchase')} without an owner?</>}</p>
         <Answers label={`Owner ${question.owner}`} value={undefined}
-          options={[...people.map((person) => ({ value: person.label, label: person.name })), ...(question.owner ? [{ value: 'new', label: `Add ${question.owner}` }] : [])]}
+          options={[...choices.map((person) => ({ value: person.label, label: person.name })), ...(question.owner ? [{ value: 'new', label: `Add ${question.owner}` }] : [])]}
           onChange={(owner) => onMatchAnswer((given) => ({ ...given, owners: { ...given.owners, [question.owner]: owner } }))} />
       </>
     );
@@ -213,11 +216,11 @@ function Rows<T>({ title, items, render }: { title?: string; items: T[]; render:
   );
 }
 
-function Line({ title, note, right, rightNote, children }: { key?: React.Key; title: string; note: string; right?: React.ReactNode; rightNote?: string; children?: React.ReactNode }) {
+function Line({ title, note, right, rightNote, value, children }: { key?: React.Key; title: string; note: string; right?: React.ReactNode; rightNote?: string; value?: { amount: number; currency: string }; children?: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-4 px-4 py-2.5">
       <div className="min-w-0"><p className="break-words font-semibold">{title}</p><p className={cn('text-sm', MUTED)}>{note}</p>{children}</div>
-      {right && <div className="max-w-[45%] shrink-0 text-right tabular-nums sm:max-w-none"><p>{right}</p>{rightNote && <p className={cn('text-sm', MUTED)}>{rightNote}</p>}</div>}
+      {right && <div className="max-w-[45%] shrink-0 text-right tabular-nums sm:max-w-none"><p>{right}</p>{rightNote && <p className={cn('text-sm', MUTED)}>{rightNote}</p>}{value && <CanadianValue value={value.amount} currency={value.currency} />}</div>}
     </div>
   );
 }
@@ -235,6 +238,7 @@ function HoldingLine({ holding }: { key?: React.Key; holding: SheetHolding }) {
       note={`${holding.personName}, ${holding.place}${purchases}`}
       right={isNew ? show('sheet') : isMoved ? <>{show('nexus')} <span aria-hidden>→</span><span className="sr-only">to</span> <strong>{show('sheet')}</strong></> : `Adds ${holding.detail}`}
       rightNote={isNew ? (isAmount(holding) ? '' : formatMoney(holding.value.sheet, holding.currency)) : isMoved && holding.detail ? `Also ${holding.detail}` : ''}
+      value={isNew || (isMoved && isAmount(holding)) ? { amount: holding.value.sheet, currency: holding.currency } : undefined}
     />
   );
 }
@@ -347,7 +351,7 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
                 </button>
               )}
               <Rows items={plan.onlyInNexus} render={(item: OnlyInNexus) => (
-                <Line key={item.change.id} title={item.change.name} note={[`${item.personName}, ${item.place}`, item.note].filter(Boolean).join('. ')} right={formatMoney(item.value, item.change.before!.currency)}>
+                <Line key={item.change.id} title={item.change.name} note={[`${item.personName}, ${item.place}`, item.note].filter(Boolean).join('. ')} right={formatMoney(item.value, item.change.before!.currency)} value={{ amount: item.value, currency: item.change.before!.currency }}>
                   {isPicking && (
                     <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
                       <input type="checkbox" className="h-5 w-5 accent-[#1f6f50]" checked={removed.has(item.change.id)} onChange={() => toggle(item)} />Remove from Nexus

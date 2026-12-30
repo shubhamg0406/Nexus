@@ -110,7 +110,9 @@ export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; o
   const [screen, setScreen] = useState<Screen>({ name: 'list' });
   const [note, setNote] = useState('');
 
-  const people = useMemo(() => listPeople(savedAssets, householdFinancePreview.people, members), [savedAssets, householdFinancePreview.people, members]);
+  const people = useMemo(() => listPeople(savedAssets, householdFinancePreview.people, members, [
+    { email: user?.email ?? '', name: user?.displayName ?? '' },
+  ]), [savedAssets, householdFinancePreview.people, members, user?.email, user?.displayName]);
   const live = useMemo(() => sharedIntegrationMembers
     .filter(({ upstox }) => upstox.status.status !== 'disconnected')
     .map(({ member, upstox }): LiveConnection => ({
@@ -119,7 +121,7 @@ export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; o
     })), [sharedIntegrationMembers, people]);
   const rows = useMemo(() => listSources({ assets: savedAssets, records: sources, live, people }), [savedAssets, sources, live, people]);
 
-  const personFor = (owner: string): Person => findPerson(people, owner) ?? { label: owner, name: owner, aliases: [owner] };
+  const personFor = (owner: string): Person => findPerson(people, owner) ?? { label: owner, name: owner, aliases: [owner], hasHoldings: true };
   const isMe = (person: Person) => !person.memberEmail || person.memberEmail === user?.email?.toLowerCase();
   const holdingsOf = ({ platform, person }: Target) => rows.find((row) => row.key === sourceKey(platform.id, person.label))?.holdings ?? [];
   const recordFor = ({ platform, person, method }: Target, accessEndsAt?: number | null): SourceRecord => {

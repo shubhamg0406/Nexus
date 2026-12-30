@@ -53,6 +53,24 @@ describe('listSources', () => {
   });
 });
 
+describe('listPeople', () => {
+  const members = [{ email: 'asha@example.com' }, { email: 'ravi@example.com' }];
+  const owned = (...owners: string[]) => owners.map((owner, index) => asset(String(index), { owner }));
+  const names = [{ email: 'asha@example.com', name: 'Asha Example' }, { email: 'ravi@example.com', name: 'ravi' }];
+
+  it('shows a member once when the name they sign in with is the owner of holdings', () => {
+    expect(listPeople(owned('Asha', 'Ravi', 'Asha Holdings Inc'), [], members, names)).toMatchObject([
+      { name: 'Asha', memberEmail: 'asha@example.com', aliases: ['Asha', 'asha@example.com'] }, { name: 'Ravi', memberEmail: 'ravi@example.com' }, { name: 'Asha Holdings Inc', memberEmail: undefined },
+    ]);
+  });
+  it('does not link a name that fits two labels or two members, or a member who is linked already', () => {
+    const emails = (...given: Parameters<typeof listPeople>) => listPeople(...given).filter((person) => !person.name.includes('@')).map((person) => person.memberEmail);
+    expect(emails(owned('Asha', 'Asha Example'), [], members, names)).toEqual([undefined, undefined]);
+    expect(emails(owned('Asha'), [], members, [names[0], { email: 'ravi@example.com', name: 'Asha Other' }])).toEqual([undefined]);
+    expect(emails(owned('Asha', 'A'), [{ sourceOwnerLabel: 'A', displayName: 'A', linkedMemberEmail: 'asha@example.com' }] as never, members, names)).toEqual([undefined, 'asha@example.com']);
+  });
+});
+
 describe('applyHoldingsUpdate', () => {
   const portfolio = { assets: [asset('A'), asset('B')], sources: [record({ updatedAt: 1, remindAt: 2 })] } as unknown as PortfolioDocument;
   const changes = () => planByHand(portfolio.assets, { A: { quantity: 15 } }, NOW);
