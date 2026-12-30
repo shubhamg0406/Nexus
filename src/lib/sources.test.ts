@@ -3,7 +3,7 @@ import type { Asset } from '../store/db';
 import type { PortfolioDocument } from '../store/portfolioHelpers';
 import { planByHand } from './holdingsUpdate';
 import { getPlatform } from './platforms';
-import { applyHoldingsUpdate, listPeople, listSources, undoHoldingsUpdate } from './sources';
+import { applyHoldingsUpdate, fitRestorePoints, listPeople, listSources, MAX_RESTORE_BYTES, MAX_SAVED_BYTES, savedSize, undoHoldingsUpdate } from './sources';
 import type { SourceRecord } from './sources';
 
 const DAY = 86_400_000;
@@ -71,5 +71,48 @@ describe('applyHoldingsUpdate', () => {
     expect(back.portfolio.assets.find((item) => item.id === 'A')!.quantity).toBe(10);
     expect(back.portfolio.sources).toEqual(portfolio.sources);
     expect(back.portfolio.holdingsUpdates).toEqual([]);
+  });
+});
+
+describe('keeping Undo', () => {
+  const portfolio = { assets: [asset('A'), asset('B')], sources: [record({ updatedAt: 1 })] } as unknown as PortfolioDocument;
+  const setTo = (current: PortfolioDocument, quantity: number, at: number) => applyHoldingsUpdate(current, { changes: planByHand(current.assets, { A: { quantity } }, at), source: record() }, at).portfolio;
+
+  it('brings a removed holding back after a reload', () => {
+    const { portfolio: next } = applyHoldingsUpdate(portfolio, { changes: planByHand(portfolio.assets, { B: { remove: true } }, NOW), source: record() }, NOW);
+    const reloaded = JSON.parse(JSON.stringify(next)) as PortfolioDocument;
+    expect(reloaded.assets).toHaveLength(1);
+    const back = undoHoldingsUpdate(reloaded, reloaded.restorePoints![0].undo).portfolio;
+    expect(back.assets.find((item) => item.id === 'B')).toEqual(portfolio.assets[1]);
+    expect(back.restorePoints).toEqual([]);
+  });
+  it('takes updates of the same holdings back newest first, all the way to the start', () => {
+    const second = setTo(setTo(portfolio, 15, NOW), 20, NOW + 5);
+    const [first, last] = second.restorePoints!;
+    expect(() => undoHoldingsUpdate(second, first.undo)).toThrow('Undo that one first');
+    const back = undoHoldingsUpdate(second, last.undo).portfolio;
+    expect(back).toMatchObject({ assets: [{ quantity: 15 }, {}], sources: [{ updatedAt: NOW }] });
+    expect(undoHoldingsUpdate(back, first.undo)).toMatchObject({ kept: 0, portfolio: { assets: portfolio.assets, sources: portfolio.sources } });
+  });
+  it('takes an older update of other holdings back on its own', () => {
+    const { portfolio: second } = applyHoldingsUpdate(setTo(portfolio, 15, NOW), { changes: planByHand([asset('B')], { B: { quantity: 3 } }, NOW + 5), source: record({ platformId: 'webull' }) }, NOW + 5);
+    expect(undoHoldingsUpdate(second, second.restorePoints![0].undo).portfolio.assets.map((item) => item.quantity)).toEqual([portfolio.assets[0].quantity, 3]);
+  });
+  it('sorts holdings by platform without calling them up to date', () => {
+    const after = { ...asset('A'), holdingPlatform: 'Qtrade' };
+    const change = { id: 'x', kind: 'details' as const, accountLabel: '', name: 'A', before: asset('A'), after, costEstimated: false, selected: true };
+    const { portfolio: next } = applyHoldingsUpdate(portfolio, { changes: [change], source: record(), summary: 'Moved', isSorting: true }, NOW);
+    expect([next.assets[0].holdingPlatform, next.sources]).toEqual(['Qtrade', portfolio.sources]);
+    expect(undoHoldingsUpdate(next, next.restorePoints![0].undo).portfolio).toMatchObject({ assets: [{ holdingPlatform: 'Wealthsimple' }, {}], sources: portfolio.sources });
+  });
+  it('drops the oldest first, and all of it before a holding cannot be saved', () => {
+    const point = (id: string, bytes: number) => ({ at: NOW, summary: 'x'.repeat(bytes), undo: { updateId: id } }) as never;
+    const ids = (value: { restorePoints?: Array<{ undo: { updateId: string } }> }) => value.restorePoints!.map((item) => item.undo.updateId);
+    expect(ids(fitRestorePoints({ restorePoints: [point('1', 100_000), point('2', 100_000), point('3', 100_000)] }))).toEqual(['2', '3']);
+    const full = { notes: 'x'.repeat(MAX_SAVED_BYTES - 50_000), restorePoints: [point('1', 30_000), point('2', 30_000)] };
+    expect(ids(fitRestorePoints(full))).toEqual(['2']);
+    expect(savedSize(fitRestorePoints(full))).toBeLessThanOrEqual(MAX_SAVED_BYTES);
+    expect(ids(fitRestorePoints({ ...full, notes: 'x'.repeat(MAX_SAVED_BYTES) }))).toEqual([]);
+    expect(MAX_RESTORE_BYTES).toBe(250_000);
   });
 });

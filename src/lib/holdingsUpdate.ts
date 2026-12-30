@@ -464,7 +464,7 @@ export function trimUndo({ appliedAt, steps }: UpdateUndo): UpdateUndo {
 
 /** The fields an update may write. Everything else on the saved row wins, so a price fetched meanwhile survives. */
 function changedFields(before: Asset, after: Asset): Partial<Asset> {
-  const fields = ['quantity', 'costBasis', 'currentPrice', 'previousClose', 'priceAsOf', 'lastUpdated', 'statementIds', 'purchaseDate', 'comments', 'accountType'] as const;
+  const fields = ['quantity', 'costBasis', 'currentPrice', 'previousClose', 'priceAsOf', 'lastUpdated', 'statementIds', 'purchaseDate', 'comments', 'accountType', 'holdingPlatform'] as const;
   return Object.fromEntries(fields.filter((field) => before[field] !== after[field]).map((field) => [field, after[field]]));
 }
 

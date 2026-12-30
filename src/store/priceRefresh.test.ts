@@ -44,6 +44,33 @@ describe('refreshAssetPrices', () => {
     expect(result).toMatchObject({ currentPrice: 11, priceFetchStatus: 'failed' });
   });
 
+  describe('a Toronto ticker that trades on NEO', () => {
+    const lookUp = async (neo: unknown, over: Partial<Asset> = {}) => {
+      const asked: string[] = [];
+      vi.stubGlobal('window', { location: { origin: 'http://localhost:6868' } });
+      vi.stubGlobal('fetch', vi.fn(async (url: string | URL) => {
+        const ticker = new URL(String(url), 'http://localhost:6868').searchParams.get('ticker') ?? '';
+        asked.push(ticker);
+        const answer = ticker.startsWith('NEOE:') ? neo : { price: null, error: 'Not found', issue: 'not_found' };
+        return { ok: true, status: 200, json: async () => answer };
+      }));
+      const [result] = await refreshAssetPrices([makeAsset({ ticker: 'TSE:SMPL', autoUpdate: true, currentPrice: 40, ...over })], RATES, DEFAULT_PRICE_PROVIDER_SETTINGS);
+      return { asked, result };
+    };
+    const quote = (price: number, currency = 'CAD') => ({ price, currency, provider: 'yahoo' });
+
+    it('takes a near price in Canadian dollars', async () => {
+      const { asked, result } = await lookUp(quote(42));
+      expect(asked).toEqual(['TSE:SMPL', 'NEOE:SMPL']);
+      expect(result).toMatchObject({ ticker: 'TSE:SMPL', currentPrice: 42, priceFetchStatus: 'success' });
+    });
+    it('refuses a far price, U.S. dollars and a holding without a known price', async () => {
+      expect((await lookUp(quote(400))).result).toMatchObject({ currentPrice: 40, priceFetchStatus: 'failed' });
+      expect((await lookUp(quote(41, 'USD'))).result).toMatchObject({ currentPrice: 40, priceFetchStatus: 'failed' });
+      expect((await lookUp(quote(42), { currentPrice: undefined })).asked).toEqual(['TSE:SMPL']);
+    });
+  });
+
   it('leaves manual rows alone in an ordinary refresh', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);

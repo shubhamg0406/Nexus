@@ -37,7 +37,7 @@ export interface HoldingsUpdateRecord {
   net?: Partial<Record<Asset['currency'], number>>;
 }
 
-/** What an import of the whole spreadsheet replaced, kept so it can be taken back later. */
+/** What an update replaced, kept so it can be taken back later. */
 export interface RestorePoint { at: number; summary: string; undo: HoldingsUndo }
 
 /** The whole portfolio in one spreadsheet. It is not a platform, so it has a place of its own on the page. */
@@ -153,9 +153,9 @@ export function listSources({ assets, records, live = [], people = [], now = Dat
     if (daysLeft !== null && daysLeft <= ACCESS_WARNING_DAYS) {
       return { ...base, state: 'due', headline: daysLeft < 0 ? 'Access has ended' : daysLeft === 0 ? 'Access ends today' : `Access ends in ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`, sortBy: daysLeft - 1000 };
     }
-    if (!updatedAt && !record?.remindAt) return { ...base, state: 'new', headline: row.holdings.length === 1 ? '1 holding' : `${row.holdings.length} holdings`, sortBy: -row.holdings.length };
-    const dueAt = record?.remindAt ?? updatedAt! + platform.everyDays * DAY;
-    const isDue = startOfDay(now) >= startOfDay(dueAt);
+    if (!updatedAt && !record?.remindAt && !row.live?.needsSignIn) return { ...base, state: 'new', headline: row.holdings.length === 1 ? '1 holding' : `${row.holdings.length} holdings`, sortBy: -row.holdings.length };
+    const dueAt = record?.remindAt ?? (updatedAt ? updatedAt + platform.everyDays * DAY : now);
+    const isDue = Boolean(row.live?.needsSignIn) || startOfDay(now) >= startOfDay(dueAt);
     const headline = !updatedAt ? 'Not updated yet' : isDue ? `Last updated ${daysBetween(updatedAt, now) === 0 ? 'today' : `${daysBetween(updatedAt, now)} ${daysBetween(updatedAt, now) === 1 ? 'day' : 'days'} ago`}` : describeDay(updatedAt, now);
     return { ...base, state: isDue ? 'due' : 'fine', headline, sortBy: isDue ? dueAt - now : -(updatedAt ?? 0) };
   }).sort((left, right) => left.sortBy - right.sortBy || left.platform.name.localeCompare(right.platform.name) || left.owner.localeCompare(right.owner));
@@ -174,6 +174,18 @@ export interface HoldingsUpdateInput {
   source: SourceRecord;
   newMoney?: NewMoney;
   summary?: string;
+  /** The holdings were only sorted here, not compared with the platform, so its date stays. */
+  isSorting?: boolean;
+  /** Goes ahead when the data for Undo is too large to keep. */
+  withoutUndo?: boolean;
+}
+
+/** Nothing was changed, because what the update replaces is too large to keep for Undo. */
+export class UndoTooLargeError extends Error {
+  constructor() {
+    super('This update is too large to keep an Undo for. Nothing was changed. Download a backup first, then you can go ahead.');
+    this.name = 'UndoTooLargeError';
+  }
 }
 
 export interface HoldingsUndo {
@@ -184,7 +196,7 @@ export interface HoldingsUndo {
 }
 
 /** Applies an update and notes when it happened, as one change to the saved portfolio. */
-export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, source, newMoney, summary = describePlan(changes) }: HoldingsUpdateInput, now = Date.now()): { portfolio: PortfolioDocument; undo: HoldingsUndo } {
+export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, source, newMoney, summary = describePlan(changes), isSorting, withoutUndo }: HoldingsUpdateInput, now = Date.now()): { portfolio: PortfolioDocument; undo: HoldingsUndo } {
   const { assets, undo } = applyUpdate(portfolio.assets, changes, now);
   // Bringing holdings over from a spreadsheet is not new money.
   const isSheet = source.platformId === SPREADSHEET_ID;
@@ -196,29 +208,69 @@ export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, sou
   const { remindAt: _done, ...checked } = { ...source, updatedAt: now };
   const previousSource = (portfolio.sources ?? []).find((other) => sourceKey(other.platformId, other.owner) === sourceKey(source.platformId, source.owner)) ?? null;
   const taken: HoldingsUndo = { holdings: undo, updateId: record.id, previousSource, source: checked };
-  const next: PortfolioDocument = { ...saveSource(portfolio, checked), assets, holdingsUpdates: [...(portfolio.holdingsUpdates ?? []), record].slice(-MAX_UPDATES) };
-  if (isSheet && undo.steps.length > 0) {
-    next.restorePoints = [...listRestorePoints(portfolio.restorePoints, now), { at: now, summary, undo: { ...taken, holdings: trimUndo(undo) } }];
-    if (new TextEncoder().encode(JSON.stringify(next)).length > MAX_SAVED_BYTES) throw new Error('This is more than one portfolio can hold together with its Undo. Nothing was changed.');
-  }
-  return { portfolio: next, undo: taken };
+  const next: PortfolioDocument = { ...(isSorting ? portfolio : saveSource(portfolio, checked)), assets, holdingsUpdates: [...(portfolio.holdingsUpdates ?? []), record].slice(-MAX_UPDATES) };
+  // Remembering which holding is which changes nothing anyone would want back.
+  if (changes.every((change) => change.kind === 'matched')) return { portfolio: next, undo: taken };
+  const point: RestorePoint = { at: now, summary, undo: { ...taken, holdings: trimUndo(undo) } };
+  const fitted = fitRestorePoints({ ...next, restorePoints: [...listRestorePoints(portfolio.restorePoints, now), point] });
+  if (!fitted.restorePoints!.includes(point) && !withoutUndo) throw new UndoTooLargeError();
+  if (savedSize(fitted) > MAX_SAVED_BYTES) throw new Error('This is more than one portfolio can hold. Nothing was changed.');
+  return { portfolio: fitted, undo: taken };
 }
 
-/** Firestore refuses a portfolio over 1 MiB; this leaves room for later edits. */
-const MAX_SAVED_BYTES = 850_000;
+/** Firestore refuses a portfolio over 1,048,576 bytes; this leaves room for later edits. */
+export const MAX_SAVED_BYTES = 950_000;
+/** All undo data together. */
+export const MAX_RESTORE_BYTES = 250_000;
 
-/** The imports that can still be taken back. */
+const encoder = new TextEncoder();
+/** The size of a value as Firestore counts it. */
+export function savedSize(value: unknown): number {
+  if (typeof value === 'string') return encoder.encode(value).length + 1;
+  if (typeof value === 'number') return 8;
+  if (Array.isArray(value)) return value.reduce((total: number, item) => total + savedSize(item), 0);
+  if (value && typeof value === 'object') return Object.entries(value).reduce((total, [name, item]) => (item === undefined ? total : total + encoder.encode(name).length + 1 + savedSize(item)), 0);
+  return 1;
+}
+
+/** Drops the oldest undo data first, so that it never stops a holding from being saved. */
+export function fitRestorePoints<T extends { restorePoints?: RestorePoint[] }>(portfolio: T): T {
+  const points = portfolio.restorePoints;
+  if (!points || points.length === 0) return portfolio;
+  let room = Math.min(MAX_RESTORE_BYTES, MAX_SAVED_BYTES - savedSize({ ...portfolio, restorePoints: [] }));
+  let first = points.length;
+  while (first > 0) {
+    room -= savedSize(points[first - 1]);
+    if (room < 0) break;
+    first -= 1;
+  }
+  return first === 0 ? portfolio : { ...portfolio, restorePoints: points.slice(first) };
+}
+
+/** The updates that can still be taken back. */
 export const listRestorePoints = (points: RestorePoint[] = [], now = Date.now()) => points.filter((point) => now - point.at <= RESTORE_DAYS * DAY);
 
+/** Whether a newer update builds on this one, so that taking this one back alone would leave a mix of both. */
+export function hasNewerUpdate(points: RestorePoint[] = [], undo: HoldingsUndo) {
+  const idsOf = ({ holdings }: HoldingsUndo) => holdings.steps.map(({ before, after }) => (after ?? before)!.id);
+  const ids = new Set(idsOf(undo));
+  const key = sourceKey(undo.source.platformId, undo.source.owner);
+  const own = points.findIndex((point) => point.undo.updateId === undo.updateId);
+  return own >= 0 && points.slice(own + 1).some(({ undo: newer }) => sourceKey(newer.source.platformId, newer.source.owner) === key || idsOf(newer).some((id) => ids.has(id)));
+}
+
 export function undoHoldingsUpdate(portfolio: PortfolioDocument, undo: HoldingsUndo): { portfolio: PortfolioDocument; kept: number } {
+  if (hasNewerUpdate(portfolio.restorePoints, undo)) throw new Error('A newer update changed the same holdings. Undo that one first, under Recent updates.');
   const { assets, kept } = undoUpdate(portfolio.assets, undo.holdings);
   const key = sourceKey(undo.source.platformId, undo.source.owner);
   const others = (portfolio.sources ?? []).filter((record) => sourceKey(record.platformId, record.owner) !== key);
+  // A later update of the same source keeps its own date.
+  const isLatest = portfolio.sources?.some((record) => sourceKey(record.platformId, record.owner) === key && record.updatedAt === undo.source.updatedAt);
   return {
     portfolio: {
       ...portfolio,
       assets,
-      sources: undo.previousSource ? [...others, undo.previousSource] : others,
+      sources: !isLatest ? portfolio.sources ?? [] : undo.previousSource ? [...others, undo.previousSource] : others,
       holdingsUpdates: (portfolio.holdingsUpdates ?? []).filter((record) => record.id !== undo.updateId),
       ...(portfolio.restorePoints ? { restorePoints: portfolio.restorePoints.filter((point) => point.undo.updateId !== undo.updateId) } : {}),
     },

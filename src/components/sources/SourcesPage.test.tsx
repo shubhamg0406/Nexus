@@ -1,0 +1,58 @@
+// @vitest-environment happy-dom
+import { cleanup, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+const DAY = 86_400_000;
+const state = vi.hoisted(() => ({ email: '', updatedAt: undefined as number | undefined, status: 'connected' }));
+vi.mock('../../store/AuthContext', () => ({ useAuth: () => ({ user: { uid: state.email, email: state.email } }) }));
+vi.mock('../../store/ConnectedAccountsContext', () => ({ useConnectedAccounts: () => ({ connectUpstox: vi.fn(), upstox: null, error: null }) }));
+vi.mock('../../store/PortfolioContext', () => ({
+  usePortfolio: () => ({
+    savedAssets: [{ id: 'cash', name: 'Cash', owner: 'Ravi', quantity: 1, assetClass: 'Cash', currency: 'CAD' }], sources: [], restorePoints: [], saveSource: vi.fn(),
+    householdFinancePreview: { people: [{ id: 'a', displayName: 'Asha', sourceOwnerLabel: 'Asha', linkedMemberEmail: 'asha@example.com' }, { id: 'r', displayName: 'Ravi', sourceOwnerLabel: 'Ravi', linkedMemberEmail: 'ravi@example.com' }] },
+    members: [{ email: 'asha@example.com', role: 'owner' }, { email: 'ravi@example.com', role: 'partner' }],
+    sharedIntegrationMembers: [{ member: { label: 'Ravi', email: 'ravi@example.com' }, upstox: { status: { status: state.status, lastSyncAt: state.updatedAt }, holdings: [] }, splitwise: { status: { connected: false } } }],
+  }),
+}));
+
+import { SourcesPage } from './SourcesPage';
+
+const group = (title: string) => {
+  const heading = screen.queryByRole('heading', { name: title });
+  return heading ? within(heading.parentElement!) : null;
+};
+const show = (email: string) => {
+  state.email = email;
+  render(<SourcesPage onAddAsset={vi.fn()} onOpenHoldings={vi.fn()} />);
+};
+afterEach(cleanup);
+beforeEach(() => { state.updatedAt = Date.now() - 40 * DAY; state.status = 'connected'; });
+
+it('asks the person whose Upstox it is to refresh an old balance', () => {
+  show('ravi@example.com');
+  expect(screen.getByText('1 needs you.')).toBeTruthy();
+  expect(group('Needs you')!.getByText('Last updated 40 days ago')).toBeTruthy();
+  expect(group('Needs you')!.getByRole('button', { name: 'Refresh Upstox, Ravi' })).toBeTruthy();
+});
+
+it('shows the other person how old it is and who has to sign in', () => {
+  show('asha@example.com');
+  expect(screen.getByText('Nothing needs you now.')).toBeTruthy();
+  expect(group('Needs you')).toBeNull();
+  const waiting = group('Needs someone else')!;
+  expect(waiting.getByText('Last updated 40 days ago')).toBeTruthy();
+  expect(waiting.getByText('Ravi has to sign in to update it')).toBeTruthy();
+  expect(waiting.queryByRole('button')).toBeNull();
+});
+
+it('says the same of a recent balance, and of an Upstox that was never read', () => {
+  state.updatedAt = Date.now() - 2 * DAY;
+  show('asha@example.com');
+  expect(group('Up to date')!.getByText('Ravi has to sign in to update it')).toBeTruthy();
+  cleanup();
+  state.updatedAt = undefined;
+  state.status = 'error';
+  show('ravi@example.com');
+  expect(group('Needs you')!.getByText('Not updated yet')).toBeTruthy();
+  expect(group('Needs you')!.getByRole('button', { name: 'Sign in Upstox, Ravi' })).toBeTruthy();
+});

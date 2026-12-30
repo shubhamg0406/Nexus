@@ -81,6 +81,7 @@ export interface Lot {
   platform: string;
   ticker: string;
   country: 'India' | 'Canada';
+  /** Of `cost` and `price`. Money owed is negative, as in the sheet. */
   currency: StatementCurrency;
   accountType: AccountKind | null;
   /** What "Type" says it is, when that is not an account type. */
@@ -88,13 +89,15 @@ export interface Lot {
   quantity: number;
   /** For all of it. */
   cost: number | null;
-  /** For one unit as held. */
+  /** For one unit. */
   price: number | null;
+  /** The sheet's own Current Value, for its totals. A row in U.S. dollars shows this in Canadian dollars. */
+  shown: { amount: number; currency: StatementCurrency };
   purchaseDate: string;
   priceAsOf: number | null;
   notes: string;
-  /** The ticker is the U.S. share, while this is a Canadian receipt for part of one. */
-  hasRatio: boolean;
+  /** Money itself, such as a balance, and not something that has a price. */
+  isCash: boolean;
   /** Why it stays out of Nexus's totals, or empty. */
   leftOut: string;
 }
@@ -103,19 +106,25 @@ export interface SheetProblem { tab: string; row: number; name: string; reason: 
 
 export type SheetQuestion =
   | { id: string; kind: 'column'; tab: string; field: HoldingField; choices: Array<{ column: number; label: string }>; samples: string[][] }
-  | { id: string; kind: 'currency'; tab: string; count: number; example: string };
+  | { id: string; kind: 'currency'; tab: string; count: number; example: string }
+  | { id: string; kind: 'cash'; tab: string; name: string; account: string };
 
 export interface SheetAnswers {
   /** By tab title. */
   columns?: Record<string, Answers<HoldingField>['columns']>;
   /** The currency of U.S. listings on a tab that does not say, by tab title. */
   usCurrency?: Record<string, StatementCurrency>;
+  /** For amounts in a registered account that could be cash or a fund, by question. */
+  cash?: Record<string, 'cash' | 'fund'>;
 }
 
 export interface SheetReading { lots: Lot[]; problems: SheetProblem[]; questions: SheetQuestion[]; notes: string[] }
 
 const US_EXCHANGES = new Set(['NASDAQ', 'NYSE', 'AMEX', 'NYSEARCA', 'NYSEAMERICAN', 'BATS']);
 const SOLD = /\b(sold|closed|exited|redeemed|matured|withdrawn|transferred|inactive)\b/i;
+const CREDIT_CARD = /\bcredit ?cards?\b/i;
+const CASH = /\b(cash|savings|chequing|checking|splitwise)\b/i;
+const FUND = /\b(funds?|etfs?|index|gics?|bonds?|equity|equities|growth|balanced|portfolio|shares?|stocks?|trust|term deposit)\b/i;
 const NOT_COUNTED = /\b(not|never|don['’]?t|do not|isn['’]?t|aren['’]?t|no longer)\b[^.;]{0,24}\b(count(ed)?|includ(e|ed)|part of)\b|\b(excluded?|ignored?) (from|in)\b|^\s*(exclude|ignore)d?\b/i;
 
 /**
@@ -183,6 +192,8 @@ function readTable(table: FoundTable<HoldingField>, answers: SheetAnswers, readi
   const isIndian = /\bindia\b/i.test(plainTitle(tab.title)) || (!/\bcanad/i.test(tab.title) && Array.from({ length: Math.min(50, table.lastRow - table.firstRow + 1) }, (_, index) => table.firstRow + index)
     .some((row) => [cell(row, 'cost'), cell(row, 'currentValue'), cell(row, 'currentPrice')].some((money) => typedCurrency(money) === 'INR')));
   const unsettled: string[] = [];
+  // Amounts in Canadian dollars, except where a rate says the prices are in U.S. dollars.
+  const hasRates = columns.ratio !== undefined;
 
   for (let row = table.firstRow; row <= table.lastRow; row += 1) {
     const ticker = text(row, 'ticker').toUpperCase().replace(/\s+/g, '');
@@ -203,30 +214,46 @@ function readTable(table: FoundTable<HoldingField>, answers: SheetAnswers, readi
     const isSold = SOLD.test(status);
     if (!isSold && quantity === 0) { reading.problems.push({ tab: tab.title, row: row + 1, name, reason: 'has a quantity of 0' }); continue; }
     if (!isSold && quantity !== null && quantity < 0) { reading.problems.push({ tab: tab.title, row: row + 1, name, reason: 'has a quantity below 0' }); continue; }
+    // The ratio is today's U.S. to Canadian dollar rate. With one, the prices are in U.S. dollars and the values are not.
+    const ratio = isIndian ? null : readNumber(cell(row, 'ratio'));
+    const rate = ratio !== null && ratio > 0 && ratio !== 1 ? ratio : null;
+    const ownCost = amounts.cost !== null ? amounts.cost / (rate ?? 1) : null;
+    const ownValue = amounts.value !== null ? amounts.value / (rate ?? 1) : null;
     // Property, gold and provident funds are one thing worth an amount.
-    const unitsFromCost = amounts.cost !== null && purchasePrice ? amounts.cost / purchasePrice : null;
-    const unitsFromValue = amounts.value !== null && amounts.price ? amounts.value / amounts.price : null;
+    const unitsFromCost = ownCost !== null && purchasePrice ? ownCost / purchasePrice : null;
+    const unitsFromValue = ownValue !== null && amounts.price ? ownValue / amounts.price : null;
     const units = quantity ?? unitsFromCost ?? unitsFromValue ?? 1;
-    const cost = amounts.cost ?? (purchasePrice !== null ? purchasePrice * units : null);
-    // The value of the whole row is settled whatever the conversion ratio means.
-    const price = amounts.value !== null && units ? amounts.value / units : amounts.price;
+    const paid = purchasePrice !== null ? purchasePrice * units : null;
+    // The sheet converts an old cost at today's rate, so in U.S. dollars only the purchase price counts.
+    const cost = rate ? paid : ownCost ?? paid;
+    const price = rate ? amounts.price ?? (ownValue !== null ? ownValue / units : null) : ownValue !== null ? ownValue / units : amounts.price;
 
     const listing = parseListing(ticker);
     const isUs = Boolean(listing && US_EXCHANGES.has(listing.exchange));
-    const ratio = readNumber(cell(row, 'ratio'));
-    const hasRatio = isUs && ratio !== null && ratio !== 0 && ratio !== 1;
     const named = /^(us|usd)$/i.test(text(row, 'currency')) ? 'USD' : /^(ca|cad)$/i.test(text(row, 'currency')) ? 'CAD' : /^inr$/i.test(text(row, 'currency')) ? 'INR' : null;
-    const shown = named ?? typedCurrency(cell(row, 'currentValue')) ?? typedCurrency(cell(row, 'cost')) ?? typedCurrency(cell(row, 'currentPrice'));
-    let currency: StatementCurrency = shown ?? (isIndian ? 'INR' : 'CAD');
-    if (!shown && !isIndian && isUs && !hasRatio) {
+    const seen = rate ? 'USD' : named ?? typedCurrency(cell(row, 'currentValue')) ?? typedCurrency(cell(row, 'cost')) ?? typedCurrency(cell(row, 'currentPrice'));
+    let currency: StatementCurrency = seen ?? (isIndian ? 'INR' : 'CAD');
+    if (!seen && !isIndian && isUs && !hasRates) {
       currency = answers.usCurrency?.[tab.title] ?? 'CAD';
       if (!isSold) unsettled.push(ticker);
     }
+    const owner = text(row, 'owner');
+    const platform = text(row, 'platform');
+    const isCard = !ticker && CREDIT_CARD.test(`${name} ${assetClass}`);
+    const kind = isCard ? null : accountType ?? readAccountKind(`${text(row, 'account')} ${platform}`);
+    const isAmount = !ticker && !isCard && (units === 1 || price === 1);
+    let isCash = isAmount && (CASH.test(`${name} ${assetClass}`) || isGenericName(name, platform));
+    if (isAmount && !isCash && !isSold && !isUsed && kind && kind !== 'NON_REGISTERED' && !isIndian && !FUND.test(`${name} ${assetClass}`)) {
+      const id = `cash:${tab.title}|${key(owner)}|${kind}|${key(name)}`;
+      if (answers.cash?.[id]) isCash = answers.cash[id] === 'cash';
+      else if (!reading.questions.some((question) => question.id === id)) reading.questions.push({ id, kind: 'cash', tab: tab.title, name, account: [owner, kind].filter(Boolean).join(', ') });
+    }
     const day = updated.read(cell(row, 'updatedAt'));
     reading.lots.push({
-      tab: tab.title, row: row + 1, owner: text(row, 'owner'), name, platform: text(row, 'platform'), ticker, country: isIndian ? 'India' : 'Canada', currency,
-      accountType: accountType ?? readAccountKind(`${text(row, 'account')} ${text(row, 'platform')}`), assetClass, quantity: units, cost, price,
-      purchaseDate: purchased.read(cell(row, 'purchaseDate')), priceAsOf: day ? Date.parse(`${day}T12:00:00`) : null, notes, hasRatio,
+      tab: tab.title, row: row + 1, owner, name, platform, ticker, country: isIndian ? 'India' : 'Canada', currency,
+      accountType: kind, assetClass: isCard ? 'Credit Card' : assetClass, quantity: units, cost, price, isCash,
+      shown: { amount: amounts.value ?? (price !== null ? price * units : cost ?? 0) * (rate ?? 1), currency: rate ? 'CAD' : currency },
+      purchaseDate: purchased.read(cell(row, 'purchaseDate')), priceAsOf: day ? Date.parse(`${day}T12:00:00`) : null, notes,
       leftOut: isSold ? `Marked “${status}”` : isUsed ? `Type is “${text(row, 'type')}”` : NOT_COUNTED.test(notes) ? 'Its note says it is not counted' : '',
     });
   }
@@ -252,3 +279,7 @@ export const isPlatformName = (name: string, platform: string) => {
   const known = getPlatform(name);
   return Boolean(platform.trim()) && (key(name) === key(platform) || (known.id !== '' && known.id === getPlatform(platform).id && key(name).split(' ').length <= 2));
 };
+
+/** A name that only says where the money is: "Cash", "TFSA", "Wealthsimple". Splitwise is a balance with other people. */
+export const isGenericName = (name: string, platform: string) =>
+  /^(cash|cad|usd|balance|cash balance|(cad|usd|canadian|u\.?s\.?)( dollars?)? cash|cash \(?(cad|usd)\)?|tfsa|rrsp|fhsa|resp)$/i.test(name.trim()) || (isPlatformName(name, platform) && !/splitwise/i.test(name));
