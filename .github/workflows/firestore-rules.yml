@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
+          java-version: 25
       - run: npm ci
       # A "demo-" project only exists in the emulator, so nothing here can reach a real database.
       - run: npm run test:rules
