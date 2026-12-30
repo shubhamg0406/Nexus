@@ -5,15 +5,17 @@ import { usePortfolio } from '../../store/PortfolioContext';
 import type { HoldingChange } from '../../lib/holdingsUpdate';
 import { getPlatform, PLATFORMS } from '../../lib/platforms';
 import type { Platform, SourceMethod } from '../../lib/platforms';
-import { describeDay, findPerson, listPeople, listRestorePoints, listSources, RESTORE_DAYS, sourceKey, SPREADSHEET_ID } from '../../lib/sources';
-import type { HoldingsUndo, LiveConnection, Person, RestorePoint, SourceRecord, SourceRow } from '../../lib/sources';
+import { describeDay, findPerson, listPeople, listSources, sourceKey, SPREADSHEET_ID } from '../../lib/sources';
+import type { HoldingsUndo, LiveConnection, Person, SourceRecord, SourceRow } from '../../lib/sources';
 import type { Statement, StatementCurrency } from '../../lib/statements/types';
 import { cn } from '../../lib/utils';
 import { FileStep } from './FileStep';
 import { HandStep } from './HandStep';
 import { IbkrStep } from './IbkrStep';
 import { Field, FIELD, MainButton, messageOf, Notice, Panel, PlainButton, Step } from './parts';
+import { PlatformStep } from './PlatformStep';
 import { Saved, StatementPreview } from './Preview';
+import { RecentUpdates } from './RecentUpdates';
 import { SheetSaved, SpreadsheetStep } from './SpreadsheetStep';
 import type { SheetResult } from './SpreadsheetStep';
 
@@ -24,6 +26,7 @@ type Screen =
   | { name: 'sheet' }
   | { name: 'sheet-saved'; result: SheetResult }
   | { name: 'update'; target: Target }
+  | { name: 'platform'; target: Target }
   | { name: 'preview'; target: Target; statement: Statement; accessEndsAt?: number | null }
   | { name: 'saved'; target: Target; undo: HoldingsUndo; applied: HoldingChange[] };
 
@@ -33,7 +36,7 @@ function SourceLine({ row, person, button, onPress, isBusy }: { key?: React.Key;
   const isDue = row.state === 'due';
   return (
     <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 px-4 py-3 sm:grid-cols-[1fr_1fr_auto]">
-      <p className="min-w-0 break-words font-semibold">{row.platform.id ? row.platform.name : 'Other holdings'} <span className="inline-block font-normal text-slate-500 dark:text-slate-400">· {person.name}</span></p>
+      <p className="min-w-0 break-words font-semibold">{row.platform.id ? row.platform.name : 'Other holdings'} <span className="block font-normal text-slate-500 dark:text-slate-400 sm:inline"><span className="hidden sm:inline">· </span>{person.name}</span></p>
       <div className="col-start-1 row-start-2 text-sm sm:col-start-2 sm:row-start-1">
         <p className={cn('sm:text-base', isDue && 'font-semibold text-amber-800 dark:text-amber-300')}>{row.headline}</p>
         <p className="text-slate-500 dark:text-slate-400">{row.detail}</p>
@@ -102,7 +105,7 @@ function AddStep({ people, onBack, onChoose }: { people: Person[]; onBack: () =>
 /** Where every holding comes from, when it was last brought up to date, and one button to do it again. */
 export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; onAddAsset: () => void; onOpenHoldings: () => void }) {
   const { user } = useAuth();
-  const { savedAssets, sources, saveSource, householdFinancePreview, members, sharedIntegrationMembers, refreshMemberIntegration, restorePoints, undoHoldingsUpdate } = usePortfolio();
+  const { savedAssets, sources, saveSource, householdFinancePreview, members, sharedIntegrationMembers, refreshMemberIntegration } = usePortfolio();
   const { connectUpstox } = useConnectedAccounts();
   const [screen, setScreen] = useState<Screen>({ name: 'list' });
   const [busyKey, setBusyKey] = useState('');
@@ -183,6 +186,11 @@ export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; o
     );
   }
 
+  if (screen.name === 'platform') {
+    const { target } = screen;
+    return <PlatformStep person={target.person} holdings={holdingsOf(target)} source={recordFor(target)} onBack={() => toList()} onSaved={toList} />;
+  }
+
   if (screen.name === 'update') {
     const { target } = screen;
     const { platform, person, method } = target;
@@ -208,7 +216,7 @@ export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; o
       );
     }
     if (method === 'hand') {
-      return <HandStep {...shared} platform={platform} holdings={holdingsOf(target)} source={recordFor(target)} onSaved={(undo, applied) => setScreen({ name: 'saved', target, undo, applied })} onAddAsset={onAddAsset} />;
+      return <HandStep {...shared} platform={platform} holdings={holdingsOf(target)} source={recordFor(target)} onSaved={(undo, applied) => setScreen({ name: 'saved', target, undo, applied })} onAddAsset={onAddAsset} {...(platform.id ? {} : { onSetPlatform: () => setScreen({ name: 'platform', target }) })} />;
     }
     const currency = (holdingsOf(target)[0]?.currency ?? (platform.id === 'zerodha' ? 'INR' : platform.id === 'fidelity' ? 'USD' : 'CAD')) as StatementCurrency;
     return (
@@ -223,19 +231,6 @@ export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; o
   }
 
   const sheetAt = sources.find((record) => record.platformId === SPREADSHEET_ID)?.updatedAt;
-  const takeBack = async (point: RestorePoint) => {
-    setBusyKey(point.undo.updateId);
-    setNote('');
-    try {
-      const kept = await undoHoldingsUpdate(point.undo);
-      setNote(`Undone. Your holdings are back as they were${kept > 0 ? `, except ${kept} you edited since` : ''}.`);
-    } catch (failure) {
-      setNote(messageOf(failure));
-    } finally {
-      setBusyKey('');
-    }
-  };
-
   const due = rows.filter((row) => row.state === 'due');
   const groups = [
     { title: 'Needs you', rows: due },
@@ -275,23 +270,19 @@ export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; o
             </div>
             <PlainButton className="w-28 px-2" onClick={() => { setNote(''); setScreen({ name: 'sheet' }); }} aria-label="Upload my spreadsheet">Upload</PlainButton>
           </div>
-          {[...listRestorePoints(restorePoints)].reverse().map((point) => (
-            <div key={point.undo.updateId} className="flex items-center justify-between gap-4 px-4 py-3">
-              <div>
-                <p>{describeDay(point.at, Date.now())}: {point.summary}</p>
-                <p className="text-sm text-slate-500 dark:text-slate-400">Can be undone until {describeDay(point.at + RESTORE_DAYS * DAY, Date.now())}</p>
-              </div>
-              <PlainButton className="w-28 px-2" disabled={busyKey !== ''} onClick={() => void takeBack(point)} aria-label={`Undo ${point.summary}`}>{busyKey === point.undo.updateId ? 'Wait…' : 'Undo'}</PlainButton>
-            </div>
-          ))}
         </Panel>
-        {groups.filter((group) => group.rows.length > 0).map((group) => (
-          <Panel key={group.title} title={group.title}>
-            {group.rows.map((row) => {
-              const person = personFor(row.owner);
-              return <SourceLine key={row.key} row={row} person={person} button={buttonFor(row, person)} isBusy={busyKey === row.key} onPress={() => open(row.platform, person, row.method, 'list')} />;
-            })}
-          </Panel>
+        {groups.map((group) => (
+          <React.Fragment key={group.title}>
+            {group === groups[2] && <RecentUpdates people={people} onNote={setNote} />}
+            {group.rows.length > 0 && (
+              <Panel title={group.title}>
+                {group.rows.map((row) => {
+                  const person = personFor(row.owner);
+                  return <SourceLine key={row.key} row={row} person={person} button={buttonFor(row, person)} isBusy={busyKey === row.key} onPress={() => open(row.platform, person, row.method, 'list')} />;
+                })}
+              </Panel>
+            )}
+          </React.Fragment>
         ))}
       </div>
     </div>

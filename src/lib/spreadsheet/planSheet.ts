@@ -2,12 +2,12 @@ import type { Asset } from '../../store/db';
 import { isBareIndianSymbol, isIndianFundTicker, parseListing } from '../exchanges';
 import type { HoldingChange } from '../holdingsUpdate';
 import { getPlatform } from '../platforms';
-import { convertAmount } from '../portfolioMetrics';
+import { convertAmount, getCurrentTotal, isDebtAssetClass } from '../portfolioMetrics';
 import { findPerson } from '../sources';
 import type { Person } from '../sources';
 import { normalizePlatform, readAccountKind } from '../statements/types';
 import type { AccountKind } from '../statements/types';
-import { isPlatformName } from './readHoldings';
+import { isGenericName, isPlatformName } from './readHoldings';
 import type { Lot } from './readHoldings';
 
 /** Compares a whole spreadsheet with what Nexus holds. Nothing here saves anything. */
@@ -30,7 +30,11 @@ export interface SheetHolding {
 
 export interface OnlyInNexus { change: HoldingChange; personName: string; place: string; value: number; note: string }
 
-export interface PersonTotal { person: string; currency: Asset['currency']; sheet: number; nexus: number }
+/** The sheet's own total for one person, next to what Nexus shows before and after the import. */
+export interface PersonTotal { person: string; currency: 'CAD' | 'INR'; sheet: number; before: number; after: number; note: string }
+
+/** A connection that Nexus keeps up to date by itself. */
+export interface Connection { provider: 'upstox' | 'splitwise'; owner: string }
 
 export type MatchQuestion =
   | { id: string; kind: 'owner'; owner: string; count: number }
@@ -46,7 +50,8 @@ export interface SheetPlan {
   holdings: SheetHolding[];
   onlyInNexus: OnlyInNexus[];
   leftOut: Array<{ id: string; name: string; personName: string; reason: string }>;
-  totals: PersonTotal[];
+  /** What the sheet adds up itself, row by row. `isLive`: a connection brings it in instead. */
+  sheetValues: Array<{ person: string; amount: number; currency: Asset['currency']; isLive: boolean }>;
   questions: MatchQuestion[];
 }
 
@@ -62,11 +67,11 @@ const REGIONS: Record<string, Region> = {
 
 interface Security { symbol: string; region: Region; name: string }
 
-function toSecurity(ticker: string, name: string, country: string, isReceipt = false): Security {
+function toSecurity(ticker: string, name: string, country: string): Security {
   const code = ticker.trim().toUpperCase();
   const listing = code ? parseListing(code) : null;
   if (isIndianFundTicker(code)) return { symbol: code, region: 'IN', name: plain(name) };
-  const region = isReceipt ? null : listing ? REGIONS[listing.exchange] ?? 'other' : code && isBareIndianSymbol(code, country) ? 'IN' : null;
+  const region = listing ? REGIONS[listing.exchange] ?? 'other' : code && isBareIndianSymbol(code, country) ? 'IN' : null;
   return { symbol: (listing?.symbol ?? code).replace(/[-\s/]/g, '.'), region, name: plain(name) };
 }
 
@@ -85,21 +90,24 @@ interface Group {
   platform: string;
   kind: AccountKind | null;
   security: Security;
-  /** A Canadian receipt under the U.S. share's ticker. The share itself is another holding. */
-  isReceipt: boolean;
   lots: Lot[];
 }
 
 const placeOf = (platform: string, kind: AccountKind | null) => [platform || 'no platform', kind ? KIND_NAMES[kind] ?? kind : ''].filter(Boolean).join(', ');
 const kindOf = (asset: Asset) => (asset.accountType as AccountKind | undefined) ?? readAccountKind([asset.assetClass, asset.holdingPlatform, asset.name].filter(Boolean).join(' '));
 const platformOf = (asset: Asset) => getPlatform(asset.holdingPlatform ?? '');
-const valueOf = (asset: Asset) => (asset.currentPrice != null ? asset.quantity * asset.currentPrice : asset.costBasis);
+/** Nexus keeps what is owed on a card as a positive number and subtracts it. The sheet writes it as negative. */
+const signOf = (assetClass: string) => (isDebtAssetClass(assetClass) ? -1 : 1);
+const valueOf = getCurrentTotal;
 const lotValue = (lot: Lot) => (lot.price !== null ? lot.quantity * lot.price : lot.cost ?? 0);
 const sum = <T,>(items: T[], amount: (item: T) => number) => items.reduce((total, item) => total + amount(item), 0);
-const RECEIPT = '|receipt';
 /** What the sheet calls this holding, so a question answered once is not asked again. */
-const sheetId = (group: Group) => `sheet:${normalizePlatform(group.platform)}|${group.kind ?? ''}|${group.security.symbol || group.security.name}${group.isReceipt ? RECEIPT : ''}`;
-const isReceipt = (asset: Asset) => Boolean(asset.statementIds?.some((id) => id.startsWith('sheet:') && id.endsWith(RECEIPT)));
+const sheetId = (group: Group) => `sheet:${normalizePlatform(group.platform)}|${group.kind ?? ''}|${group.security.symbol || group.security.name}`;
+
+/** Cash without a name of its own is one balance for each account and currency. */
+const isPlainCash = (asset: Asset) => !asset.ticker?.trim() && (asset.quantity === 1 || asset.currentPrice === 1) && isGenericName(asset.name, asset.holdingPlatform ?? '');
+const plainCash = (currency: string): Security => ({ symbol: '', region: null, name: `cash ${currency.toLowerCase()}` });
+const toOwnSecurity = (asset: Asset) => (isPlainCash(asset) ? plainCash(asset.currency) : toSecurity(asset.ticker ?? '', asset.name, asset.country));
 
 /** "Wealthsimple TFSA" is Wealthsimple. */
 const platformName = (text: string) => {
@@ -114,32 +122,33 @@ function groupLots(lots: Lot[], people: Person[], answers: MatchAnswers): Group[
     const person = findPerson(people, answer && answer !== 'new' ? answer : lot.owner) ?? null;
     const platform = platformName(lot.platform);
     const isUnnamed = isPlatformName(lot.name, lot.platform) && Boolean(lot.ticker);
-    const security = toSecurity(lot.ticker, isUnnamed ? '' : lot.name, lot.country, lot.hasRatio);
+    const security = lot.isCash && isGenericName(lot.name, lot.platform) ? plainCash(lot.currency) : toSecurity(lot.ticker, isUnnamed ? '' : lot.name, lot.country);
     const owner = person?.label ?? (lot.owner || people[0]?.label || 'Me');
-    const place = [plain(owner), getPlatform(platform).id, lot.accountType ?? '', lot.hasRatio].join('|');
+    const place = [plain(owner), getPlatform(platform).id, lot.accountType ?? ''].join('|');
     // One group for each holding, however its rows write the ticker: two would both claim the same rows in Nexus.
     const here = groups.get(place) ?? [];
     groups.set(place, here);
     const group = here.find((other) => isSame(other.security, security));
     if (group) group.lots.push(lot);
-    else here.push({ id: `${place}|${security.symbol || security.name}|${security.region ?? ''}`, owner, person, personName: person?.name ?? owner, platformId: getPlatform(platform).id, platform, kind: lot.accountType, security, isReceipt: lot.hasRatio, lots: [lot] });
+    else here.push({ id: `${place}|${security.symbol || security.name}|${security.region ?? ''}`, owner, person, personName: person?.name ?? owner, platformId: getPlatform(platform).id, platform, kind: lot.accountType, security, lots: [lot] });
   }
-  // Shares find theirs before receipts do, because a receipt also fits the share's ticker.
-  return [...groups.values()].flat().sort((left, right) => Number(left.isReceipt) - Number(right.isReceipt));
+  return [...groups.values()].flat();
 }
 
-export function planSheet({ lots: all, assets, connected = [], people, rates, answers = {}, now = Date.now() }: {
+export function planSheet({ lots: all, assets, connected = [], connections = [], people, rates, answers = {}, now = Date.now() }: {
   lots: Lot[];
   /** Holdings as saved, without live connections. */
   assets: Asset[];
   /** Holdings that a live connection brings in. */
   connected?: Asset[];
+  /** Connections that are on, even when they bring in nothing today. */
+  connections?: Connection[];
   people: Person[];
   rates: Record<string, number> | null;
   answers?: MatchAnswers;
   now?: number;
 }): SheetPlan {
-  const plan: SheetPlan = { holdings: [], onlyInNexus: [], leftOut: [], totals: [], questions: [] };
+  const plan: SheetPlan = { holdings: [], onlyInNexus: [], leftOut: [], sheetValues: [], questions: [] };
   const personOf = (owner: string) => findPerson(people, owner);
   const nameOf = (owner: string) => personOf(owner)?.name ?? owner;
 
@@ -152,7 +161,7 @@ export function planSheet({ lots: all, assets, connected = [], people, rates, an
 
   const groups = groupLots(all.filter((lot) => !lot.leftOut), people, answers);
   const free = new Set(assets.filter((asset) => !asset.sourceManaged));
-  const securities = new Map(assets.map((asset) => [asset, toSecurity(asset.ticker ?? '', asset.name, asset.country, false)]));
+  const securities = new Map(assets.map((asset) => [asset, toOwnSecurity(asset)]));
   const isTheirs = (group: Group, asset: Asset) => (group.person ? findPerson([group.person], asset.owner) !== undefined : plain(asset.owner) === plain(group.owner));
   const matches = new Map<Group, Asset[]>(groups.map((group) => [group, []]));
   const take = (group: Group, fits: (asset: Asset) => boolean) => {
@@ -161,15 +170,25 @@ export function planSheet({ lots: all, assets, connected = [], people, rates, an
       free.delete(asset);
     }
   };
-  const sameThing = (group: Group, asset: Asset) => (group.isReceipt || !isReceipt(asset)) && isSame(group.security, securities.get(asset)!);
+  const sameThing = (group: Group, asset: Asset) => isSame(group.security, securities.get(asset)!);
 
-  // A live connection already brings these in, so adding them again would count them twice.
-  const isLive = (group: Group) => connected.some((asset) => asset.connectedProvider === group.platformId && (group.person ? findPerson([group.person], asset.owner) : plain(asset.owner) === plain(group.owner)));
+  // A connection already brings these in, so adding them again would count them twice.
+  const isOwn = (group: Group, owner: string) => (group.person ? findPerson([group.person], owner) !== undefined : plain(owner) === plain(group.owner));
+  const connectionOf = (group: Group) => {
+    const provider = group.platformId === 'upstox' ? 'upstox' : group.platformId === 'splitwise' || group.lots.some((lot) => /\bsplitwise\b/i.test(lot.name)) ? 'splitwise' : null;
+    return provider && [...connections, ...connected.map((asset) => ({ provider: asset.connectedProvider, owner: asset.owner }))].some((live) => live.provider === provider && isOwn(group, live.owner)) ? provider : null;
+  };
+  const isListed = (group: Group) => connected.some((asset) => asset.connectedProvider === 'upstox' && isOwn(group, asset.owner) && isSame(group.security, toOwnSecurity(asset)));
+  const live = new Map<Group, string>();
   const open = groups.filter((group) => {
-    if (!isLive(group)) return true;
-    plan.leftOut.push({ id: group.id, name: group.lots[0].name, personName: group.personName, reason: `${getPlatform(group.platformId).name} already brings it in` });
+    const provider = connectionOf(group);
+    if (!provider) return true;
+    const reason = provider === 'splitwise' ? 'Your Splitwise connection already brings it in' : isListed(group) ? 'Your Upstox connection already brings it in' : 'Upstox is connected but does not list it';
+    live.set(group, reason);
+    plan.leftOut.push({ id: group.id, name: displayName(group, []), personName: group.personName, reason });
     return false;
   });
+  for (const group of groups) for (const lot of group.lots) plan.sheetValues.push({ person: group.personName, ...lot.shown, isLive: live.has(group) });
 
   for (const group of open) take(group, (asset) => Boolean(asset.statementIds?.includes(sheetId(group))));
   for (const group of open) take(group, (asset) => platformOf(asset).id === group.platformId && kindOf(asset) === group.kind && sameThing(group, asset));
@@ -220,7 +239,7 @@ export function planSheet({ lots: all, assets, connected = [], people, rates, an
       id: group.id, owner: group.owner, personName: group.personName, place: placeOf(group.platform, group.kind), name: displayName(group, found), symbol: symbolOf(group), currency,
       purchases: group.lots.length, status: found.length === 0 ? 'added' : visible.length > 0 ? 'changed' : 'same',
       quantity: { sheet: sum(group.lots, (lot) => lot.quantity), nexus: sum(found, (asset) => asset.quantity) },
-      value: { sheet: sum(group.lots, inCurrency), nexus: sum(found, valueOf) },
+      value: { sheet: sum(group.lots, inCurrency), nexus: sum(found, (asset) => convertAmount(valueOf(asset), asset.currency, currency, rates)) },
       detail: visible.map((change) => change.detail).filter((text, index, texts) => text && texts.indexOf(text) === index).join(', '), changes,
     });
     for (const asset of extra) plan.onlyInNexus.push(toOnlyInNexus(asset, nameOf(asset.owner), 'A purchase your sheet does not list'));
@@ -232,26 +251,79 @@ export function planSheet({ lots: all, assets, connected = [], people, rates, an
     const reason = out.find((group) => isTheirs(group, asset) && platformOf(asset).id === group.platformId && sameThing(group, asset))?.lots[0].leftOut;
     // Already out of the totals here as well.
     if (reason && asset.hiddenFromDashboard) continue;
-    plan.onlyInNexus.push(toOnlyInNexus(asset, nameOf(asset.owner), reason ? `Your sheet: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}` : ''));
+    const isDouble = [...live.keys()].some((group) => isTheirs(group, asset) && platformOf(asset).id === group.platformId && sameThing(group, asset));
+    plan.onlyInNexus.push(toOnlyInNexus(asset, nameOf(asset.owner), isDouble ? 'A connection brings it in too, so it is counted twice' : reason ? `Your sheet: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}` : ''));
   }
 
-  const totals = new Map<string, PersonTotal>();
-  const totalFor = (person: string, currency: Asset['currency']) => {
-    const id = `${person}|${currency}`;
-    if (!totals.has(id)) totals.set(id, { person, currency, sheet: 0, nexus: 0 });
-    return totals.get(id)!;
-  };
-  for (const holding of plan.holdings) totalFor(holding.personName, holding.currency).sheet += holding.value.sheet;
-  for (const asset of assets) if (!asset.sourceManaged && !asset.hiddenFromDashboard) totalFor(nameOf(asset.owner), asset.currency).nexus += valueOf(asset);
-  plan.totals = [...totals.values()].sort((left, right) => left.person.localeCompare(right.person) || left.currency.localeCompare(right.currency));
   plan.holdings.sort((left, right) => left.personName.localeCompare(right.personName) || right.value.sheet - left.value.sheet);
   return plan;
 }
 
+/** One total for each person in Canadian dollars, with rupees apart. The sheet's figures are its own. */
+export function compareTotals({ plan, assets, connected = [], removed, people, rates }: {
+  plan: SheetPlan; assets: Asset[]; connected?: Asset[]; removed: Set<string>; people: Person[]; rates: Record<string, number> | null;
+}): PersonTotal[] {
+  type Line = PersonTotal & { extra: number; extraCount: number; hidden: number; live: number };
+  const lines = new Map<string, Line>();
+  const lineFor = (person: string, from: Asset['currency']) => {
+    const currency = from === 'INR' ? 'INR' : 'CAD';
+    const id = `${person}|${currency}`;
+    if (!lines.has(id)) lines.set(id, { person, currency, sheet: 0, before: 0, after: 0, note: '', extra: 0, extraCount: 0, hidden: 0, live: 0 });
+    return lines.get(id)!;
+  };
+  const inLine = (line: Line, amount: number, from: Asset['currency']) => convertAmount(amount, from, line.currency, rates);
+  const add = (asset: Asset, field: 'before' | 'after' | 'extra' | 'hidden' | 'live') => {
+    const line = lineFor(findPerson(people, asset.owner)?.name ?? asset.owner, asset.currency);
+    line[field] += inLine(line, valueOf(asset), asset.currency);
+    return line;
+  };
+
+  for (const { person, amount, currency, isLive } of plan.sheetValues) {
+    const line = lineFor(person, currency);
+    line.sheet += inLine(line, amount, currency);
+    if (isLive) line.live -= inLine(line, amount, currency);
+  }
+  const saved = new Map(assets.filter((asset) => !asset.sourceManaged).map((asset) => [asset.id, asset]));
+  for (const asset of [...saved.values(), ...connected]) if (!asset.hiddenFromDashboard) add(asset, 'before');
+  for (const { before, after } of listChanges(plan, removed)) {
+    if (after) saved.set(after.id, after);
+    else if (before) saved.delete(before.id);
+  }
+  const extra = new Set(plan.onlyInNexus.map(({ change }) => change.before!.id));
+  for (const asset of saved.values()) {
+    if (asset.hiddenFromDashboard) { if (!extra.has(asset.id)) add(asset, 'hidden'); continue; }
+    add(asset, 'after');
+    if (extra.has(asset.id)) add(asset, 'extra').extraCount += 1;
+  }
+  for (const asset of connected) if (!asset.hiddenFromDashboard) { add(asset, 'after'); add(asset, 'live'); }
+
+  return [...lines.values()].sort((left, right) => left.person.localeCompare(right.person) || left.currency.localeCompare(right.currency)).map(({ extra: more, extraCount, hidden, live, ...line }) => {
+    const difference = line.after - line.sheet;
+    if (!Number.isFinite(difference)) return { ...line, note: 'An exchange rate is missing, so this cannot be compared yet.' };
+    if (Math.abs(difference) < 1) return { ...line, note: 'Matches your sheet.' };
+    const rest = difference - more + hidden - live;
+    const money = (value: number) => `${value < 0 ? '−' : ''}${Math.abs(value).toLocaleString('en-CA', { style: 'currency', currency: line.currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 })}`;
+    const parts = [
+      Math.abs(more) >= 1 && `${money(more)} from ${extraCount} ${extraCount === 1 ? 'holding' : 'holdings'} only in Nexus`,
+      Math.abs(hidden) >= 1 && `${money(-hidden)} hidden from your totals in Nexus`,
+      Math.abs(live) >= 1 && `${money(live)} from your connections`,
+      Math.abs(rest) >= 1 && `${money(rest)} from different prices and exchange rates`,
+    ].filter(Boolean).join(', ');
+    // Prices move, but seldom this far between two copies.
+    const isOdd = Math.abs(rest) > 0.1 * Math.max(Math.abs(line.sheet), 1);
+    return { ...line, note: `Nexus is ${money(Math.abs(difference))} ${difference > 0 ? 'higher' : 'lower'}: ${parts}.${isOdd ? ' That is a lot, so check the rows below.' : ''}` };
+  });
+}
+
+/** Most of a large sheet being new to a full portfolio is likelier a failed match than new holdings. */
+export const mayHaveMissed = (plan: SheetPlan, assets: Asset[]) => plan.holdings.filter((holding) => holding.status === 'added').length >= 200 && assets.length >= 50;
+
 const symbolOf = (group: Group) => (group.security.symbol.startsWith('MUTF_IN:') || group.security.symbol.startsWith('AMFI:') ? '' : group.security.symbol);
 
 function displayName(group: Group, found: Asset[]) {
-  const written = group.lots.find((lot) => !isPlatformName(lot.name, lot.platform))?.name;
+  const lot = group.lots[0];
+  if (lot.isCash) return isGenericName(lot.name, lot.platform) ? found[0]?.name ?? (lot.currency === 'USD' ? 'Cash (USD)' : 'Cash') : lot.name;
+  const written = group.lots.find((item) => !isPlatformName(item.name, item.platform))?.name;
   return written ?? found.find((asset) => !isPlatformName(asset.name, group.platform))?.name ?? (symbolOf(group) || group.lots[0].ticker || group.lots[0].name);
 }
 
@@ -316,10 +388,12 @@ function compare(group: Group, found: Asset[], now: number, isAnswered: boolean)
 const toChange = (before: Asset, after: Asset, group: Group, kind: HoldingChange['kind'], detail: string, costEstimated = false): LotChange =>
   ({ id: `change:${before.id}`, kind, accountLabel: placeOf(group.platform, group.kind), name: before.name, before, after, costEstimated, selected: true, detail });
 
-/** The sheet's cost in the currency Nexus keeps this holding in, or null when that needs a rate nobody saved. */
+/** The sheet's cost in the currency and sign Nexus keeps this holding in, or null when that needs a rate nobody saved. */
 function costIn(asset: Asset, lot: Lot) {
-  if (lot.cost === null || lot.currency === asset.currency) return lot.cost;
-  return asset.originalCurrency === lot.currency && asset.exchangeRate ? lot.cost * asset.exchangeRate : null;
+  if (lot.cost === null) return null;
+  const cost = lot.cost * signOf(asset.assetClass);
+  if (lot.currency === asset.currency) return cost;
+  return asset.originalCurrency === lot.currency && asset.exchangeRate ? cost * asset.exchangeRate : null;
 }
 
 function update(asset: Asset, lot: Lot, group: Group, now: number, isAnswered: boolean): LotChange[] {
@@ -327,6 +401,7 @@ function update(asset: Asset, lot: Lot, group: Group, now: number, isAnswered: b
   const sameCurrency = lot.currency === asset.currency;
   const value = lotValue(lot);
   // One amount can be kept as 1 × 5,000 or 5,000 × 1.
+  const price = lot.price === null ? null : lot.price * signOf(asset.assetClass);
   const isSameAmount = !isPriced && !lot.ticker && sameCurrency && Math.abs(value - valueOf(asset)) < 0.01;
   const isMoved = !near(asset.quantity, lot.quantity) && !isSameAmount;
   const cost = costIn(asset, lot);
@@ -340,8 +415,10 @@ function update(asset: Asset, lot: Lot, group: Group, now: number, isAnswered: b
 
   // A price somebody typed here after the sheet's own date is the newer one.
   const isNewer = lot.priceAsOf === null || (asset.priceAsOf ?? 0) <= lot.priceAsOf;
-  const isRevalued = !isPriced && !isSameAmount && sameCurrency && lot.price !== null && isNewer && !near(lot.price, asset.currentPrice ?? Number.NaN, 1e-4);
-  if (isRevalued || (isMoved && !isPriced && sameCurrency && lot.price !== null)) Object.assign(after, { currentPrice: lot.price!, previousClose: undefined, priceAsOf: lot.priceAsOf ?? undefined });
+  const isRevalued = !isPriced && !isSameAmount && sameCurrency && price !== null && isNewer && !near(price, asset.currentPrice ?? Number.NaN, 1e-4);
+  if (isRevalued || (isMoved && !isPriced && sameCurrency && price !== null)) Object.assign(after, { currentPrice: price!, previousClose: undefined, priceAsOf: lot.priceAsOf ?? undefined });
+  // A balance is not an investment, so its change is not a gain or a loss.
+  if (isRevalued && cost === null && (lot.isCash || isDebtAssetClass(asset.assetClass))) after.costBasis = price! * after.quantity;
 
   // Only what Nexus does not know yet is filled in.
   if (!asset.purchaseDate && lot.purchaseDate) { after.purchaseDate = lot.purchaseDate; details.push('purchase date'); }
@@ -354,21 +431,26 @@ function update(asset: Asset, lot: Lot, group: Group, now: number, isAnswered: b
 }
 
 function toAsset(lot: Lot, group: Group, siblings: Asset[], now: number): Asset {
-  const sibling = siblings[0];
-  // Bare letters could be another security, and a U.S. ticker is not the price of a Canadian receipt.
-  const canPrice = Boolean(lot.ticker) && !lot.hasRatio && (isIndianFundTicker(lot.ticker) || parseListing(lot.ticker)?.supported === true);
-  const isCash = !lot.ticker && /\b(cash|savings|chequing)\b/i.test(`${lot.name} ${lot.assetClass}`);
+  // Another purchase of the same thing is kept the same way, unless its cost would need a rate nobody saved.
+  const sibling = siblings.find((asset) => asset.currency === lot.currency) ?? siblings.find((asset) => costIn(asset, lot) !== null);
+  // Bare letters could be another security.
+  const canPrice = Boolean(lot.ticker) && (isIndianFundTicker(lot.ticker) || parseListing(lot.ticker)?.supported === true);
+  // Today's screens know an account by its class, so a registered account keeps its name there too.
+  const assetClass = sibling?.assetClass ?? (lot.accountType && lot.accountType !== 'NON_REGISTERED' ? lot.accountType : lot.assetClass || (lot.isCash ? 'Cash' : lot.ticker ? 'Stocks' : 'Other'));
+  const sign = signOf(assetClass);
+  const price = lot.price === null ? null : lot.price * sign;
+  const name = sibling?.name ?? displayName(group, []);
+  // Named after the platform or by an answer, a balance would not be recognised as cash later.
+  const isRenamed = lot.isCash && !/\b(cash|savings|chequing)\b/i.test(`${name} ${assetClass}`);
   return {
-    id: crypto.randomUUID(), name: sibling?.name ?? displayName(group, []), ...(sibling?.ticker || lot.ticker ? { ticker: sibling?.ticker ?? lot.ticker } : {}),
-    quantity: lot.quantity, costBasis: (sibling ? costIn(sibling, lot) : null) ?? lot.cost ?? lotValue(lot), currency: sibling?.currency ?? lot.currency,
+    id: crypto.randomUUID(), name: isRenamed ? `${name} (cash)` : name, ...(sibling?.ticker || lot.ticker ? { ticker: sibling?.ticker ?? lot.ticker } : {}),
+    quantity: lot.quantity, costBasis: (sibling ? costIn(sibling, lot) : null) ?? (lot.cost ?? lotValue(lot)) * sign, currency: sibling?.currency ?? lot.currency,
     ...(sibling?.originalCurrency ? { originalCurrency: sibling.originalCurrency, exchangeRate: sibling.exchangeRate } : {}),
-    owner: sibling?.owner ?? group.owner, country: sibling?.country ?? lot.country,
-    // Today's screens know an account by its class, so a registered account keeps its name there too.
-    assetClass: sibling?.assetClass ?? (lot.accountType && lot.accountType !== 'NON_REGISTERED' ? lot.accountType : lot.assetClass || (isCash ? 'Cash' : lot.ticker ? 'Stocks' : 'Other')),
-    ...(lot.accountType ? { accountType: lot.accountType } : {}), ...(group.isReceipt ? { statementIds: [sheetId(group)] } : {}),
+    owner: sibling?.owner ?? group.owner, country: sibling?.country ?? lot.country, assetClass,
+    ...(lot.accountType ? { accountType: lot.accountType } : {}), ...(isRenamed ? { statementIds: [sheetId(group)] } : {}),
     holdingPlatform: sibling?.holdingPlatform ?? group.platform, autoUpdate: sibling?.autoUpdate ?? canPrice,
-    ...(sibling?.currentPrice != null ? { currentPrice: sibling.currentPrice, priceAsOf: sibling.priceAsOf }
-      : lot.price !== null ? { currentPrice: lot.price, ...(lot.priceAsOf ? { priceAsOf: lot.priceAsOf } : {}) } : {}),
+    ...(sibling?.currentPrice != null && !lot.isCash ? { currentPrice: sibling.currentPrice, priceAsOf: sibling.priceAsOf }
+      : price !== null ? { currentPrice: price, ...(lot.priceAsOf ? { priceAsOf: lot.priceAsOf } : {}) } : {}),
     ...(lot.purchaseDate ? { purchaseDate: lot.purchaseDate } : {}), ...(lot.notes ? { comments: lot.notes } : {}), lastUpdated: now,
   };
 }

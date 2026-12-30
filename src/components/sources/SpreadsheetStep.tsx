@@ -2,14 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../store/AuthContext';
 import { getSetting, saveSetting } from '../../store/db';
 import { usePortfolio } from '../../store/PortfolioContext';
-import { SPREADSHEET_ID } from '../../lib/sources';
+import { buildExportPayload, downloadExportFile } from '../../lib/dataPortability';
+import { findPerson, SPREADSHEET_ID, UndoTooLargeError } from '../../lib/sources';
 import type { HoldingsUndo, Person } from '../../lib/sources';
 import type { HoldingField, HoldingsTab, SheetAnswers, SheetProblem, SheetQuestion, SheetReading } from '../../lib/spreadsheet/readHoldings';
 import { findHoldingsTabs, readHoldings } from '../../lib/spreadsheet/readHoldings';
 import { openWorkbook } from '../../lib/spreadsheet/xlsx';
 import type { Workbook } from '../../lib/spreadsheet/xlsx';
-import { describeSheetPlan, listChanges, planSheet } from '../../lib/spreadsheet/planSheet';
-import type { MatchAnswers, MatchQuestion, OnlyInNexus, PersonTotal, SheetHolding, SheetPlan } from '../../lib/spreadsheet/planSheet';
+import { compareTotals, describeSheetPlan, listChanges, mayHaveMissed, planSheet } from '../../lib/spreadsheet/planSheet';
+import type { Connection, MatchAnswers, MatchQuestion, OnlyInNexus, PersonTotal, SheetHolding, SheetPlan } from '../../lib/spreadsheet/planSheet';
 import type { StatementCurrency } from '../../lib/statements/types';
 import type { SheetTab } from '../../lib/tables/types';
 import { cn } from '../../lib/utils';
@@ -137,6 +138,16 @@ function QuestionCard({ question, people, onSheetAnswer, onMatchAnswer }: {
       </>
     );
   }
+  if (question.kind === 'cash') {
+    return (
+      <>
+        <p>Is <strong>{question.name}</strong> cash or a fund?</p>
+        <p className={cn('text-sm', MUTED)}>{question.account}. The sheet has an amount for it, but no ticker.</p>
+        <Answers label={`What ${question.name} is`} value={undefined} options={[{ value: 'cash', label: 'Cash' }, { value: 'fund', label: 'A fund or something else' }]}
+          onChange={(answer: 'cash' | 'fund') => onSheetAnswer((given) => ({ ...given, cash: { ...given.cash, [question.id]: answer } }))} />
+      </>
+    );
+  }
   if (question.kind === 'owner') {
     return (
       <>
@@ -157,45 +168,45 @@ function QuestionCard({ question, people, onSheetAnswer, onMatchAnswer }: {
   );
 }
 
-function Totals({ totals }: { totals: PersonTotal[] }) {
-  const cell = 'px-3 py-2.5 text-right tabular-nums sm:px-4';
+function Totals({ totals, hasLeftOut }: { totals: PersonTotal[]; hasLeftOut: boolean }) {
+  const cell = 'px-3 pb-1 pt-2.5 text-right tabular-nums sm:px-4';
   return (
     <section>
       <h3 className="mb-2 font-semibold">Totals</h3>
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#151816]">
         <table className="w-full text-sm">
           <thead className={MUTED}><tr className="border-b border-slate-200 dark:border-slate-800">
-            <th scope="col" className="px-3 py-2.5 text-left font-medium sm:px-4">Person</th>
-            <th scope="col" className={cn(cell, 'font-medium')}>Your sheet</th>
-            <th scope="col" className={cn(cell, 'font-medium')}>Nexus now</th>
-            <th scope="col" className={cn(cell, 'hidden font-medium sm:table-cell')}>Difference</th>
+            <th scope="col" className={cn(cell, 'pb-2.5 text-left font-medium')}>Person</th>
+            <th scope="col" className={cn(cell, 'hidden pb-2.5 font-medium sm:table-cell')}>Nexus now</th>
+            <th scope="col" className={cn(cell, 'pb-2.5 font-medium')}>Your sheet</th>
+            <th scope="col" className={cn(cell, 'pb-2.5 font-medium')}>Nexus after</th>
           </tr></thead>
-          <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-            {totals.map((total) => {
-              const difference = total.sheet - total.nexus;
-              const whole = (value: number) => (Number.isFinite(value) ? value.toLocaleString('en-CA', { style: 'currency', currency: total.currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }) : 'No rate');
-              return (
-                <tr key={`${total.person}|${total.currency}`}>
-                  <th scope="row" className="px-3 py-2.5 text-left font-medium sm:px-4">{total.person} <span className={cn('font-normal', MUTED)}>{total.currency}</span></th>
-                  <td className={cn(cell, 'font-semibold')}>{whole(total.sheet)}</td>
-                  <td className={cell}>{whole(total.nexus)}</td>
-                  <td className={cn(cell, 'hidden sm:table-cell', MUTED)}>{Math.abs(difference) < 0.5 ? 'Same' : `${difference > 0 ? '+' : '−'}${whole(Math.abs(difference))}`}</td>
+          {totals.map((total) => {
+            const whole = (value: number) => (Number.isFinite(value) ? value.toLocaleString('en-CA', { style: 'currency', currency: total.currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }) : 'No rate');
+            return (
+              <tbody key={`${total.person}|${total.currency}`} className="border-b border-slate-200 last:border-0 dark:border-slate-800">
+                <tr>
+                  <th scope="row" className={cn(cell, 'text-left font-medium')}>{total.person} <span className={cn('font-normal', MUTED)}>{total.currency}</span></th>
+                  <td className={cn(cell, 'hidden sm:table-cell', MUTED)}>{whole(total.before)}</td>
+                  <td className={cell}>{whole(total.sheet)}</td>
+                  <td className={cn(cell, 'font-semibold')}>{whole(total.after)}</td>
                 </tr>
-              );
-            })}
-          </tbody>
+                <tr><td colSpan={4} className={cn('px-3 pb-2.5 sm:px-4', MUTED)}>{total.note}</td></tr>
+              </tbody>
+            );
+          })}
         </table>
       </div>
-      <p className={cn('mt-2 text-sm', MUTED)}>Your sheet’s prices can be older than Nexus’s, so small differences are normal.</p>
+      <p className={cn('mt-2 text-sm', MUTED)}>U.S. dollars are included in Canadian dollars.{hasLeftOut ? ' Rows your sheet does not count, such as “Gold (used)”, are not in its total here.' : ''}</p>
     </section>
   );
 }
 
-function Rows<T>({ title, items, render }: { title: string; items: T[]; render: (item: T) => React.ReactNode }) {
+function Rows<T>({ title, items, render }: { title?: string; items: T[]; render: (item: T) => React.ReactNode }) {
   const [isAll, setIsAll] = useState(false);
   if (items.length === 0) return null;
   return (
-    <Panel title={`${title} (${items.length})`}>
+    <Panel title={title && `${title} (${items.length})`}>
       {(isAll ? items : items.slice(0, FIRST_ROWS)).map(render)}
       {!isAll && items.length > FIRST_ROWS && <button type="button" onClick={() => setIsAll(true)} className="min-h-11 w-full px-4 text-left text-sm font-medium text-[#185c43] hover:underline dark:text-emerald-300">Show all {items.length}</button>}
     </Panel>
@@ -231,7 +242,10 @@ function HoldingLine({ holding }: { key?: React.Key; holding: SheetHolding }) {
 function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
   fileName: string; tabs: SheetTab[]; people: Person[]; onBack: () => void; onCancel: () => void; onSaved: (result: SheetResult) => void;
 }) {
-  const { assets, savedAssets, rates, applyHoldingsUpdate, tryInTestPortfolio, isTestPortfolio } = usePortfolio();
+  const {
+    assets, savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, rates, sources, sharedIntegrationMembers,
+    applyHoldingsUpdate, tryInTestPortfolio, isTestPortfolio,
+  } = usePortfolio();
   const [sheetAnswers, setSheetAnswers] = useState<SheetAnswers>({});
   const [matchAnswers, setMatchAnswers] = useState<MatchAnswers>({});
   // Answers about the sheet itself hold for the next copy too. They stay on this device.
@@ -246,16 +260,22 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
     return () => { isCurrent = false; };
   }, [answersKey]);
   const [removed, setRemoved] = useState<Set<string>>(new Set());
+  const [isPicking, setIsPicking] = useState(false);
+  const [backup, setBackup] = useState<'none' | 'needed' | 'done'>('none');
   const [saving, setSaving] = useState<'main' | 'test' | null>(null);
   const [error, setError] = useState('');
 
   const reading: SheetReading = useMemo(() => readHoldings(tabs, sheetAnswers), [tabs, sheetAnswers]);
+  const connected = useMemo(() => assets.filter((asset) => asset.sourceManaged), [assets]);
+  const connections = useMemo(() => sharedIntegrationMembers.flatMap(({ member, splitwise }): Connection[] => (
+    splitwise.summary || splitwise.status.connected ? [{ provider: 'splitwise', owner: (findPerson(people, member.label) ?? findPerson(people, member.email))?.label ?? member.label }] : [])), [sharedIntegrationMembers, people]);
   const plan: SheetPlan = useMemo(
-    () => planSheet({ lots: reading.lots, assets: savedAssets, connected: assets.filter((asset) => asset.sourceManaged), people, rates, answers: matchAnswers }),
-    [reading, savedAssets, assets, people, rates, matchAnswers],
+    () => planSheet({ lots: reading.lots, assets: savedAssets, connected, connections, people, rates, answers: matchAnswers }),
+    [reading, savedAssets, connected, connections, people, rates, matchAnswers],
   );
+  const totals = useMemo(() => compareTotals({ plan, assets: savedAssets, connected, removed, people, rates }), [plan, savedAssets, connected, removed, people, rates]);
   const questions = [...reading.questions, ...plan.questions];
-  const answered = [...Object.values(sheetAnswers.columns ?? {}).flatMap((columns) => Object.keys(columns ?? {})), ...Object.keys(sheetAnswers.usCurrency ?? {}), ...Object.keys(matchAnswers.owners ?? {}), ...Object.keys(matchAnswers.places ?? {})].length;
+  const answered = [...Object.values(sheetAnswers.columns ?? {}).flatMap((columns) => Object.keys(columns ?? {})), ...Object.keys(sheetAnswers.usCurrency ?? {}), ...Object.keys(sheetAnswers.cash ?? {}), ...Object.keys(matchAnswers.owners ?? {}), ...Object.keys(matchAnswers.places ?? {})].length;
   const isAsking = questions.length > 0;
   const removals = plan.onlyInNexus.filter(({ change }) => removed.has(change.id)).length;
   const summary = describeSheetPlan(plan, removals);
@@ -263,18 +283,25 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
   const added = plan.holdings.filter((holding) => holding.status === 'added');
   const changed = plan.holdings.filter((holding) => holding.status === 'changed');
   const same = plan.holdings.length - added.length - changed.length;
+  const isFirst = !isTestPortfolio && !sources.some((record) => record.platformId === SPREADSHEET_ID);
+  const isOddMatch = mayHaveMissed(plan, savedAssets);
 
   const save = async (where: 'main' | 'test') => {
     setSaving(where);
     setError('');
-    const update = { changes: listChanges(plan, removed), source: { platformId: SPREADSHEET_ID, platformName: 'My spreadsheet', owner: '', method: 'file' as const }, summary };
+    const update = { changes: listChanges(plan, removed), source: { platformId: SPREADSHEET_ID, platformName: 'My spreadsheet', owner: '', method: 'file' as const }, summary, withoutUndo: where === 'test' || isTestPortfolio || backup === 'done' };
     try {
       onSaved({ undo: where === 'test' ? await tryInTestPortfolio(update) : await applyHoldingsUpdate(update), summary, isTest: where === 'test' || isTestPortfolio });
       void saveSetting(answersKey, { sheet: sheetAnswers, owners: matchAnswers.owners ?? {} }).catch(() => {});
     } catch (failure) {
-      setError(messageOf(failure));
+      if (failure instanceof UndoTooLargeError) setBackup('needed');
+      else setError(messageOf(failure));
       setSaving(null);
     }
+  };
+  const downloadBackup = () => {
+    downloadExportFile(buildExportPayload({ assets: savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance }));
+    setBackup('done');
   };
 
   const toggle = ({ change }: OnlyInNexus) => setRemoved((given) => {
@@ -282,6 +309,15 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
     if (!next.delete(change.id)) next.add(change.id);
     return next;
   });
+
+  const UpdateButton = isFirst ? PlainButton : MainButton;
+  const TestButton = isFirst ? MainButton : PlainButton;
+  const updateButton = (
+    <UpdateButton disabled={saving !== null || backup === 'needed'} onClick={() => void save('main')}>
+      {saving === 'main' ? 'Saving…' : isTestPortfolio ? 'Update test portfolio' : isNothing ? 'Mark as up to date' : 'Update my portfolio'}
+    </UpdateButton>
+  );
+  const testButton = <TestButton disabled={saving !== null} onClick={() => void save('test')}>{saving === 'test' ? 'Copying…' : 'Try in a separate test portfolio'}</TestButton>;
 
   return (
     <Step back="Choose tabs" onBack={onBack} title={isAsking ? 'A quick question' : 'Check the changes'} detail={`${fileName}: ${count(reading.lots.length, 'purchase')}, ${count(plan.holdings.length, 'holding')}`}>
@@ -292,17 +328,35 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
         </section>
       ) : (
         <>
-          <p className="text-lg font-semibold">{[summary, same > 0 && `${same} the same`, plan.onlyInNexus.length > 0 && `${plan.onlyInNexus.length} only in Nexus`].filter(Boolean).join(', ')}</p>
-          <Totals totals={plan.totals} />
+          <p className="text-lg font-semibold">{[summary, same > 0 && `${same} the same`, plan.onlyInNexus.length > removals && `${plan.onlyInNexus.length - removals} only in Nexus`].filter(Boolean).join(', ')}</p>
+          {isOddMatch && <Notice tone="warn">{added.length} holdings look new, although Nexus already has {savedAssets.length}. Nexus may not have recognised them. Try the test portfolio first and check for doubles.</Notice>}
+          <Totals totals={totals} hasLeftOut={reading.lots.some((lot) => lot.leftOut)} />
           <Rows title="Changed" items={changed} render={(holding: SheetHolding) => <HoldingLine key={holding.id} holding={holding} />} />
           <Rows title="New" items={added} render={(holding: SheetHolding) => <HoldingLine key={holding.id} holding={holding} />} />
-          <Rows title="Only in Nexus" items={plan.onlyInNexus} render={(item: OnlyInNexus) => (
-            <Line key={item.change.id} title={item.change.name} note={[`${item.personName}, ${item.place}`, item.note].filter(Boolean).join('. ')} right={formatMoney(item.value, item.change.before!.currency)}>
-              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
-                <input type="checkbox" className="h-5 w-5 accent-[#1f6f50]" checked={removed.has(item.change.id)} onChange={() => toggle(item)} />Remove from Nexus
-              </label>
-            </Line>
-          )} />
+          {plan.onlyInNexus.length > 0 && (
+            <section className="space-y-3">
+              <div>
+                <h3 className="font-semibold">Only in Nexus ({plan.onlyInNexus.length})</h3>
+                <p className={cn('text-sm', MUTED)}>Your sheet does not list {plan.onlyInNexus.length === 1 ? 'this one' : 'these'}. {plan.onlyInNexus.length === 1 ? 'It may be' : 'They may be'} old, or added in Nexus only.</p>
+              </div>
+              <Answers label="Holdings only in Nexus" value={isPicking ? 'pick' : 'keep'} options={[{ value: 'keep', label: 'Keep all' }, { value: 'pick', label: 'Pick what to remove' }]}
+                onChange={(answer: 'keep' | 'pick') => { setIsPicking(answer === 'pick'); setRemoved(new Set()); }} />
+              {isPicking && (
+                <button type="button" className="min-h-11 text-sm font-medium underline" onClick={() => setRemoved(removals === plan.onlyInNexus.length ? new Set() : new Set(plan.onlyInNexus.map(({ change }) => change.id)))}>
+                  {removals === plan.onlyInNexus.length ? 'Tick none' : `Tick all ${plan.onlyInNexus.length}`}
+                </button>
+              )}
+              <Rows items={plan.onlyInNexus} render={(item: OnlyInNexus) => (
+                <Line key={item.change.id} title={item.change.name} note={[`${item.personName}, ${item.place}`, item.note].filter(Boolean).join('. ')} right={formatMoney(item.value, item.change.before!.currency)}>
+                  {isPicking && (
+                    <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+                      <input type="checkbox" className="h-5 w-5 accent-[#1f6f50]" checked={removed.has(item.change.id)} onChange={() => toggle(item)} />Remove from Nexus
+                    </label>
+                  )}
+                </Line>
+              )} />
+            </section>
+          )}
           <Rows title="Left out" items={plan.leftOut} render={(item: SheetPlan['leftOut'][number]) => <Line key={item.id} title={item.name} note={`${item.personName}. ${item.reason}.`} />} />
           <Rows title="Could not be read" items={reading.problems} render={(item: SheetProblem) => <Line key={`${item.tab}:${item.row}`} title={item.name} note={`${item.tab}, row ${item.row}: ${item.reason}.`} />} />
           {reading.notes.length > 0 && <Notice tone="warn"><ul className="space-y-1">{reading.notes.map((note) => <li key={note}>{note}</li>)}</ul></Notice>}
@@ -312,12 +366,24 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
       {error && <Notice tone="warn" role="alert">{error}</Notice>}
       {!isAsking && (
         <div className="sticky bottom-0 -mx-4 border-t border-slate-200 bg-[#f7f8f6]/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-[#0f1110]/95 sm:mx-0 sm:px-0">
+          {backup !== 'none' && (
+            <div className="mb-3">
+              <Notice tone="warn" role="alert">
+                {backup === 'needed'
+                  ? <>This import is too large to keep an Undo for, so nothing was changed. Download a backup of your holdings first. You can bring it back in Settings. <button type="button" className="min-h-11 font-medium underline" onClick={downloadBackup}>Download backup</button></>
+                  : 'Backup downloaded. You can go ahead now. This import cannot be undone from Sources.'}
+              </Notice>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-3">
-            <MainButton disabled={saving !== null} onClick={() => void save('main')}>{saving === 'main' ? 'Saving…' : isTestPortfolio ? 'Update test portfolio' : isNothing ? 'Mark as up to date' : 'Update my portfolio'}</MainButton>
-            {!isTestPortfolio && <PlainButton disabled={saving !== null} onClick={() => void save('test')}>{saving === 'test' ? 'Copying…' : 'Try in a separate test portfolio'}</PlainButton>}
+            {isFirst
+              ? <>{testButton}{updateButton}</>
+              : <>{updateButton}{!isTestPortfolio && testButton}</>}
             <PlainButton disabled={saving !== null} onClick={onCancel}>Cancel</PlainButton>
           </div>
-          <p className={cn('mt-2 text-sm', MUTED)}>You can undo this for 30 days.{removals === 0 && plan.onlyInNexus.length > 0 ? ' Nothing is removed.' : ''}</p>
+          <p className={cn('mt-2 text-sm', MUTED)}>
+            {isTestPortfolio || backup !== 'none' ? '' : 'The test portfolio is only on this device. '}{backup === 'none' ? 'You can undo an update for up to 30 days.' : ''}{removals === 0 && plan.onlyInNexus.length > 0 ? ' Nothing is removed.' : ''}
+          </p>
         </div>
       )}
     </Step>
@@ -346,7 +412,7 @@ export function SheetSaved({ result, onDone, onOpenHoldings }: { result: SheetRe
       <p role="status" className="text-lg font-semibold">
         {isUndone ? `Your holdings are back as they were${kept > 0 ? `, except ${kept} you edited since` : ''}.` : result.summary}
       </p>
-      {!isUndone && result.isTest && <Notice>It is a copy on this device. Your real portfolio has not changed, and nobody else can see the copy.</Notice>}
+      {!isUndone && result.isTest && <Notice>It is a copy on this device only, so it does not appear on your phone or for anyone else. Your real portfolio has not changed. Holdings that a connection brings in, such as Upstox, are not in the copy.</Notice>}
       {error && <Notice tone="warn" role="alert">{error}</Notice>}
       <div className="flex flex-wrap gap-3">
         <MainButton disabled={state === 'busy'} onClick={onOpenHoldings}>See my holdings</MainButton>

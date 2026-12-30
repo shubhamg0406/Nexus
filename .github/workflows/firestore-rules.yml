@@ -8,6 +8,9 @@ on:
       - tests/firestore/**
       - vitest.rules.config.ts
       - src/store/portfolioHelpers.ts
+      - src/store/portfolioSaves.ts
+      - src/lib/sources.ts
+      - src/lib/holdingsUpdate.ts
       - .github/workflows/firestore-rules.yml
 
 permissions:

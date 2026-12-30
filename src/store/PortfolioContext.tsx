@@ -6,7 +6,6 @@ import {
   query,
   runTransaction,
   serverTimestamp,
-  setDoc,
   where,
 } from 'firebase/firestore';
 import { Asset, AssetClassDef, getSetting, saveSetting } from './db';
@@ -19,6 +18,7 @@ import { db as hostedDb } from '../lib/firebase';
 import { useAuth } from './AuthContext';
 import { WorkspaceContext } from '../lib/WorkspaceContext';
 import { readSavedRates, saveRates } from '../lib/fx';
+import { changeSavedPortfolio, savePortfolio, saveRefreshedPrices, stripUndefinedDeep } from './portfolioSaves';
 import { mergeRefreshedPrices, settleEditedPrice, withoutSheetPrices } from './priceRefresh';
 import { usePriceRefresh, type PriceSheetState } from './usePriceRefresh';
 import {
@@ -138,7 +138,7 @@ export interface PortfolioContextType {
   applyHoldingsUpdate: (input: HoldingsUpdateInput) => Promise<HoldingsUndo>;
   /** Returns how many holdings were edited since and so kept their edit. */
   undoHoldingsUpdate: (undo: HoldingsUndo) => Promise<number>;
-  /** Imports that can still be taken back. */
+  /** Updates that can still be taken back. */
   restorePoints: RestorePoint[];
   /** The holdings on screen are the private copy on this device. */
   isTestPortfolio: boolean;
@@ -266,10 +266,6 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     }
     return fetchedRates;
   }, []);
-  /**
-   * Prices are saved by themselves, so they go through a transaction: it works on the rows as they are
-   * on the server, and fails offline instead of overwriting newer edits later.
-   */
   const savePrices = React.useCallback(async (refreshed: Asset[]) => {
     if (isTestPortfolio) {
       const current = testPortfolioRef.current;
@@ -277,16 +273,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     if (!activePortfolioId) return;
-    const portfolioDoc = doc(db, 'portfolios', activePortfolioId);
-    await runTransaction(db, async (transaction) => {
-      const snapshot = await transaction.get(portfolioDoc);
-      const savedAssets = snapshot.data()?.assets;
-      if (!Array.isArray(savedAssets)) return;
-      transaction.set(portfolioDoc, {
-        assets: stripUndefinedDeep(mergeRefreshedPrices(savedAssets as Asset[], refreshed)),
-        updatedAt: serverTimestamp(),
-      }, { merge: true });
-    });
+    await saveRefreshedPrices(db, activePortfolioId, refreshed);
   }, [activePortfolioId, db, isTestPortfolio, saveTestPortfolio]);
   const {
     shownAssets, rates, isRefreshing, priceNote, refreshPrices, refreshRow, retrySoon, priceSheet,
@@ -585,17 +572,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       secondaryCurrency: nextCurrencies.secondaryCurrency,
       baseCurrency: nextCurrencies.primaryCurrency,
     };
-    const portfolioDoc = doc(db, 'portfolios', portfolioId);
-    await setDoc(portfolioDoc, {
-      ...stripUndefinedDeep({
-        ...next,
-        assets: withoutSheetPrices(next.assets, source.assets),
-        memberEmails: next.members.map((member) => member.email.toLowerCase()),
-        currencySettingsVersion: 1 as const,
-      }),
-      updatedAt: serverTimestamp(),
-    }, { merge: true });
-  }, [isTestPortfolio, saveTestPortfolio]);
+    await savePortfolio(db, portfolioId, next, source);
+  }, [db, isTestPortfolio, saveTestPortfolio]);
 
   /** Changes holdings as they are on the server now, so another person's edit is never overwritten. Fails offline. */
   const transactPortfolio = async <T,>(change: (current: PortfolioDocument) => { portfolio: PortfolioDocument; result: T }): Promise<T> => {
@@ -605,17 +583,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       return result;
     }
     if (!activePortfolioId) throw new Error('No active portfolio selected.');
-    const portfolioDoc = doc(db, 'portfolios', activePortfolioId);
-    return runTransaction(db, async (transaction) => {
-      const saved = (await transaction.get(portfolioDoc)).data() as Partial<PortfolioDocument> | undefined;
-      if (!saved || !Array.isArray(saved.assets)) throw new Error('This portfolio could not be read.');
-      const { portfolio: next, result } = change(normalizePortfolio(saved));
-      transaction.set(portfolioDoc, {
-        ...stripUndefinedDeep({ assets: next.assets, sources: next.sources ?? [], holdingsUpdates: next.holdingsUpdates ?? [], ...(next.restorePoints ? { restorePoints: next.restorePoints } : {}) }),
-        updatedAt: serverTimestamp(),
-      }, { merge: true });
-      return result;
-    });
+    return changeSavedPortfolio(db, activePortfolioId, change);
   };
 
   const saveSource = (record: SourceRecord) => transactPortfolio((current) => ({ portfolio: saveSourceTo(current, record), result: undefined }));
@@ -1251,23 +1219,6 @@ function getFirestoreErrorMessage(error: unknown) {
   }
 
   return 'Failed to load the shared portfolio from Firestore.';
-}
-
-function stripUndefinedDeep<T>(value: T): T {
-  if (Array.isArray(value)) {
-    return value.map((item) => stripUndefinedDeep(item)).filter((item) => item !== undefined) as T;
-  }
-
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value).flatMap(([key, nestedValue]) => {
-        if (nestedValue === undefined) return [];
-        return [[key, stripUndefinedDeep(nestedValue)]];
-      })
-    ) as T;
-  }
-
-  return value;
 }
 
 function getPortfolioCacheKey(uid: string) {

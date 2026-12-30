@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Asset } from '../../store/db';
+import { getCurrentTotal } from '../portfolioMetrics';
 import type { PortfolioDocument } from '../../store/portfolioHelpers';
 import { makeXlsx } from '../../test/xlsxFile';
 import type { TestTab } from '../../test/xlsxFile';
 import { applyHoldingsUpdate, RESTORE_DAYS, listRestorePoints, SPREADSHEET_ID, undoHoldingsUpdate } from '../sources';
-import { listChanges, planSheet } from './planSheet';
-import type { MatchAnswers } from './planSheet';
+import { compareTotals, listChanges, mayHaveMissed, planSheet } from './planSheet';
+import type { Connection, MatchAnswers } from './planSheet';
 import { findHoldingsTabs, readHoldings, splitType } from './readHoldings';
 import type { SheetAnswers } from './readHoldings';
 import { openWorkbook } from './xlsx';
@@ -30,7 +31,9 @@ const RATES = { USD: 1, CAD: 1.4, INR: 85 };
 const asset = (overrides: Partial<Asset> = {}): Asset => ({
   id: 'a', name: 'Sample Index ETF', ticker: 'TSE:SMPL', quantity: 10, costBasis: 200, currency: 'CAD', owner: 'Asha', country: 'Canada', assetClass: 'TFSA', autoUpdate: true, currentPrice: 26, purchaseDate: '2023-02-14', holdingPlatform: 'Wealthsimple', ...overrides,
 });
-const plan = async (rows: Cell[][], assets: Asset[], answers?: MatchAnswers, connected?: Asset[]) => planSheet({ lots: (await read([canada(...rows)])).lots, assets, people: PEOPLE, rates: RATES, answers, connected });
+const plan = async (rows: Cell[][], assets: Asset[], answers?: MatchAnswers, connected?: Asset[], connections?: Connection[]) => planSheet({ lots: (await read([canada(...rows)])).lots, assets, people: PEOPLE, rates: RATES, answers, connected, connections });
+const totals = async (rows: Cell[][], assets: Asset[], connected?: Asset[], removed: string[] = []) => compareTotals({ plan: await plan(rows, assets, {}, connected), assets, connected, removed: new Set(removed), people: PEOPLE, rates: RATES });
+const total = (assets: Asset[]) => assets.reduce((sum, item) => sum + getCurrentTotal(item) * (item.currency === 'USD' ? RATES.CAD : 1), 0);
 const portfolio = (assets: Asset[]) => ({ assets, assetClasses: [], members: [], memberEmails: [] }) as unknown as PortfolioDocument;
 const SOURCE = { platformId: SPREADSHEET_ID, platformName: 'My spreadsheet', owner: '', method: 'file' as const };
 const save = (assets: Asset[], result: Awaited<ReturnType<typeof plan>>, removed: string[] = []) => applyHoldingsUpdate(portfolio(assets), { changes: listChanges(result, new Set(removed)), source: SOURCE, summary: 'Test' });
@@ -109,20 +112,42 @@ describe('rows', () => {
     expect(problems).toEqual([{ tab: 'Canada Holdings', row: 4, name: 'Unknown', reason: 'has no quantity or value' }]);
   });
 
-  it('asks for the currency of U.S. listings once, and only when the sheet does not say', async () => {
+  it('asks for the currency of U.S. listings only on a tab without a conversion ratio', async () => {
     const us = row({ ticker: 'NYSE:SMP' });
-    expect((await read([canada(us, us)])).questions).toMatchObject([{ kind: 'currency', count: 2 }]);
-    const answered = await read([canada(us, row())], { usCurrency: { 'Canada Holdings': 'USD' } });
-    expect(answered.questions).toEqual([]);
-    expect(answered.lots.map((lot) => lot.currency)).toEqual(['USD', 'CAD']);
-    const shown = await read([canada(row({ ticker: 'NYSE:SMP', value: { value: 250, format: 'usd' } }))]);
-    expect([shown.questions.length, shown.lots[0].currency]).toEqual([0, 'USD']);
+    const bare = (...rows: Cell[][]): TestTab => ({ name: 'Mine', rows: [HEADINGS, ...rows].map((cells) => cells.filter((_, index) => index !== 9)) });
+    expect((await read([bare(us, us)])).questions).toMatchObject([{ kind: 'currency', count: 2 }]);
+    const answered = await read([bare(us, row())], { usCurrency: { Mine: 'USD' } });
+    expect([answered.questions, answered.lots.map((lot) => lot.currency)]).toEqual([[], ['USD', 'CAD']]);
+    // With the column, a blank says Canadian dollars.
+    const blank = await read([canada(us)]);
+    expect([blank.questions, blank.lots[0].currency]).toEqual([[], 'CAD']);
   });
 
-  it('takes the value of a receipt from the row itself, whatever the ratio means', async () => {
-    const { lots, questions } = await read([canada(row({ ticker: 'NASDAQ:SMP', ratio: 0.05, price: 500, value: 300 }))]);
+  it('reads a ratio as the U.S. dollar rate, and never takes the Canadian value for a price or cost', async () => {
+    const { lots, questions } = await read([canada(
+      row({ ticker: 'NASDAQ:SMP', qty: 10, buy: 100, ratio: 1.4, cost: 1400, price: 150, value: 2100 }),
+      row({ name: 'Cash', ticker: null, type: 'Cash', qty: 1, buy: 500, ratio: 1.4, cost: 700, price: 500, value: 700 }),
+      row({ ticker: 'NASDAQ:SMP', qty: 10, buy: null, ratio: 1.4, cost: 1400, price: null, value: 2100 }),
+    )]);
     expect(questions).toEqual([]);
-    expect(lots[0]).toMatchObject({ hasRatio: true, price: 30, currency: 'CAD' });
+    expect(lots[0]).toMatchObject({ currency: 'USD', cost: 1000, price: 150, shown: { amount: 2100, currency: 'CAD' } });
+    expect(lots[1]).toMatchObject({ currency: 'USD', cost: 500, price: 500, isCash: true });
+    expect(lots[2]).toMatchObject({ currency: 'USD', cost: null });
+    expect(lots[2].price).toBeCloseTo(150);
+  });
+
+  it('trims a ticker that ends in a line break', async () => {
+    expect((await read([canada(row({ ticker: 'TSE:SMPL\n' }), row({ ticker: ' TSE:SMPL ' }))])).lots.map((lot) => lot.ticker)).toEqual(['TSE:SMPL', 'TSE:SMPL']);
+  });
+
+  it('asks whether an amount in a registered account is cash only when nothing says so', async () => {
+    const amount = (name: string, over: Fields = {}) => row({ name, ticker: null, type: 'RRSP', qty: 1, buy: 900, cost: 900, price: 900, value: 900, ...over });
+    const rows = [amount('Wealthsimple'), amount('Cash'), amount('Sample Growth Fund'), amount('Employer plan', { qty: 45.5, buy: 20, cost: 910, price: 21, value: 955.5 }), amount('Rainy day')];
+    const asked = await read([canada(...rows)]);
+    expect(asked.questions).toMatchObject([{ kind: 'cash', name: 'Rainy day', account: 'Asha, RRSP' }]);
+    expect(asked.lots.map((lot) => lot.isCash)).toEqual([true, true, false, false, false]);
+    const { lots, questions } = await read([canada(...rows)], { cash: { [asked.questions[0].id]: 'cash' } });
+    expect([questions.length, lots[4].isCash]).toEqual([0, true]);
   });
 
   it('asks which column has the owner, and accepts that there is none', async () => {
@@ -138,7 +163,7 @@ describe('matching with Nexus', () => {
   it('adds each purchase once, and changes nothing the second time', async () => {
     const rows = [
       row(), row({ date: '01/03/2024', qty: 5, cost: 110, value: 125 }), row({ type: 'RRSP' }), row({ owner: 'Ravi' }), row({ name: 'Wealthsimple', ticker: 'TSE:NAMELESS' }),
-      row({ ticker: 'NASDAQ:SMP', name: 'Sample Share' }), row({ ticker: 'NASDAQ:SMP', name: 'Sample Share', ratio: 0.05 }), row({ ticker: 'SMPL', date: '02/02/2020' }),
+      row({ ticker: 'NASDAQ:SMP', name: 'Sample Share', ratio: 1.4 }), row({ ticker: 'TSE:SMP', name: 'Sample Share receipt' }), row({ ticker: 'SMPL', date: '02/02/2020' }),
       row({ name: 'Cottage', platform: null, ticker: null, type: 'Real Estate', qty: null, buy: null }), row({ name: 'Cash', ticker: null, type: 'Cash', qty: 5000, buy: 1, cost: 5000, price: 1, value: 5000 }),
     ];
     const first = await plan(rows, []);
@@ -190,7 +215,7 @@ describe('matching with Nexus', () => {
     const mine = asset({ name: 'Coins', ticker: undefined, assetClass: 'Gold', holdingPlatform: undefined });
     expect((await plan([gold], [mine])).onlyInNexus[0].note).toContain('Gold (used)');
     expect((await plan([gold], [{ ...mine, hiddenFromDashboard: true }])).onlyInNexus).toEqual([]);
-    expect((await plan([gold], [mine])).totals).toEqual([{ person: 'Asha', currency: 'CAD', sheet: 0, nexus: 260 }]);
+    expect(await totals([gold], [mine])).toMatchObject([{ person: 'Asha', currency: 'CAD', sheet: 0, after: 260, note: 'Nexus is $260 higher: $260 from 1 holding only in Nexus.' }]);
   });
 
   it('asks once for each pair of accounts, and remembers the answer', async () => {
@@ -213,9 +238,9 @@ describe('matching with Nexus', () => {
   });
 
   it('leaves out what a live connection already brings in', async () => {
-    const live = asset({ id: 'live', holdingPlatform: 'Upstox', sourceManaged: true, connectedProvider: 'upstox' });
-    const result = await plan([row({ platform: 'Upstox', ticker: 'NSE:SMPL', type: 'Stocks' })], [], {}, [live]);
-    expect([result.holdings.length, result.leftOut[0].reason]).toEqual([0, 'Upstox already brings it in']);
+    const live = asset({ id: 'live', ticker: 'NSE:SMPL', country: 'India', currency: 'INR', holdingPlatform: 'Upstox', sourceManaged: true, connectedProvider: 'upstox' });
+    const result = await plan([row({ platform: 'Upstox', ticker: 'NSE:SMPL', type: 'Stocks' }), row({ platform: 'Upstox', ticker: 'NSE:OTHR', type: 'Stocks', name: 'Other' })], [], {}, [live]);
+    expect([result.holdings.length, ...result.leftOut.map((item) => item.reason)]).toEqual([0, 'Your Upstox connection already brings it in', 'Upstox is connected but does not list it']);
   });
 
   it('keeps a price typed in Nexus after the sheet was updated', async () => {
@@ -223,6 +248,75 @@ describe('matching with Nexus', () => {
     const mine = asset({ name: 'Cottage', ticker: undefined, holdingPlatform: undefined, assetClass: 'Real Estate', quantity: 1, autoUpdate: false, currentPrice: 380_000, priceAsOf: Date.parse('2026-12-24') });
     expect((await plan([cottage], [mine])).holdings[0].status).toBe('same');
     expect((await plan([cottage], [{ ...mine, priceAsOf: Date.parse('2026-01-01') }])).holdings[0]).toMatchObject({ status: 'changed', value: { sheet: 365_000, nexus: 380_000 } });
+  });
+});
+
+describe('money and totals', () => {
+  const card = (value: number) => row({ name: 'Credit Cards', platform: null, ticker: null, type: 'Credit Card', qty: null, buy: null, cost: null, price: null, value });
+  const split = (value: number, over: Fields = {}) => row({ name: 'Splitwise', platform: 'Splitwise', ticker: null, type: 'Cash', qty: 1, buy: value, cost: value, price: value, value, ...over });
+
+  it('keeps what is owed as owed, and what is lent as an asset', async () => {
+    const rows = [card(-1200), split(-80), split(45, { owner: 'Ravi' })];
+    const first = await plan(rows, []);
+    expect(first.questions).toEqual([]);
+    const saved = save([], first).portfolio.assets;
+    expect(saved.map((item) => [item.name, item.assetClass, getCurrentTotal(item)])).toEqual(expect.arrayContaining([['Credit Cards', 'Credit Card', -1200], ['Splitwise', 'Cash', -80], ['Splitwise', 'Cash', 45]]));
+    expect((await plan(rows, saved)).holdings.map((holding) => holding.status)).toEqual(['same', 'same', 'same']);
+    // A new balance is not a gain or a loss, and an overpaid card is worth something.
+    const later = save(saved, await plan([card(-900), split(-80), split(45, { owner: 'Ravi' })], saved)).portfolio.assets.find((item) => item.name === 'Credit Cards')!;
+    expect([getCurrentTotal(later), later.costBasis]).toEqual([-900, 900]);
+    expect(getCurrentTotal(save([], await plan([card(30)], [])).portfolio.assets[0])).toBe(30);
+  });
+
+  it('keeps Canadian and U.S. cash of one account apart, and finds both again', async () => {
+    const cash = (over: Fields) => row({ name: 'Wealthsimple', ticker: null, type: 'TFSA', qty: 1, ...over });
+    const rows = [cash({ buy: 300, cost: 300, price: 300, value: 300 }), cash({ buy: 100, ratio: 1.4, cost: 140, price: 100, value: 140 })];
+    const saved = save([], await plan(rows, [])).portfolio.assets;
+    expect(saved.map((item) => [item.name, item.currency, item.currentPrice])).toEqual([['Cash', 'CAD', 300], ['Cash (USD)', 'USD', 100]]);
+    expect((await plan(rows, saved)).holdings.map((holding) => holding.status)).toEqual(['same', 'same']);
+  });
+
+  it('gives U.S. holdings live prices in U.S. dollars', async () => {
+    const [saved] = save([], await plan([row({ ticker: 'NASDAQ:SMP', qty: 10, buy: 100, ratio: 1.4, cost: 1400, price: 150, value: 2100 })], [])).portfolio.assets;
+    expect(saved).toMatchObject({ currency: 'USD', costBasis: 1000, currentPrice: 150, autoUpdate: true });
+  });
+
+  it('never puts a U.S. dollar cost on a holding kept in Canadian dollars', async () => {
+    const mine = asset({ ticker: 'NASDAQ:SMP', name: 'Sample Share', quantity: 10, costBasis: 1300, currentPrice: 210 });
+    const us = (over: Fields) => row({ ticker: 'NASDAQ:SMP', name: 'Sample Share', qty: 10, buy: 100, ratio: 1.4, cost: 1400, price: 150, value: 2100, ...over });
+    const after = save([mine], await plan([us({}), us({ date: '01/03/2024', qty: 5, cost: 700, value: 1050 })], [mine])).portfolio.assets;
+    expect(after.map((item) => [item.currency, item.quantity, item.costBasis])).toEqual([['CAD', 10, 1300], ['USD', 5, 500]]);
+  });
+
+  it('adds up the sheet in Canadian dollars with its own rate, and explains the difference', async () => {
+    const rows = [row({ qty: 10, value: 250, price: 25 }), row({ ticker: 'NASDAQ:SMP', name: 'Sample Share', qty: 10, buy: 100, ratio: 1.3, cost: 1300, price: 150, value: 1950 })];
+    const [first] = await totals(rows, []);
+    // 1,500 U.S. dollars at the sheet's 1.3 and at today's 1.4.
+    expect(first).toMatchObject({ person: 'Asha', currency: 'CAD', sheet: 2200, before: 0, after: 2350, note: 'Nexus is $150 higher: $150 from different prices and exchange rates.' });
+    const extra = asset({ id: 'other', ticker: 'TSE:OTHR', name: 'Other' });
+    expect((await totals(rows, [extra]))[0].note).toBe('Nexus is $410 higher: $260 from 1 holding only in Nexus, $150 from different prices and exchange rates.');
+    expect((await totals(rows, [extra], [], ['missing:other']))[0].after).toBe(2350);
+    expect((await totals([row()], []))[0].note).toBe('Matches your sheet.');
+    const saved = save([extra], await plan(rows, [extra])).portfolio.assets;
+    expect((await totals(rows, [extra]))[0].after).toBe(total(saved));
+  });
+
+  it('does not count Splitwise twice when the connection is on, even with nothing owed', async () => {
+    const connections: Connection[] = [{ provider: 'splitwise', owner: 'Asha' }];
+    const result = await plan([split(-80), split(45, { owner: 'Ravi' })], [], {}, [], connections);
+    expect(result.leftOut).toMatchObject([{ name: 'Splitwise', personName: 'Asha', reason: 'Your Splitwise connection already brings it in' }]);
+    expect(result.holdings.map((holding) => holding.personName)).toEqual(['Ravi']);
+    const old = asset({ id: 'old', name: 'Splitwise', ticker: undefined, assetClass: 'Cash', accountType: undefined, holdingPlatform: 'Splitwise', quantity: 1, currentPrice: -80 });
+    expect((await plan([split(-80)], [old], {}, [], connections)).onlyInNexus[0].note).toContain('counted twice');
+    const live = { ...old, id: 'live', sourceManaged: true, connectedProvider: 'splitwise' as const, assetClass: 'Credit Card', currentPrice: 95, holdingPlatform: 'Splitwise Debt' };
+    expect((await totals([split(-80)], [], [live]))[0]).toMatchObject({ sheet: -80, after: -95, note: expect.stringContaining('from your connections') });
+  });
+
+  it('warns when a large sheet matches almost nothing', async () => {
+    const many = Array.from({ length: 200 }, (_, index) => row({ ticker: `TSE:N${index}`, name: `New ${index}` }));
+    const old = Array.from({ length: 50 }, (_, index) => asset({ id: `o${index}`, ticker: `TSE:O${index}`, name: `Old ${index}` }));
+    const result = await plan(many, old);
+    expect([mayHaveMissed(result, old), mayHaveMissed(result, [])]).toEqual([true, false]);
   });
 });
 
@@ -243,9 +337,10 @@ describe('taking an import back', () => {
     expect(listRestorePoints(stored.restorePoints, at + (RESTORE_DAYS + 1) * 86_400_000)).toHaveLength(0);
   });
 
-  it('refuses an import that would not fit', async () => {
-    const huge = asset({ id: 'huge', ticker: 'TSE:HUGE', name: 'Huge', comments: 'x'.repeat(900_000) });
-    const result = await plan([row({ qty: 12 })], [asset(), huge]);
-    expect(() => save([asset(), huge], result)).toThrow('Nothing was changed');
+  it('changes nothing when the Undo would not fit, unless told to go ahead', async () => {
+    const huge = asset({ id: 'huge', ticker: 'TSE:HUGE', name: 'Huge', comments: 'x'.repeat(260_000) });
+    const input = { changes: listChanges(await plan([row()], [asset(), huge]), new Set(['missing:huge'])), source: SOURCE, summary: 'Test' };
+    expect(() => applyHoldingsUpdate(portfolio([asset(), huge]), input)).toThrow('Nothing was changed');
+    expect(applyHoldingsUpdate(portfolio([asset(), huge]), { ...input, withoutUndo: true }).portfolio.assets).toHaveLength(1);
   });
 });

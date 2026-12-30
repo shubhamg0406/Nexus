@@ -14,12 +14,13 @@ const kindLabel = (kind: AccountKind) => KIND_LABELS[kind] ?? kind;
 const symbolOf = (asset: Asset) => asset.ticker?.replace(/^AMFI:.*/, '').split(':').find((part) => part && !/^(TSE|CVE|NEOE|CNSX|NASDAQ|NYSE|AMEX|NYSEARCA|BATS|NSE|BOM|TO)$/.test(part));
 const amount = (asset: Asset | null) => (asset ? asset.quantity * (asset.currentPrice ?? 0) : 0);
 
-function ChangeRow({ change, children }: { key?: React.Key; change: HoldingChange; children?: React.ReactNode }) {
+function ChangeRow({ change, isDone, children }: { key?: React.Key; change: HoldingChange; isDone?: boolean; children?: React.ReactNode }) {
   const { before, after, kind } = change;
   const asset = (after ?? before)!;
   const symbol = symbolOf(asset);
   const isMoney = kind === 'cash' || kind === 'price';
   const show = (item: Asset | null) => (isMoney ? formatMoney(amount(item), asset.currency) : formatQuantity(item?.quantity ?? 0));
+  const isRemoval = kind === 'missing' && !children;
   const difference = !isMoney && before && after ? after.quantity - before.quantity : 0;
   return (
     <div className="px-4 py-3">
@@ -29,7 +30,8 @@ function ChangeRow({ change, children }: { key?: React.Key; change: HoldingChang
           {symbol && symbol !== asset.name && <p className="text-sm text-slate-500 dark:text-slate-400">{asset.name}</p>}
         </div>
         <div className="shrink-0 text-right tabular-nums">
-          <p className="font-semibold">{kind === 'added' ? show(after) : kind === 'missing' && children ? show(before) : <>{show(before)} <span aria-hidden>→</span><span className="sr-only">to</span> {show(after)}</>}</p>
+          <p className="font-semibold">{kind === 'added' ? show(after) : isRemoval ? (isDone ? 'Removed' : 'Will be removed') : kind === 'missing' ? show(before) : <>{show(before)} <span aria-hidden>→</span><span className="sr-only">to</span> {show(after)}</>}</p>
+          {isRemoval && <p className="text-sm text-slate-500 dark:text-slate-400">{isDone ? 'Was' : 'Now'} {show(before)}</p>}
           {difference !== 0 && <p className="text-sm text-slate-500 dark:text-slate-400">{difference > 0 ? '+' : '−'}{formatQuantity(Math.abs(difference))}</p>}
           {kind === 'added' && !isMoney && amount(after) > 0 && <p className="text-sm text-slate-500 dark:text-slate-400">{formatMoney(amount(after), asset.currency)}</p>}
         </div>
@@ -110,7 +112,7 @@ export function ReviewChanges({ changes, choices, onChoose, source, notes = [], 
           {isSaving ? 'Saving…' : count === 0 ? 'Mark as up to date' : `Apply ${count} ${count === 1 ? 'change' : 'changes'}`}
         </MainButton>
         <PlainButton onClick={onCancel} disabled={isSaving}>Cancel</PlainButton>
-        <span className="text-sm text-slate-500 dark:text-slate-400">{undecided > 0 ? `${undecided} unanswered ${undecided === 1 ? 'holding stays' : 'holdings stay'}.` : count > 0 ? 'You can undo this afterwards.' : ''}</span>
+        <span className="text-sm text-slate-500 dark:text-slate-400">{undecided > 0 ? `${undecided} unanswered ${undecided === 1 ? 'holding stays' : 'holdings stay'}.` : count > 0 ? 'You can undo this for up to 30 days.' : ''}</span>
       </div>
     </>
   );
@@ -216,7 +218,7 @@ export function Saved({ undo, applied, title, onDone }: { undo: HoldingsUndo; ap
           ? kept > 0 ? `Your holdings are back as they were, except ${kept} you edited since.` : 'Your holdings are back as they were.'
           : visible.length > 0 ? describePlan(visible) : 'Nothing had changed. Marked as up to date.'}
       </p>
-      {state !== 'undone' && visible.length > 0 && <Panel>{visible.map((change) => <ChangeRow key={change.id} change={change} />)}</Panel>}
+      {state !== 'undone' && visible.length > 0 && <Panel>{visible.map((change) => <ChangeRow key={change.id} change={change} isDone />)}</Panel>}
       {error && <Notice tone="warn" role="alert">{error}</Notice>}
       <div className="flex flex-wrap gap-3">
         <MainButton onClick={onDone}>Done</MainButton>

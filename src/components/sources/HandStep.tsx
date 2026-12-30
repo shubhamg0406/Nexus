@@ -15,7 +15,7 @@ const isPriced = (asset: Asset) => asset.autoUpdate && Boolean(asset.ticker?.tri
 const roundMoney = (value: number) => Math.round(value * 100) / 100;
 
 /** Every holding of one platform in one short form, with the last values filled in. */
-export function HandStep({ platform, person, holdings, source, back, onBack, onSaved, onAddAsset }: {
+export function HandStep({ platform, person, holdings, source, back, onBack, onSaved, onAddAsset, onSetPlatform }: {
   platform: Platform;
   person: Person;
   holdings: Asset[];
@@ -24,6 +24,7 @@ export function HandStep({ platform, person, holdings, source, back, onBack, onS
   onBack: () => void;
   onSaved: (undo: HoldingsUndo, applied: HoldingChange[]) => void;
   onAddAsset: () => void;
+  onSetPlatform?: () => void;
 }) {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [review, setReview] = useState<HoldingChange[] | null>(null);
@@ -87,6 +88,7 @@ export function HandStep({ platform, person, holdings, source, back, onBack, onS
       <div className="flex flex-wrap gap-3">
         {holdings.length > 0 && <MainButton onClick={check}>See the changes</MainButton>}
         <PlainButton onClick={onAddAsset}>Add a holding</PlainButton>
+        {onSetPlatform && holdings.length > 0 && <PlainButton onClick={onSetPlatform}>Set the platform</PlainButton>}
       </div>
     </Step>
   );
