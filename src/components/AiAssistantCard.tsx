@@ -86,7 +86,7 @@ export function AiAssistantCard({ portfolioId }: { portfolioId: string | null })
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <span>{error}</span>
                 <a
-                  href="/?view=settings&section=pricing"
+                  href="/?view=settings&section=price-providers"
                   className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-200 dark:hover:bg-amber-900/50"
                 >
                   <Settings className="h-3.5 w-3.5" />

@@ -1,6 +1,6 @@
 export type ParsedInitialView = {
   view: 'dashboard' | 'assets' | 'settings' | 'setup';
-  settingsSection?: 'household' | 'accounts-limits' | 'preferences' | 'integrations' | 'data-management';
+  settingsSection?: 'household' | 'accounts-limits' | 'preferences' | 'integrations' | 'data-management' | 'price-providers';
 };
 
 export function parseInitialViewFromQuery(href?: string): ParsedInitialView {
@@ -17,7 +17,7 @@ export function parseInitialViewFromQuery(href?: string): ParsedInitialView {
 
   const legacyAccounts = rawView === 'accounts';
   const view = legacyAccounts ? 'settings' : rawView === 'settings' || rawView === 'assets' || rawView === 'setup' ? rawView : 'dashboard';
-  const allowedSections = ['household', 'accounts-limits', 'preferences', 'integrations', 'data-management'] as const;
+  const allowedSections = ['household', 'accounts-limits', 'preferences', 'integrations', 'data-management', 'price-providers'] as const;
   const settingsSection = legacyAccounts
     ? 'accounts-limits'
     : allowedSections.find((section) => section === rawSection);

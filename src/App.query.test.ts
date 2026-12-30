@@ -22,4 +22,11 @@ describe('App query parsing', () => {
     expect(parsed.view).toBe('settings');
     expect(parsed.settingsSection).toBe('accounts-limits');
   });
+
+  it('opens the tab with the AI key from the link in AI errors', () => {
+    expect(parseInitialViewFromQuery('http://localhost/?view=settings&section=price-providers')).toEqual({
+      view: 'settings',
+      settingsSection: 'price-providers',
+    });
+  });
 });
