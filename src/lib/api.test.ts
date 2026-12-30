@@ -303,6 +303,30 @@ describe('api pricing helpers', () => {
     expect(result.price).toBe(2450.1);
   });
 
+  it('never hands a non-U.S. listing to a provider as a bare symbol', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const settings = { ...DEFAULT_PRICE_PROVIDER_SETTINGS, alphaVantageApiKey: 'test', finnhubApiKey: 'test' };
+    for (const provider of ['alphavantage', 'finnhub'] as const) {
+      for (const ticker of ['NEOE:ABCD', 'CNSX:ABCD', 'ASX:ABCD']) {
+        expect((await fetchStockPrice(ticker, provider, settings)).price).toBeNull();
+      }
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(normalizeTickerForProvider('TSX:ABCD', 'finnhub')).toBe('ABCD.TO');
+    expect(normalizeTickerForProvider('NYSE:V', 'finnhub')).toBe('V');
+  });
+
+  it('drops a server quote in the wrong currency', async () => {
+    stubWindowOrigin();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      json: async () => ({ price: 37, provider: 'yahoo', normalizedTicker: 'ABCD', currency: 'USD' }),
+    }));
+    const result = await fetchAutoMatchedPriceForAsset({ ticker: 'NEOE:ABCD', name: 'Sample', assetClass: 'ETF', country: 'Canada' });
+    expect(result.price).toBeNull();
+    expect(result.error).toContain('not CAD');
+  });
+
   it('fetches historical fx from Frankfurter v2 rate endpoint first', async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,

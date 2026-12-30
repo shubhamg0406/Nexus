@@ -2,7 +2,7 @@ import React from 'react';
 import { AlertTriangle, CheckCircle2, ChevronDown, Loader2, Search } from 'lucide-react';
 import { Asset } from '../store/db';
 import { usePortfolio } from '../store/PortfolioContext';
-import { fetchAutoMatchedPriceForAsset, fetchGoldSystemQuote, getTickerRecommendation, hasConfiguredNonYahooProvider, inferCurrencyFromTicker, isCanadianAutoMatchTicker, isIndianMutualFundAsset, isIndianStockAsset, isMassiveCandidateTicker, PriceFetchResult, PriceProvider, ResolvedPriceProvider } from '../lib/api';
+import { FundCandidate, fetchAutoMatchedPriceForAsset, fetchGoldSystemQuote, getTickerRecommendation, hasConfiguredNonYahooProvider, inferCurrencyFromTicker, isCanadianAutoMatchTicker, isIndianMutualFundAsset, isIndianStockAsset, isMassiveCandidateTicker, PriceFetchResult, PriceProvider, ResolvedPriceProvider } from '../lib/api';
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -144,6 +144,18 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
     }
   };
 
+  const confirmFund = (fund: FundCandidate) => {
+    setTicker(`AMFI:${fund.schemeCode}`);
+    setResult({
+      price: fund.nav,
+      provider: 'amfi',
+      normalizedTicker: fund.schemeCode,
+      currency: 'INR',
+      sourceUrl: result?.sourceUrl,
+    });
+    setFromCurrency('INR');
+  };
+
   const saveTicker = async () => {
     setIsSaving(true);
     try {
@@ -205,7 +217,11 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
                     <FieldLabel>Ticker</FieldLabel>
                     <Input
                       value={ticker}
-                      onChange={(event) => setTicker(event.target.value)}
+                      onChange={(event) => {
+                        setTicker(event.target.value);
+                        // A quote belongs to the ticker it was checked for.
+                        setResult(null);
+                      }}
                       placeholder="e.g. GOOG, GOOG.TO, NSE:RELIANCE"
                       className="h-11"
                     />
@@ -290,8 +306,27 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
               {result?.error ? (
                 <div className="mt-4 flex items-start gap-2 rounded-2xl bg-amber-50 px-3 py-3 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{result.error}</span>
+                  <span>{result.candidates?.length ? 'Direct and Regular plans have different NAVs. Pick the fund you hold.' : result.error}</span>
                 </div>
+              ) : null}
+
+              {result?.candidates?.length ? (
+                <ul className="mt-3 space-y-2" aria-label="Possible funds">
+                  {result.candidates.map((fund) => (
+                    <li key={fund.schemeCode}>
+                      <button
+                        type="button"
+                        onClick={() => confirmFund(fund)}
+                        className="w-full rounded-2xl border border-slate-200 px-3 py-2 text-left text-sm hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600"
+                      >
+                        <span className="block font-medium text-slate-900 dark:text-slate-100">{fund.name}</span>
+                        <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
+                          NAV ₹{formatDecimal(fund.nav)} on {fund.date} · AMFI {fund.schemeCode}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
               ) : null}
             </div>
 
@@ -468,7 +503,7 @@ function getRoutingInfo(asset: Asset | undefined, ticker: string) {
       kind: 'system' as const,
       provider: 'amfi' as const,
       label: 'AMFI NAV',
-      helperText: 'India mutual funds are matched through AMFI automatically using the existing fund name and ticker.',
+      helperText: 'India mutual funds use AMFI NAVs. Check the quote, then confirm the fund if more than one plan or option fits.',
     };
   }
 

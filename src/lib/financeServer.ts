@@ -1,48 +1,33 @@
+import {
+  getExpectedQuoteCurrencies,
+  getProviderSymbol,
+  getQuoteMismatch,
+  getUnsupportedExchangeMessage,
+  isBareIndianSymbol,
+  isIndianFundTicker,
+  parseListing,
+} from './exchanges.js';
 import { fetchWithTimeout } from './fetchWithTimeout.js';
 
-const YAHOO_SUFFIX_BY_EXCHANGE: Record<string, string> = {
-  NASDAQ: '',
-  NYSE: '',
-  AMEX: '',
-  NSE: '.NS',
-  BOM: '.BO',
-  BSE: '.BO',
-  TSE: '.TO',
-  TSX: '.TO',
-  CVE: '.V',
-  LON: '.L',
-  FRA: '.F',
-  TYO: '.T',
-};
-
-/** Exchange written after the symbol, as in `XIC:TO`. */
-const EXCHANGE_BY_TRAILING_CODE: Record<string, string> = { TO: 'TSE', V: 'CVE', NS: 'NSE', BO: 'BOM' };
-
-function splitExchangeTicker(ticker: string): { exchange: string; symbol: string } | null {
-  const [left = '', right = ''] = ticker.trim().toUpperCase().split(':').map((part) => part.trim());
-  if (!left || !right) return null;
-  const trailingExchange = EXCHANGE_BY_TRAILING_CODE[right];
-  if (trailingExchange && !(left in YAHOO_SUFFIX_BY_EXCHANGE)) {
-    return { exchange: trailingExchange, symbol: left };
-  }
-  return { exchange: left, symbol: right };
-}
-
-/** `XIC:TO` is the same listing as `TSE:XIC`; everything else is returned unchanged. */
+/** `XIC:TO` and `TSX:XIC` are the same listing as `TSE:XIC`; everything else is returned unchanged. */
 function normalizeExchangeTicker(ticker: string) {
-  const parts = splitExchangeTicker(ticker);
-  return parts ? `${parts.exchange}:${parts.symbol}` : ticker.trim();
+  const listing = ticker.includes(':') ? parseListing(ticker) : null;
+  return listing?.supported ? `${listing.exchange}:${listing.symbol}` : ticker.trim();
 }
 
-export function getYahooTicker(ticker: string) {
-  const parts = splitExchangeTicker(ticker);
-  if (!parts) {
-    // Yahoo writes U.S. share classes with a dash (BRK.B is BRK-B).
-    return ticker.trim().replace(/^([A-Za-z]+)\.([A-Ca-c])$/, '$1-$2');
-  }
-  const suffix = YAHOO_SUFFIX_BY_EXCHANGE[parts.exchange] ?? '';
-  // Same for class shares and trust units on every exchange (TSE:BIP.UN is BIP-UN.TO).
-  return `${parts.symbol.replace(/\./g, '-')}${suffix}`;
+/** Yahoo's symbol, or null for an exchange it does not cover. */
+export function getYahooTicker(ticker: string): string | null {
+  const listing = parseListing(ticker);
+  if (listing) return getProviderSymbol(listing, 'yahoo');
+  // Yahoo writes U.S. share classes with a dash (BRK.B is BRK-B).
+  return ticker.trim().replace(/^([A-Za-z]+)\.([A-Ca-c])$/, '$1-$2');
+}
+
+export interface FundCandidate {
+  schemeCode: string;
+  name: string;
+  nav: number;
+  date: string;
 }
 
 export interface ServerPriceResult {
@@ -53,6 +38,8 @@ export interface ServerPriceResult {
   normalizedTicker: string;
   provider: 'yahoo' | 'massive' | 'amfi' | 'alphavantage' | 'upstox';
   error: string | null;
+  /** Funds that might be this holding, when the match needs the user's confirmation. */
+  candidates?: FundCandidate[];
 }
 
 // Yahoo answers 429 to a server that claims to be a desktop browser, so say what this is.
@@ -244,6 +231,9 @@ function toMajorCurrencyUnit(price: unknown, previousClose: unknown, currency: u
 
 export async function fetchYahooFinancePrice(ticker: string) {
   const yahooTicker = getYahooTicker(ticker);
+  if (!yahooTicker) {
+    return { ...buildYahooResult(ticker, null, null, null, getUnsupportedExchangeMessage(ticker)), sourceUrl: null };
+  }
   const cachedResult = readServerYahooCache(yahooTicker);
   const fromCache = (error: string | null) => buildYahooResult(
     yahooTicker,
@@ -344,12 +334,24 @@ async function withYahooFallback(preferred: ServerPriceResult | null, yahooTicke
   return { ...failure, error: errors.join(' ') || 'Price lookup failed.' };
 }
 
-export async function fetchAutoMatchedPrice(params: {
+interface PriceLookupParams {
   ticker: string;
   name?: string;
   assetClass?: string;
   country?: string;
-}): Promise<ServerPriceResult> {
+}
+
+export async function fetchAutoMatchedPrice(params: PriceLookupParams): Promise<ServerPriceResult> {
+  const result = await lookUpPrice(params);
+  if (result.price == null) return result;
+
+  const problem = result.price > 0
+    ? getQuoteMismatch(params.ticker, result.currency, result.provider === 'amfi' ? 'India' : params.country)
+    : `No usable price was returned for ${params.ticker}.`;
+  return problem ? { ...result, price: null, previousClose: null, error: problem } : result;
+}
+
+async function lookUpPrice(params: PriceLookupParams): Promise<ServerPriceResult> {
   const ticker = params.ticker.trim();
   if (!ticker) {
     return {
@@ -363,14 +365,26 @@ export async function fetchAutoMatchedPrice(params: {
     };
   }
 
-  const listing = normalizeExchangeTicker(ticker);
-
   if (isIndianMutualFund(params)) {
     return fetchAmfiNavPrice({
       ticker,
       name: params.name || '',
     });
   }
+
+  if (parseListing(ticker)?.supported === false) {
+    return {
+      price: null,
+      previousClose: null,
+      currency: null,
+      sourceUrl: null,
+      normalizedTicker: ticker,
+      provider: 'yahoo',
+      error: getUnsupportedExchangeMessage(ticker),
+    };
+  }
+
+  const listing = normalizeExchangeTicker(ticker);
 
   if (isIndianStock({ ...params, ticker: listing })) {
     const upstoxResult = process.env.UPSTOX_ACCESS_TOKEN?.trim() ? await fetchUpstoxIndiaStockPrice(listing) : null;
@@ -627,30 +641,31 @@ async function fetchMassivePreviousClosePrice(ticker: string): Promise<ServerPri
 
 async function fetchAmfiNavPrice(params: { ticker: string; name: string }): Promise<ServerPriceResult> {
   const entries = await getAmfiNavEntries().catch(() => null);
-  const match = entries ? findBestAmfiMatch(entries, params) : null;
-
-  if (!match) {
-    return {
-      price: null,
-      previousClose: null,
-      currency: 'INR',
-      sourceUrl: 'https://www.amfiindia.com/net-asset-value/nav-download',
-      normalizedTicker: params.ticker,
-      provider: 'amfi',
-      error: entries
-        ? 'No AMFI scheme match found from the existing asset name and ticker.'
-        : 'AMFI is temporarily unavailable. Please retry later.',
-    };
-  }
-
-  return {
-    price: match.nav,
+  const match = entries ? matchAmfiScheme(entries, params) : null;
+  const base = {
     previousClose: null,
     currency: 'INR',
     sourceUrl: 'https://www.amfiindia.com/net-asset-value/nav-download',
-    normalizedTicker: match.schemeCode,
-    provider: 'amfi',
-    error: null,
+    provider: 'amfi' as const,
+  };
+
+  if (match?.scheme) {
+    return { ...base, price: match.scheme.nav, normalizedTicker: match.scheme.schemeCode, error: null };
+  }
+
+  const candidates = match?.candidates ?? [];
+  return {
+    ...base,
+    price: null,
+    normalizedTicker: params.ticker,
+    error: !match
+      ? 'AMFI is temporarily unavailable. Please retry later.'
+      : match.outdated
+        ? `AMFI last published a NAV for this scheme on ${match.outdated.date}, so it was not used.`
+        : candidates.length > 0
+          ? 'Confirm which fund this is: open Edit Ticker, check the quote and pick the exact plan and option.'
+          : 'No AMFI scheme matches this fund. Edit the ticker and enter its AMFI scheme code or ISIN.',
+    ...(candidates.length > 0 ? { candidates } : {}),
   };
 }
 
@@ -729,44 +744,83 @@ export function parseAmfiNavText(text: string): AmfiNavEntry[] {
   return entries;
 }
 
-function findBestAmfiMatch(entries: AmfiNavEntry[], params: { ticker: string; name: string }) {
-  const directCodeMatch = entries.find((entry) => entry.schemeCode === params.ticker.trim());
-  if (directCodeMatch) return directCodeMatch;
+const AMFI_OUTDATED_NAV_MS = 30 * 24 * 60 * 60 * 1000;
+const MAX_FUND_CANDIDATES = 8;
 
-  const upperTicker = params.ticker.trim().toUpperCase();
-  const isinMatch = entries.find((entry) => entry.isinGrowth === upperTicker || entry.isinDividend === upperTicker);
-  if (isinMatch) return isinMatch;
+/** AMFI keeps closed and merged schemes in the file with their last NAV, sometimes years old. */
+function getCurrentAmfiEntries(entries: AmfiNavEntry[]) {
+  const times = entries.map((entry) => Date.parse(`${entry.date.replace(/-/g, ' ')} UTC`));
+  const newest = times.reduce((latest, time) => (time > latest ? time : latest), 0);
+  return new Set(entries.filter((_, index) => !(newest - times[index] > AMFI_OUTDATED_NAV_MS)));
+}
 
-  const query = params.name.trim() || params.ticker.trim();
-  const queryTokens = tokenizeFundName(query);
-  const queryFlags = extractFundFlags(query);
+/**
+ * A scheme code or ISIN names one scheme. A name does so only when it states the plan and the option and
+ * every word agrees with exactly one scheme; Direct and Regular plans, and Growth and IDCW options, have
+ * different NAVs, so anything less comes back as candidates for the user to confirm.
+ */
+export function matchAmfiScheme(
+  entries: AmfiNavEntry[],
+  params: { ticker: string; name: string },
+): { scheme?: AmfiNavEntry; outdated?: AmfiNavEntry; candidates: FundCandidate[] } {
+  const current = getCurrentAmfiEntries(entries);
+  const code = params.ticker.trim().toUpperCase().replace(/^(MUTF_IN|AMFI):/, '').trim();
 
-  let bestMatch: AmfiNavEntry | null = null;
-  let bestScore = 0;
+  const exact = entries.find((entry) => entry.schemeCode === code)
+    ?? (/^INF[0-9A-Z]{9}$/.test(code)
+      ? entries.find((entry) => entry.isinGrowth === code || entry.isinDividend === code)
+      : undefined);
+  if (exact) return current.has(exact) ? { scheme: exact, candidates: [] } : { outdated: exact, candidates: [] };
+  // A code that AMFI does not list is a mistake to correct, not a reason to guess from the name.
+  if (/^AMFI:/i.test(params.ticker.trim())) return { candidates: [] };
 
-  for (const entry of entries) {
-    const entryTokens = tokenizeFundName(entry.schemeName);
-    const entryFlags = extractFundFlags(entry.schemeName);
-    const commonTokenCount = countCommonTokens(queryTokens, entryTokens);
-    // Two shared words are not enough: pricing the wrong fund is worse than showing no price.
-    if (commonTokenCount === 0 || commonTokenCount / queryTokens.length < 0.6) continue;
-    if (commonTokenCount / Math.max(queryTokens.length, entryTokens.length) < 0.5) continue;
-
-    let score = commonTokenCount * 10;
-    if (sameTokens(queryTokens, entryTokens)) score += 30;
-    if (queryFlags.direct === entryFlags.direct) score += 6;
-    if (queryFlags.regular === entryFlags.regular) score += 6;
-    if (queryFlags.growth === entryFlags.growth) score += 6;
-    if (queryFlags.idcw === entryFlags.idcw) score += 4;
-    if (normalizeFundName(entry.schemeName).includes(normalizeFundName(query))) score += 10;
-
-    if (score > bestScore) {
-      bestScore = score;
-      bestMatch = entry;
-    }
+  const nameKey = getFundNameKey(params.name);
+  if (nameKey) {
+    const sameName = [...current].filter((entry) => getFundNameKey(entry.schemeName) === nameKey);
+    if (sameName.length === 1) return { scheme: sameName[0], candidates: [] };
   }
 
-  return bestMatch;
+  const byName = rankFundCandidates(current, params.name);
+  if (byName.length > 0) return { candidates: byName };
+  // Google's fund codes abbreviate the name and end in an id: SAMP_FUND_FLEX_1ABCDE.
+  const codeWords = code.includes('_') ? code.split('_').slice(0, -1).join(' ') : '';
+  return { candidates: rankFundCandidates(current, codeWords) };
+}
+
+/** Every word of a fund name in a fixed order, or null unless it states both the plan and the option. */
+function getFundNameKey(value: string) {
+  const words = normalizeFundName(value)
+    .replace(/\bincome distribution cum capital withdrawal\b|\bdividend\b/g, 'idcw')
+    .split(' ')
+    .filter((word) => word && !['fund', 'plan', 'option', 'the'].includes(word));
+  const count = (...options: string[]) => options.filter((option) => words.includes(option)).length;
+  if (count('direct', 'regular') !== 1 || count('growth', 'idcw', 'bonus') === 0) return null;
+  return words.sort().join(' ');
+}
+
+function rankFundCandidates(entries: Iterable<AmfiNavEntry>, query: string): FundCandidate[] {
+  const queryWords = tokenizeFundName(query);
+  if (queryWords.length === 0) return [];
+  const queryFlags = extractFundFlags(query);
+
+  const ranked: Array<{ entry: AmfiNavEntry; score: number }> = [];
+  for (const entry of entries) {
+    const entryWords = tokenizeFundName(entry.schemeName);
+    const shared = queryWords.filter((word) => (
+      entryWords.some((entryWord) => entryWord === word || (word.length >= 3 && entryWord.startsWith(word)))
+    )).length;
+    if (shared / queryWords.length < 0.6) continue;
+
+    const entryFlags = extractFundFlags(entry.schemeName);
+    const sameFlags = (['direct', 'regular', 'growth', 'idcw'] as const)
+      .filter((flag) => queryFlags[flag] && entryFlags[flag]).length;
+    ranked.push({ entry, score: (shared / Math.max(queryWords.length, entryWords.length)) * 10 + sameFlags });
+  }
+
+  return ranked
+    .sort((left, right) => right.score - left.score)
+    .slice(0, MAX_FUND_CANDIDATES)
+    .map(({ entry }) => ({ schemeCode: entry.schemeCode, name: entry.schemeName, nav: entry.nav, date: entry.date }));
 }
 
 function tokenizeFundName(value: string) {
@@ -800,17 +854,12 @@ function countCommonTokens(left: string[], right: string[]) {
   return left.filter((token) => rightSet.has(token)).length;
 }
 
-function sameTokens(left: string[], right: string[]) {
-  if (left.length !== right.length) return false;
-  const rightSet = new Set(right);
-  return left.every((token) => rightSet.has(token));
-}
-
 function isIndianMutualFund(params: { ticker?: string; assetClass?: string; country?: string }) {
   const assetClass = params.assetClass?.trim().toLowerCase();
   const country = params.country?.trim().toLowerCase();
   const ticker = params.ticker?.trim().toUpperCase() || '';
 
+  if (isIndianFundTicker(ticker)) return true;
   if (country !== 'india' || assetClass === 'stocks') return false;
 
   if (
@@ -833,6 +882,7 @@ function isIndianStock(params: { ticker?: string; assetClass?: string; country?:
   const country = params.country?.trim().toLowerCase();
   return (
     (country === 'india' && assetClass === 'stocks') ||
+    isBareIndianSymbol(ticker, country) ||
     ticker.startsWith('NSE:') ||
     ticker.startsWith('BOM:')
   );
@@ -1014,10 +1064,11 @@ function isMassiveCandidate(ticker: string) {
 function normalizeTickerForMassive(ticker: string) {
   const rawTicker = ticker.trim().toUpperCase();
   if (!rawTicker) return '';
-  if (rawTicker.startsWith('NASDAQ:') || rawTicker.startsWith('NYSE:') || rawTicker.startsWith('AMEX:')) {
-    return rawTicker.split(':')[1] || '';
+  if (rawTicker.includes(':')) {
+    const listing = parseListing(rawTicker);
+    // An empty Yahoo suffix marks the U.S. exchanges.
+    return listing && getProviderSymbol(listing, 'yahoo') === listing.symbol.replace(/\./g, '-') ? listing.symbol : '';
   }
-  if (rawTicker.includes(':')) return '';
   if (rawTicker.includes('.')) return '';
   return /^[A-Z0-9.-]+$/.test(rawTicker) ? rawTicker : '';
 }
@@ -1043,9 +1094,7 @@ function normalizeTickerForAlphaVantageCanada(ticker: string) {
 }
 
 function inferServerCurrencyFromTicker(ticker: string) {
-  if (ticker.endsWith('.TO') || ticker.endsWith('.V')) return 'CAD';
-  if (ticker.endsWith('.NS') || ticker.endsWith('.BO')) return 'INR';
-  return 'USD';
+  return getExpectedQuoteCurrencies(ticker)?.[0] ?? 'USD';
 }
 
 function formatDateForApi(value: Date) {
