@@ -1,3 +1,4 @@
+import type { DailyTotal } from '../lib/dailyTotals';
 import { DEFAULT_PRICE_PROVIDER_SETTINGS } from '../lib/api';
 import type { Asset, AssetClassDef } from './db';
 import { normalizeHouseholdFinance, type HouseholdFinanceState } from '../lib/householdFinance';
@@ -101,6 +102,8 @@ export interface PortfolioDocument {
   sources?: SourceRecord[];
   holdingsUpdates?: HoldingsUpdateRecord[];
   restorePoints?: RestorePoint[];
+  /** Oldest first. */
+  dailyTotals?: DailyTotal[];
   priceProviderSettings: typeof DEFAULT_PRICE_PROVIDER_SETTINGS;
   updatedAt?: unknown;
 }
@@ -227,6 +230,7 @@ export function normalizePortfolio(data: Partial<PortfolioDocument>): PortfolioD
     ...(Array.isArray(data.sources) ? { sources: data.sources } : {}),
     ...(Array.isArray(data.holdingsUpdates) ? { holdingsUpdates: data.holdingsUpdates } : {}),
     ...(Array.isArray(data.restorePoints) ? { restorePoints: data.restorePoints } : {}),
+    ...(Array.isArray(data.dailyTotals) ? { dailyTotals: data.dailyTotals } : {}),
     priceProviderSettings: {
       ...DEFAULT_PRICE_PROVIDER_SETTINGS,
       ...(data.priceProviderSettings || {}),

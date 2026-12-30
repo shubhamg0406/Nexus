@@ -21,6 +21,8 @@ import { readSavedRates, saveRates } from '../lib/fx';
 import { changeSavedPortfolio, savePortfolio, saveRefreshedPrices, stripUndefinedDeep } from './portfolioSaves';
 import { mergeRefreshedPrices, settleEditedPrice, withoutSheetPrices } from './priceRefresh';
 import { usePriceRefresh, type PriceSheetState } from './usePriceRefresh';
+import { useDailyTotal } from './useDailyTotal';
+import type { DailyTotal } from '../lib/dailyTotals';
 import {
   buildPortfolioName,
   createDefaultPortfolio,
@@ -140,6 +142,8 @@ export interface PortfolioContextType {
   undoHoldingsUpdate: (undo: HoldingsUndo) => Promise<number>;
   /** Updates that can still be taken back. */
   restorePoints: RestorePoint[];
+  /** One per day Nexus was opened, oldest first. */
+  dailyTotals: DailyTotal[];
   /** The holdings on screen are the private copy on this device. */
   isTestPortfolio: boolean;
   /** Copies the portfolio on this device, applies the update to the copy, and opens it. */
@@ -210,6 +214,7 @@ interface PortfolioCachePayload {
 
 const NO_SOURCES: SourceRecord[] = [];
 const NO_RESTORE_POINTS: RestorePoint[] = [];
+const NO_DAYS: DailyTotal[] = [];
 const NO_MEMBERS: never[] = [];
 
 export function PortfolioProvider({ children }: { children: React.ReactNode }) {
@@ -253,6 +258,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const [accessError, setAccessError] = useState<string | null>(null);
   const [importProgress, setImportProgress] = useState<ImportProgress>(EMPTY_PROGRESS);
   const [sharedIntegrationMembers, setSharedIntegrationMembers] = useState<SharedIntegrationMember[]>([]);
+  /** The portfolio whose connected accounts have been read in this visit. */
+  const [connectedLoadedFor, setConnectedLoadedFor] = useState<string | null>(null);
   const [membersWaitingToJoin, setMembersWaitingToJoin] = useState<string[]>([]);
   const effectivePriceProviderSettings = useMemo(
     () => mergePriceProviderSettings(portfolio.priceProviderSettings, userProviderOverrides),
@@ -276,7 +283,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     await saveRefreshedPrices(db, activePortfolioId, refreshed);
   }, [activePortfolioId, db, isTestPortfolio, saveTestPortfolio]);
   const {
-    shownAssets, rates, isRefreshing, priceNote, refreshPrices, refreshRow, retrySoon, priceSheet,
+    shownAssets, withDevicePrices, rates, isRefreshing, priceNote, refreshPrices, refreshRow, retrySoon, priceSheet,
   } = usePriceRefresh({
     uid: user?.uid,
     assets: portfolio.assets,
@@ -301,10 +308,24 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     )),
     [sharedIntegrationMembers, portfolio.primaryCurrency, rates],
   );
+  const connectedRows = useMemo(() => [...connectedAssets, ...splitwiseAssets], [connectedAssets, splitwiseAssets]);
   const mergedAssets = useMemo(
-    () => (isTestPortfolio ? shownAssets : [...shownAssets, ...connectedAssets, ...splitwiseAssets]),
-    [connectedAssets, shownAssets, splitwiseAssets, isTestPortfolio],
+    () => (isTestPortfolio ? shownAssets : [...shownAssets, ...connectedRows]),
+    [connectedRows, shownAssets, isTestPortfolio],
   );
+  useDailyTotal({
+    db,
+    portfolioId: activePortfolioId,
+    ready: hasAccess && !isPortfolioLoading && !isTestPortfolio && !isRefreshing && connectedLoadedFor === activePortfolioId,
+    history: portfolio.dailyTotals,
+    currency: portfolio.primaryCurrency ?? 'CAD',
+    shownAssets,
+    connectedAssets: connectedRows,
+    withDevicePrices,
+    // Rates from the person's Google sheet stay on this device.
+    rates: baseRates,
+    loadRates,
+  });
   const currentUserRole = useMemo(() => {
     if (!user?.email) return null;
     return portfolio.members.find((member) => member.email.toLowerCase() === user.email?.toLowerCase())?.role || null;
@@ -489,6 +510,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       setSharedIntegrationMembers(payload.members || []);
       setMembersWaitingToJoin(payload.waitingFor || []);
       sharedIntegrationsPortfolioRef.current = activePortfolioId;
+      setConnectedLoadedFor(activePortfolioId);
     } catch {
       // Keep the last known balances: dropping them would show a wrong net worth.
       if (sharedIntegrationsPortfolioRef.current !== activePortfolioId) {
@@ -1050,6 +1072,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       applyHoldingsUpdate,
       undoHoldingsUpdate,
       restorePoints: portfolio.restorePoints ?? NO_RESTORE_POINTS,
+      dailyTotals: portfolio.dailyTotals ?? NO_DAYS,
       isTestPortfolio,
       tryInTestPortfolio,
       closeTestPortfolio: () => setIsTesting(false),
