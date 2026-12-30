@@ -16,6 +16,7 @@ import {
   linkPersonToMember as linkFinancePersonToMember,
   upsertRoomRecord as upsertFinanceRoomRecord,
 } from './householdFinance';
+import { copyForTest, TEST_PORTFOLIO_ID, TEST_SUMMARY } from '../store/testPortfolio';
 import { applyHoldingsUpdate, saveSource, undoHoldingsUpdate } from './sources';
 
 const MOCK_USER = {
@@ -105,8 +106,12 @@ const noop = async () => {};
 export function MockApp() {
   const [user, setUser] = useState<User | null>(MOCK_USER);
   const [sheetConnected, setSheetConnected] = useState(false);
-  const [portfolio, setPortfolio] = useState<PortfolioDocument>(MOCK_PORTFOLIO_DOC);
+  const [mainPortfolio, setMainPortfolio] = useState<PortfolioDocument>(MOCK_PORTFOLIO_DOC);
+  const [testPortfolio, setTestPortfolio] = useState<PortfolioDocument | null>(null);
   const [activePortfolioId, setActivePortfolioIdState] = useState<string | null>(MOCK_PORTFOLIO_ID);
+  const isTestPortfolio = activePortfolioId === TEST_PORTFOLIO_ID && testPortfolio !== null;
+  const portfolio = isTestPortfolio ? testPortfolio : mainPortfolio;
+  const setPortfolio = (isTestPortfolio ? setTestPortfolio : setMainPortfolio) as React.Dispatch<React.SetStateAction<PortfolioDocument>>;
   const [userProviderOverrides, setUserProviderOverrides] = useState<UserProviderOverrides>(DEFAULT_USER_PROVIDER_OVERRIDES);
   const [userBrokerConnections, setUserBrokerConnections] = useState<UserBrokerConnections>(DEFAULT_BROKER_CONNECTIONS);
 
@@ -152,7 +157,7 @@ export function MockApp() {
     assets: mergedAssets,
     assetClasses: portfolio.assetClasses,
     members: portfolio.members,
-    portfolios: MOCK_SUMMARIES,
+    portfolios: testPortfolio ? [...MOCK_SUMMARIES, TEST_SUMMARY] : MOCK_SUMMARIES,
     activePortfolioId,
     setActivePortfolioId: setActivePortfolioIdState,
     currentUserRole,
@@ -196,7 +201,7 @@ export function MockApp() {
       });
     },
     sharedIntegrationMembers: [],
-    membersWaitingToJoin: ['partner@nexus.local'],
+    membersWaitingToJoin: isTestPortfolio ? [] : ['partner@nexus.local'],
     refreshSharedIntegrations: noop,
     disconnectMemberIntegration: async () => {},
     refreshMemberIntegration: async () => {},
@@ -244,6 +249,19 @@ export function MockApp() {
       setPortfolio(next);
       return kept;
     },
+    restorePoints: portfolio.restorePoints ?? [],
+    isTestPortfolio,
+    tryInTestPortfolio: async (input) => {
+      const { portfolio: next, undo } = applyHoldingsUpdate(copyForTest(mainPortfolio, MOCK_USER), input);
+      setTestPortfolio(next);
+      setActivePortfolioIdState(TEST_PORTFOLIO_ID);
+      return undo;
+    },
+    closeTestPortfolio: () => setActivePortfolioIdState(MOCK_PORTFOLIO_ID),
+    removeTestPortfolio: async () => {
+      setActivePortfolioIdState(MOCK_PORTFOLIO_ID);
+      setTestPortfolio(null);
+    },
     importAssetClasses: async (classes) => {
       setPortfolio((prev) => ({ ...prev, assetClasses: classes }));
     },
@@ -276,7 +294,7 @@ export function MockApp() {
     accessError: null,
     importProgress: EMPTY_PROGRESS,
     setImportProgress: () => {},
-  }), [mergedAssets, portfolio, activePortfolioId, currentUserRole, userProviderOverrides, userBrokerConnections, sheetConnected]);
+  }), [mergedAssets, portfolio, mainPortfolio, testPortfolio, activePortfolioId, currentUserRole, userProviderOverrides, userBrokerConnections, sheetConnected]);
 
   const MockMainApp = lazy(() => import('../App').then((m) => ({ default: m.MainApp })));
 

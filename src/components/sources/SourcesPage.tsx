@@ -5,8 +5,8 @@ import { usePortfolio } from '../../store/PortfolioContext';
 import type { HoldingChange } from '../../lib/holdingsUpdate';
 import { getPlatform, PLATFORMS } from '../../lib/platforms';
 import type { Platform, SourceMethod } from '../../lib/platforms';
-import { findPerson, listPeople, listSources, sourceKey } from '../../lib/sources';
-import type { HoldingsUndo, LiveConnection, Person, SourceRecord, SourceRow } from '../../lib/sources';
+import { describeDay, findPerson, listPeople, listRestorePoints, listSources, RESTORE_DAYS, sourceKey, SPREADSHEET_ID } from '../../lib/sources';
+import type { HoldingsUndo, LiveConnection, Person, RestorePoint, SourceRecord, SourceRow } from '../../lib/sources';
 import type { Statement, StatementCurrency } from '../../lib/statements/types';
 import { cn } from '../../lib/utils';
 import { FileStep } from './FileStep';
@@ -14,11 +14,15 @@ import { HandStep } from './HandStep';
 import { IbkrStep } from './IbkrStep';
 import { Field, FIELD, MainButton, messageOf, Notice, Panel, PlainButton, Step } from './parts';
 import { Saved, StatementPreview } from './Preview';
+import { SheetSaved, SpreadsheetStep } from './SpreadsheetStep';
+import type { SheetResult } from './SpreadsheetStep';
 
 type Target = { platform: Platform; person: Person; method: SourceMethod; from: 'list' | 'add' };
 type Screen =
   | { name: 'list' }
   | { name: 'add' }
+  | { name: 'sheet' }
+  | { name: 'sheet-saved'; result: SheetResult }
   | { name: 'update'; target: Target }
   | { name: 'preview'; target: Target; statement: Statement; accessEndsAt?: number | null }
   | { name: 'saved'; target: Target; undo: HoldingsUndo; applied: HoldingChange[] };
@@ -96,9 +100,9 @@ function AddStep({ people, onBack, onChoose }: { people: Person[]; onBack: () =>
 }
 
 /** Where every holding comes from, when it was last brought up to date, and one button to do it again. */
-export function SourcesPage({ onAddAsset }: { key?: React.Key; onAddAsset: () => void }) {
+export function SourcesPage({ onAddAsset, onOpenHoldings }: { key?: React.Key; onAddAsset: () => void; onOpenHoldings: () => void }) {
   const { user } = useAuth();
-  const { savedAssets, sources, saveSource, householdFinancePreview, members, sharedIntegrationMembers, refreshMemberIntegration } = usePortfolio();
+  const { savedAssets, sources, saveSource, householdFinancePreview, members, sharedIntegrationMembers, refreshMemberIntegration, restorePoints, undoHoldingsUpdate } = usePortfolio();
   const { connectUpstox } = useConnectedAccounts();
   const [screen, setScreen] = useState<Screen>({ name: 'list' });
   const [busyKey, setBusyKey] = useState('');
@@ -159,6 +163,8 @@ export function SourcesPage({ onAddAsset }: { key?: React.Key; onAddAsset: () =>
     setScreen({ name: 'update', target: { platform, person, method, from } });
   };
 
+  if (screen.name === 'sheet') return <SpreadsheetStep people={people} onBack={() => toList()} onSaved={(result) => setScreen({ name: 'sheet-saved', result })} />;
+  if (screen.name === 'sheet-saved') return <SheetSaved result={screen.result} onDone={() => toList()} onOpenHoldings={onOpenHoldings} />;
   if (screen.name === 'add') return <AddStep people={people} onBack={() => toList()} onChoose={(platform, person, method) => open(platform, person, method, 'add')} />;
 
   if (screen.name === 'saved') {
@@ -216,6 +222,20 @@ export function SourcesPage({ onAddAsset }: { key?: React.Key; onAddAsset: () =>
     );
   }
 
+  const sheetAt = sources.find((record) => record.platformId === SPREADSHEET_ID)?.updatedAt;
+  const takeBack = async (point: RestorePoint) => {
+    setBusyKey(point.undo.updateId);
+    setNote('');
+    try {
+      const kept = await undoHoldingsUpdate(point.undo);
+      setNote(`Undone. Your holdings are back as they were${kept > 0 ? `, except ${kept} you edited since` : ''}.`);
+    } catch (failure) {
+      setNote(messageOf(failure));
+    } finally {
+      setBusyKey('');
+    }
+  };
+
   const due = rows.filter((row) => row.state === 'due');
   const groups = [
     { title: 'Needs you', rows: due },
@@ -247,6 +267,24 @@ export function SourcesPage({ onAddAsset }: { key?: React.Key; onAddAsset: () =>
       </div>
       <div className="space-y-6">
         {note && <Notice role="status">{note}</Notice>}
+        <Panel title="My spreadsheet">
+          <div className="flex items-center justify-between gap-4 px-4 py-3">
+            <div>
+              <p className="font-semibold">Your whole portfolio in one file</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">{sheetAt ? `Last updated ${describeDay(sheetAt, Date.now()).replace(/^(To|Yester)day$/, (day) => day.toLowerCase())}` : 'Upload the Excel copy of your Google Sheet'}</p>
+            </div>
+            <PlainButton className="w-28 px-2" onClick={() => { setNote(''); setScreen({ name: 'sheet' }); }} aria-label="Upload my spreadsheet">Upload</PlainButton>
+          </div>
+          {[...listRestorePoints(restorePoints)].reverse().map((point) => (
+            <div key={point.undo.updateId} className="flex items-center justify-between gap-4 px-4 py-3">
+              <div>
+                <p>{describeDay(point.at, Date.now())}: {point.summary}</p>
+                <p className="text-sm text-slate-500 dark:text-slate-400">Can be undone until {describeDay(point.at + RESTORE_DAYS * DAY, Date.now())}</p>
+              </div>
+              <PlainButton className="w-28 px-2" disabled={busyKey !== ''} onClick={() => void takeBack(point)} aria-label={`Undo ${point.summary}`}>{busyKey === point.undo.updateId ? 'Wait…' : 'Undo'}</PlainButton>
+            </div>
+          ))}
+        </Panel>
         {groups.filter((group) => group.rows.length > 0).map((group) => (
           <Panel key={group.title} title={group.title}>
             {group.rows.map((row) => {

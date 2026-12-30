@@ -14,8 +14,11 @@ export interface UpdateOwner {
   aliases: string[];
 }
 
-/** `matched` only saves which holding the user said it is. It is applied without a line in the preview. */
-export type ChangeKind = 'quantity' | 'cash' | 'price' | 'added' | 'missing' | 'matched';
+/**
+ * `matched` only saves which holding the user said it is. It is applied without a line in the preview.
+ * `details` is a cost, date or note, with the same quantity and price.
+ */
+export type ChangeKind = 'quantity' | 'cash' | 'price' | 'added' | 'missing' | 'matched' | 'details';
 
 export interface HoldingChange {
   id: string;
@@ -28,6 +31,8 @@ export interface HoldingChange {
   costEstimated: boolean;
   /** Whether it will be applied. Null for a missing holding until the user picks Remove or Keep. */
   selected: boolean | null;
+  /** What else changes, in a few words. */
+  detail?: string;
 }
 
 /** A row Nexus will not place by guessing. `candidates` may be the same holding. */
@@ -395,7 +400,7 @@ export function netBought(changes: HoldingChange[]): Partial<Record<Asset['curre
   const net: Partial<Record<Asset['currency'], number>> = {};
   for (const { kind, before, after } of changes) {
     const asset = after ?? before;
-    if (!asset || kind === 'price' || kind === 'matched') continue;
+    if (!asset || kind === 'price' || kind === 'matched' || kind === 'details') continue;
     const change = before && after && kind === 'quantity'
       ? amountOf({ ...after, quantity: after.quantity - before.quantity })
       : amountOf(after) - amountOf(before);
@@ -447,9 +452,19 @@ export class StaleUpdateError extends Error {
 const isUntouched = (saved: Asset | undefined, expected: Asset) =>
   Boolean(saved) && same(saved!.quantity, expected.quantity) && same(saved!.costBasis, expected.costBasis) && (!isCash(expected) || saved!.currentPrice === expected.currentPrice);
 
+/** Enough of an update to take it back later, without a second copy of every holding. */
+export function trimUndo({ appliedAt, steps }: UpdateUndo): UpdateUndo {
+  const trim = (asset: Asset, other: Asset | null) => ({
+    id: asset.id, name: asset.name, assetClass: asset.assetClass, quantity: asset.quantity, costBasis: asset.costBasis,
+    ...(asset.ticker ? { ticker: asset.ticker } : {}), ...(asset.currentPrice != null ? { currentPrice: asset.currentPrice } : {}),
+    ...(other ? changedFields(other, asset) : {}),
+  }) as Asset;
+  return { appliedAt, steps: steps.map(({ before, after }) => (!after ? { before, after } : { before: before && trim(before, after), after: trim(after, before) })) };
+}
+
 /** The fields an update may write. Everything else on the saved row wins, so a price fetched meanwhile survives. */
 function changedFields(before: Asset, after: Asset): Partial<Asset> {
-  const fields = ['quantity', 'costBasis', 'currentPrice', 'previousClose', 'priceAsOf', 'lastUpdated', 'statementIds'] as const;
+  const fields = ['quantity', 'costBasis', 'currentPrice', 'previousClose', 'priceAsOf', 'lastUpdated', 'statementIds', 'purchaseDate', 'comments', 'accountType'] as const;
   return Object.fromEntries(fields.filter((field) => before[field] !== after[field]).map((field) => [field, after[field]]));
 }
 

@@ -20,7 +20,6 @@ import { CenteredState } from './components/CenteredState';
 import { GettingStartedChecklist } from './components/GettingStartedChecklist';
 import { NextActionPanel } from './components/NextActionPanel';
 import { getAiCredentials } from './lib/aiCredentialsApi';
-import { SourcesPage } from './components/sources/SourcesPage';
 import { Docs } from './components/Docs';
 import { SetupWizard } from './components/SetupWizard';
 import { WorkspaceOwnershipSetup } from './components/WorkspaceOwnershipSetup';
@@ -37,11 +36,13 @@ import { setWorkspaceMode } from './lib/workspaceGuard';
 import { getWorkspacePreferencesKey, type WorkspacePreferences } from './store/userPreferences';
 import { useSetupTabVisibility } from './lib/useSetupTabVisibility';
 
+const SourcesPage = React.lazy(() => import('./components/sources/SourcesPage').then((page) => ({ default: page.SourcesPage })));
+
 type AppView = 'dashboard' | 'accounts' | 'assets' | 'sources' | 'settings' | 'docs' | 'setup';
 
 export function MainApp() {
   const { user, logout } = useAuth();
-  const { assets, refreshPrices, isRefreshing, portfolios, activePortfolioId, setActivePortfolioId } = usePortfolio();
+  const { assets, refreshPrices, isRefreshing, portfolios, activePortfolioId, setActivePortfolioId, isTestPortfolio, closeTestPortfolio, removeTestPortfolio } = usePortfolio();
   const { upstox } = useConnectedAccounts();
   const { status: splitwiseStatus } = useSplitwise();
   const { isSampleMode, disableSampleMode } = useSampleMode();
@@ -192,7 +193,7 @@ export function MainApp() {
                 >
                   {portfolios.map((portfolio) => (
                     <option key={portfolio.id} value={portfolio.id}>
-                      {portfolio.name}{portfolio.isPersonal ? '' : ` • ${portfolio.ownerEmail}`}
+                      {portfolio.name}{portfolio.isPersonal || !portfolio.ownerEmail ? '' : ` • ${portfolio.ownerEmail}`}
                     </option>
                   ))}
                 </Select>
@@ -243,6 +244,16 @@ export function MainApp() {
         </div>
       </header>
 
+      {isTestPortfolio && (
+        <div role="status" className="border-b border-amber-300 bg-amber-50 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-x-4 px-4 py-1 sm:px-6">
+            <p className="py-2"><strong>Test portfolio.</strong> A copy on this device, not part of your real totals.</p>
+            <button type="button" className="min-h-11 font-medium underline" onClick={closeTestPortfolio}>Back to my portfolio</button>
+            <button type="button" className="min-h-11 font-medium underline" onClick={() => void removeTestPortfolio()}>Remove it</button>
+          </div>
+        </div>
+      )}
+
       <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 sm:py-8">
         {currentView === 'dashboard' && (
           <Dashboard onEditAsset={handleEditAsset} onAddAsset={() => {
@@ -277,7 +288,11 @@ export function MainApp() {
           if (isSampleMode) disableSampleMode();
           setIsAddModalOpen(true);
         }} />}
-        {currentView === 'sources' && <SourcesPage key={sourcesVisit} onAddAsset={() => setIsAddModalOpen(true)} />}
+        {currentView === 'sources' && (
+          <React.Suspense fallback={<p role="status" className="text-slate-500 dark:text-slate-400">Loading…</p>}>
+            <SourcesPage key={sourcesVisit} onAddAsset={() => setIsAddModalOpen(true)} onOpenHoldings={() => navigateToView('assets')} />
+          </React.Suspense>
+        )}
         {currentView === 'accounts' && <Settings initialSection="accounts-limits" onStartSetupWizard={handleStartSetupWizard} />}
         {currentView === 'settings' && <Settings initialSection={settingsSection} onStartSetupWizard={handleStartSetupWizard} />}
         {currentView === 'docs' && <Docs onBack={() => navigateToView('dashboard')} onStartSetupWizard={handleStartSetupWizard} />}

@@ -9,7 +9,9 @@ import { linkProfileToMember, unlinkProfileFromMember, getMemberProfiles, type M
 
 export function ProfileLinkingSection() {
   const { user } = useAuth();
-  const { members, activePortfolioId } = usePortfolio();
+  const { members, activePortfolioId: openPortfolioId, isTestPortfolio } = usePortfolio();
+  // The server knows nothing of a test portfolio.
+  const activePortfolioId = isTestPortfolio ? null : openPortfolioId;
   const [profiles, setProfiles] = React.useState<MemberProfile[]>([]);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);

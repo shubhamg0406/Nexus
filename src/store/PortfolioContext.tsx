@@ -74,8 +74,10 @@ import {
   undoHoldingsUpdate as undoInPortfolio,
   type HoldingsUndo,
   type HoldingsUpdateInput,
+  type RestorePoint,
   type SourceRecord,
 } from '../lib/sources';
+import { copyForTest, loadTestPortfolio, storeTestPortfolio, TEST_PORTFOLIO_ID, TEST_SUMMARY } from './testPortfolio';
 
 export interface ImportProgress {
   visible: boolean;
@@ -136,6 +138,14 @@ export interface PortfolioContextType {
   applyHoldingsUpdate: (input: HoldingsUpdateInput) => Promise<HoldingsUndo>;
   /** Returns how many holdings were edited since and so kept their edit. */
   undoHoldingsUpdate: (undo: HoldingsUndo) => Promise<number>;
+  /** Imports that can still be taken back. */
+  restorePoints: RestorePoint[];
+  /** The holdings on screen are the private copy on this device. */
+  isTestPortfolio: boolean;
+  /** Copies the portfolio on this device, applies the update to the copy, and opens it. */
+  tryInTestPortfolio: (input: HoldingsUpdateInput) => Promise<HoldingsUndo>;
+  closeTestPortfolio: () => void;
+  removeTestPortfolio: () => Promise<void>;
   importAssetClasses: (classes: AssetClassDef[]) => Promise<void>;
   replaceCloudPortfolio: (data: {
     assets: Asset[];
@@ -199,6 +209,8 @@ interface PortfolioCachePayload {
 }
 
 const NO_SOURCES: SourceRecord[] = [];
+const NO_RESTORE_POINTS: RestorePoint[] = [];
+const NO_MEMBERS: never[] = [];
 
 export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
@@ -206,7 +218,30 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const db = workspace?.db ?? hostedDb;
   const { upstox, saveUpstoxOverride, refreshUpstox, reload: reloadUpstox } = useConnectedAccounts();
   const { status: splitwiseStatus, summary: splitwiseSummary, refresh: refreshSplitwise } = useSplitwise();
-  const [portfolio, setPortfolio] = useState<PortfolioDocument>(EMPTY_PORTFOLIO);
+  const [savedPortfolio, setPortfolio] = useState<PortfolioDocument>(EMPTY_PORTFOLIO);
+  const [testPortfolio, setTestPortfolio] = useState<PortfolioDocument | null>(null);
+  const [isTesting, setIsTesting] = useState(false);
+  const isTestPortfolio = isTesting && testPortfolio !== null;
+  const portfolio = isTestPortfolio ? testPortfolio : savedPortfolio;
+  const testPortfolioRef = React.useRef<PortfolioDocument | null>(null);
+  const saveTestPortfolio = React.useCallback(async (next: PortfolioDocument | null) => {
+    if (!user?.uid) return;
+    testPortfolioRef.current = next;
+    setTestPortfolio(next);
+    await storeTestPortfolio(user.uid, next);
+  }, [user?.uid]);
+  useEffect(() => {
+    let isCurrent = true;
+    testPortfolioRef.current = null;
+    setTestPortfolio(null);
+    setIsTesting(false);
+    if (user?.uid) void loadTestPortfolio(user.uid).then((saved) => {
+      if (!isCurrent || !saved || testPortfolioRef.current) return;
+      testPortfolioRef.current = normalizePortfolio(saved);
+      setTestPortfolio(testPortfolioRef.current);
+    }).catch(() => {});
+    return () => { isCurrent = false; };
+  }, [user?.uid]);
   const [portfolios, setPortfolios] = useState<PortfolioSummary[]>([]);
   const [activePortfolioId, setActivePortfolioIdState] = useState<string | null>(null);
   const [baseRates, setBaseRates] = useState<Record<string, number> | null>(readSavedRates);
@@ -236,6 +271,11 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
    * on the server, and fails offline instead of overwriting newer edits later.
    */
   const savePrices = React.useCallback(async (refreshed: Asset[]) => {
+    if (isTestPortfolio) {
+      const current = testPortfolioRef.current;
+      if (current) await saveTestPortfolio({ ...current, assets: mergeRefreshedPrices(current.assets, refreshed) });
+      return;
+    }
     if (!activePortfolioId) return;
     const portfolioDoc = doc(db, 'portfolios', activePortfolioId);
     await runTransaction(db, async (transaction) => {
@@ -247,7 +287,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
         updatedAt: serverTimestamp(),
       }, { merge: true });
     });
-  }, [activePortfolioId, db]);
+  }, [activePortfolioId, db, isTestPortfolio, saveTestPortfolio]);
   const {
     shownAssets, rates, isRefreshing, priceNote, refreshPrices, refreshRow, retrySoon, priceSheet,
   } = usePriceRefresh({
@@ -275,8 +315,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     [sharedIntegrationMembers, portfolio.primaryCurrency, rates],
   );
   const mergedAssets = useMemo(
-    () => [...shownAssets, ...connectedAssets, ...splitwiseAssets],
-    [connectedAssets, shownAssets, splitwiseAssets],
+    () => (isTestPortfolio ? shownAssets : [...shownAssets, ...connectedAssets, ...splitwiseAssets]),
+    [connectedAssets, shownAssets, splitwiseAssets, isTestPortfolio],
   );
   const currentUserRole = useMemo(() => {
     if (!user?.email) return null;
@@ -516,11 +556,19 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   }, [user?.uid]);
 
   const setActivePortfolioId = (id: string) => {
+    setIsTesting(id === TEST_PORTFOLIO_ID);
+    if (id === TEST_PORTFOLIO_ID) return;
     activePortfolioIdRef.current = id;
     setActivePortfolioIdState(id);
   };
 
   const mutatePortfolio = React.useCallback(async (updater: (current: PortfolioDocument) => PortfolioDocument) => {
+    if (isTestPortfolio) {
+      const current = testPortfolioRef.current!;
+      const next = updater(current);
+      await saveTestPortfolio(normalizePortfolio({ ...next, assets: withoutSheetPrices(next.assets, current.assets) }));
+      return;
+    }
     const portfolioId = activePortfolioIdRef.current;
     if (!portfolioId) {
       throw new Error('No active portfolio selected.');
@@ -547,10 +595,15 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       }),
       updatedAt: serverTimestamp(),
     }, { merge: true });
-  }, []);
+  }, [isTestPortfolio, saveTestPortfolio]);
 
   /** Changes holdings as they are on the server now, so another person's edit is never overwritten. Fails offline. */
   const transactPortfolio = async <T,>(change: (current: PortfolioDocument) => { portfolio: PortfolioDocument; result: T }): Promise<T> => {
+    if (isTestPortfolio) {
+      const { portfolio: next, result } = change(testPortfolioRef.current!);
+      await saveTestPortfolio(next);
+      return result;
+    }
     if (!activePortfolioId) throw new Error('No active portfolio selected.');
     const portfolioDoc = doc(db, 'portfolios', activePortfolioId);
     return runTransaction(db, async (transaction) => {
@@ -558,7 +611,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       if (!saved || !Array.isArray(saved.assets)) throw new Error('This portfolio could not be read.');
       const { portfolio: next, result } = change(normalizePortfolio(saved));
       transaction.set(portfolioDoc, {
-        ...stripUndefinedDeep({ assets: next.assets, sources: next.sources ?? [], holdingsUpdates: next.holdingsUpdates ?? [] }),
+        ...stripUndefinedDeep({ assets: next.assets, sources: next.sources ?? [], holdingsUpdates: next.holdingsUpdates ?? [], ...(next.restorePoints ? { restorePoints: next.restorePoints } : {}) }),
         updatedAt: serverTimestamp(),
       }, { merge: true });
       return result;
@@ -576,6 +629,19 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     const { portfolio: next, kept } = undoInPortfolio(current, undo);
     return { portfolio: next, result: kept };
   });
+
+  const tryInTestPortfolio = async (input: HoldingsUpdateInput) => {
+    if (!user) throw new Error('Sign in first.');
+    const { portfolio: next, undo } = applyToPortfolio(copyForTest(savedPortfolio, user), input);
+    await saveTestPortfolio(next);
+    setIsTesting(true);
+    return undo;
+  };
+
+  const removeTestPortfolio = async () => {
+    setIsTesting(false);
+    await saveTestPortfolio(null);
+  };
 
   const updatePriceProviderSettings = async (settings: PriceProviderSettings) => {
     await mutatePortfolio((current) => ({
@@ -875,6 +941,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const inviteMember = async (email: string, role: PortfolioMember['role'] = 'partner') => {
     const normalizedEmail = email.trim().toLowerCase();
     if (!normalizedEmail) return;
+    if (isTestPortfolio) throw new Error('The test portfolio is only on this device, so nobody can be invited to it.');
 
     await mutatePortfolio((current) => {
       const existing = current.members.find((member) => member.email.toLowerCase() === normalizedEmail);
@@ -965,8 +1032,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       assets: mergedAssets,
       assetClasses: portfolio.assetClasses,
       members: portfolio.members,
-      portfolios,
-      activePortfolioId,
+      portfolios: testPortfolio ? [...portfolios, TEST_SUMMARY] : portfolios,
+      activePortfolioId: isTestPortfolio ? TEST_PORTFOLIO_ID : activePortfolioId,
       setActivePortfolioId,
       currentUserRole,
       householdFinance: portfolio.householdFinance,
@@ -980,8 +1047,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       linkFinancePerson,
       upsertContributionRoom,
       recordContributionEvent,
-      sharedIntegrationMembers,
-      membersWaitingToJoin,
+      sharedIntegrationMembers: isTestPortfolio ? NO_MEMBERS : sharedIntegrationMembers,
+      membersWaitingToJoin: isTestPortfolio ? NO_MEMBERS : membersWaitingToJoin,
       refreshSharedIntegrations,
       disconnectMemberIntegration,
       refreshMemberIntegration,
@@ -1014,6 +1081,11 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       saveSource,
       applyHoldingsUpdate,
       undoHoldingsUpdate,
+      restorePoints: portfolio.restorePoints ?? NO_RESTORE_POINTS,
+      isTestPortfolio,
+      tryInTestPortfolio,
+      closeTestPortfolio: () => setIsTesting(false),
+      removeTestPortfolio,
       importAssetClasses,
       replaceCloudPortfolio,
       addAssetClass,

@@ -1,7 +1,7 @@
 import type { Asset } from '../store/db';
 import type { PortfolioDocument } from '../store/portfolioHelpers';
 import type { PersonProfile } from './householdFinance';
-import { applyUpdate, describePlan, netBought, undoUpdate } from './holdingsUpdate';
+import { applyUpdate, describePlan, netBought, trimUndo, undoUpdate } from './holdingsUpdate';
 import type { HoldingChange, UpdateUndo } from './holdingsUpdate';
 import { getPlatform } from './platforms';
 import type { Platform, SourceMethod } from './platforms';
@@ -36,6 +36,13 @@ export interface HoldingsUpdateRecord {
   newMoney?: NewMoney;
   net?: Partial<Record<Asset['currency'], number>>;
 }
+
+/** What an import of the whole spreadsheet replaced, kept so it can be taken back later. */
+export interface RestorePoint { at: number; summary: string; undo: HoldingsUndo }
+
+/** The whole portfolio in one spreadsheet. It is not a platform, so it has a place of its own on the page. */
+export const SPREADSHEET_ID = 'my-spreadsheet';
+export const RESTORE_DAYS = 30;
 
 export interface SourceRow {
   key: string;
@@ -132,7 +139,7 @@ export function listSources({ assets, records, live = [], people = [], now = Dat
   for (const asset of assets) {
     if (!asset.sourceManaged && asset.owner.trim()) rowFor(asset.holdingPlatform ?? '', asset.owner.trim()).holdings.push(asset);
   }
-  for (const record of records) rowFor(record.platformName, record.owner).record = record;
+  for (const record of records) if (record.platformId !== SPREADSHEET_ID) rowFor(record.platformName, record.owner).record = record;
   for (const connection of live) rowFor(connection.platformId, connection.owner).live = connection;
 
   return [...rows].map(([key, row]): SourceRow => {
@@ -166,6 +173,7 @@ export interface HoldingsUpdateInput {
   changes: HoldingChange[];
   source: SourceRecord;
   newMoney?: NewMoney;
+  summary?: string;
 }
 
 export interface HoldingsUndo {
@@ -176,20 +184,31 @@ export interface HoldingsUndo {
 }
 
 /** Applies an update and notes when it happened, as one change to the saved portfolio. */
-export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, source, newMoney }: HoldingsUpdateInput, now = Date.now()): { portfolio: PortfolioDocument; undo: HoldingsUndo } {
+export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, source, newMoney, summary = describePlan(changes) }: HoldingsUpdateInput, now = Date.now()): { portfolio: PortfolioDocument; undo: HoldingsUndo } {
   const { assets, undo } = applyUpdate(portfolio.assets, changes, now);
-  const net = netBought(changes);
+  // Bringing holdings over from a spreadsheet is not new money.
+  const isSheet = source.platformId === SPREADSHEET_ID;
+  const net = isSheet ? {} : netBought(changes);
   const record: HoldingsUpdateRecord = {
-    id: crypto.randomUUID(), at: now, platformId: source.platformId, owner: source.owner, summary: describePlan(changes),
+    id: crypto.randomUUID(), at: now, platformId: source.platformId, owner: source.owner, summary,
     ...(newMoney ? { newMoney } : {}), ...(Object.keys(net).length > 0 ? { net } : {}),
   };
   const { remindAt: _done, ...checked } = { ...source, updatedAt: now };
   const previousSource = (portfolio.sources ?? []).find((other) => sourceKey(other.platformId, other.owner) === sourceKey(source.platformId, source.owner)) ?? null;
-  return {
-    portfolio: { ...saveSource(portfolio, checked), assets, holdingsUpdates: [...(portfolio.holdingsUpdates ?? []), record].slice(-MAX_UPDATES) },
-    undo: { holdings: undo, updateId: record.id, previousSource, source: checked },
-  };
+  const taken: HoldingsUndo = { holdings: undo, updateId: record.id, previousSource, source: checked };
+  const next: PortfolioDocument = { ...saveSource(portfolio, checked), assets, holdingsUpdates: [...(portfolio.holdingsUpdates ?? []), record].slice(-MAX_UPDATES) };
+  if (isSheet && undo.steps.length > 0) {
+    next.restorePoints = [...listRestorePoints(portfolio.restorePoints, now), { at: now, summary, undo: { ...taken, holdings: trimUndo(undo) } }];
+    if (new TextEncoder().encode(JSON.stringify(next)).length > MAX_SAVED_BYTES) throw new Error('This is more than one portfolio can hold together with its Undo. Nothing was changed.');
+  }
+  return { portfolio: next, undo: taken };
 }
+
+/** Firestore refuses a portfolio over 1 MiB; this leaves room for later edits. */
+const MAX_SAVED_BYTES = 850_000;
+
+/** The imports that can still be taken back. */
+export const listRestorePoints = (points: RestorePoint[] = [], now = Date.now()) => points.filter((point) => now - point.at <= RESTORE_DAYS * DAY);
 
 export function undoHoldingsUpdate(portfolio: PortfolioDocument, undo: HoldingsUndo): { portfolio: PortfolioDocument; kept: number } {
   const { assets, kept } = undoUpdate(portfolio.assets, undo.holdings);
@@ -201,6 +220,7 @@ export function undoHoldingsUpdate(portfolio: PortfolioDocument, undo: HoldingsU
       assets,
       sources: undo.previousSource ? [...others, undo.previousSource] : others,
       holdingsUpdates: (portfolio.holdingsUpdates ?? []).filter((record) => record.id !== undo.updateId),
+      ...(portfolio.restorePoints ? { restorePoints: portfolio.restorePoints.filter((point) => point.undo.updateId !== undo.updateId) } : {}),
     },
     kept,
   };
