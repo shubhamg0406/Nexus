@@ -11,9 +11,12 @@ vi.mock('../../store/PortfolioContext', () => ({
     savedAssets: [{ id: 'cash', name: 'Cash', owner: 'Ravi', quantity: 1, assetClass: 'Cash', currency: 'CAD' }], sources: [], restorePoints: [], saveSource: vi.fn(),
     householdFinancePreview: { people: [{ id: 'a', displayName: 'Asha', sourceOwnerLabel: 'Asha', linkedMemberEmail: 'asha@example.com' }, { id: 'r', displayName: 'Ravi', sourceOwnerLabel: 'Ravi', linkedMemberEmail: 'ravi@example.com' }] },
     members: [{ email: 'asha@example.com', role: 'owner' }, { email: 'ravi@example.com', role: 'partner' }],
-    sharedIntegrationMembers: [{ member: { label: 'Ravi', email: 'ravi@example.com' }, upstox: { status: { status: state.status, lastSyncAt: state.updatedAt }, holdings: [] }, splitwise: { status: { connected: false } } }],
+    priceSheet: { status: 'unavailable' },
+    sharedIntegrationMembers: [{ member: { uid: 'ravi@example.com', label: 'Ravi', email: 'ravi@example.com' }, upstox: { status: { status: state.status, lastSyncAt: state.updatedAt }, holdings: [] }, splitwise: { status: { connected: false, status: 'disconnected' } } }],
   }),
 }));
+
+vi.mock('../../store/SplitwiseContext', () => ({ useSplitwise: () => ({ status: 'disconnected', summary: null, error: null }) }));
 
 import { SourcesPage } from './SourcesPage';
 

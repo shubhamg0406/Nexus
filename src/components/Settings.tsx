@@ -2,9 +2,8 @@ import React, { useRef } from 'react';
 import Papa from 'papaparse';
 import { usePortfolio } from '../store/PortfolioContext';
 import { Button } from './ui/button';
-import { HouseholdPendingNote } from './HouseholdPendingNote';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './ui/card';
-import { Cloud, Download, Edit3, Upload, Trash2, Users, PieChart, TrendingUp, Plus, RefreshCw, UserPlus, Shield, UserX, Link2, Unlink2, ScanLine, Camera, Globe2, RotateCw, FileJson, FlaskConical, Wand2, AlertTriangle } from 'lucide-react';
+import { Download, Upload, Trash2, PieChart, TrendingUp, Plus, RefreshCw, UserPlus, Shield, UserX, Globe2, RotateCw, FileJson, FlaskConical, Wand2, AlertTriangle } from 'lucide-react';
 import {
   buildExportPayload,
   computeImportResult,
@@ -15,15 +14,14 @@ import {
   type ImportPreview,
   type NexusExportData,
 } from '../lib/dataPortability';
-import { PriceSheetCard } from './PriceSheetCard';
+import { downloadCsv, exportList } from '../lib/holdingsCsv';
+import type { ListCountry } from '../lib/holdingsCsv';
 import { GoogleDriveSync } from './GoogleDriveSync';
 import { useSampleMode } from '../lib/samplePortfolio';
-import { SyncHistoryPanel } from './SyncHistoryPanel';
 import { Asset, AssetClassDef, getAllAssetClasses, getAllAssets, getSetting } from '../store/db';
 import { Dialog, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
-import { DEFAULT_PRICE_PROVIDER_SETTINGS, PriceProvider, PriceProviderSettings, fetchHistoricalExchangeRate } from '../lib/api';
+import { DEFAULT_PRICE_PROVIDER_SETTINGS, PriceProvider, PriceProviderSettings } from '../lib/api';
 import { AddAssetClassModal } from './AddAssetClassModal';
-import { ScreenshotImportModal } from './ScreenshotImportModal';
 import { AiSettingsCard } from './AiSettingsCard';
 import { ProviderCredentialsSection } from './ProviderCredentialsSection';
 import { AssetClassLogo } from '../lib/assetClassBranding';
@@ -32,12 +30,8 @@ import { Input } from './ui/input';
 import { Select } from './ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 import { DEFAULT_BROKER_CONNECTIONS, DEFAULT_USER_PROVIDER_OVERRIDES, DEFAULT_WORKSPACE_PREFERENCES, type BrokerConnectionConfig, type UserBrokerConnections, type UserProviderOverrides, type WorkspacePreferences } from '../store/userPreferences';
-import { useSplitwise } from '../store/SplitwiseContext';
-import { useConnectedAccounts } from '../store/ConnectedAccountsContext';
-import { ConnectedHoldingOverrideModal } from './ConnectedHoldingOverrideModal';
-import type { ConnectedHolding } from '../lib/connectedAccountsApi';
-import type { CurrencyAmount } from '../lib/splitwiseTypes';
 import { useAuth } from '../store/AuthContext';
+import { useConnectedAccounts } from '../store/ConnectedAccountsContext';
 import { SetupHealthCard } from './SetupHealthCard';
 import { ProviderCapabilityMatrix } from './ProviderCapabilityMatrix';
 import { getWorkspaceOwnership, resetWorkspaceOwnership, type WorkspaceMode } from '../store/workspaceOwnership';
@@ -48,8 +42,8 @@ import { SetupHistoryPanel } from './SetupHistoryPanel';
 import { recordEvent, getSetupHistory, clearSetupHistory, type SetupEvent } from '../store/setupHistory';
 import { AccountsRoom } from './AccountsRoom';
 
-export type SettingsSection = 'household' | 'accounts-limits' | 'preferences' | 'manage-members' | 'price-providers' | 'asset-classes-overview' | 'price-updates' | 'data-management' | 'cloud-sync' | 'integrations' | 'workspace';
-type SettingsTab = 'household' | 'accounts' | 'preferences' | 'connections' | 'data' | 'advanced';
+export type SettingsSection = 'household' | 'accounts-limits' | 'preferences' | 'manage-members' | 'price-providers' | 'asset-classes-overview' | 'price-updates' | 'data-management' | 'cloud-sync' | 'workspace';
+type SettingsTab = 'household' | 'accounts' | 'preferences' | 'data' | 'advanced';
 
 function getTabForSection(section?: SettingsSection): SettingsTab {
   switch (section) {
@@ -70,8 +64,6 @@ function getTabForSection(section?: SettingsSection): SettingsTab {
       return 'data';
     case 'workspace':
       return 'household';
-    case 'integrations':
-      return 'connections';
     default:
       return 'household';
   }
@@ -82,7 +74,6 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
     typeof window !== 'undefined' &&
     (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost');
   const {
-    importAssets,
     importAssetClasses,
     replaceCloudPortfolio,
     removeAssetClass,
@@ -93,13 +84,11 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
     assetClasses,
     refreshPrices,
     isRefreshing,
-    rates,
     baseCurrency,
     primaryCurrency,
     secondaryCurrency,
     setPortfolioCurrencies,
     sharedPriceProviderSettings,
-    priceProviderSettings,
     updatePriceProviderSettings,
     userProviderOverrides,
     updateUserProviderOverrides,
@@ -110,41 +99,16 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
     removeMember,
     currentUserRole,
     householdFinance,
-    sharedIntegrationMembers,
-    refreshSharedIntegrations,
-    disconnectMemberIntegration,
-    refreshMemberIntegration,
     setImportProgress,
     workspacePreferences,
     updateWorkspacePreferences,
   } = usePortfolio();
   const { user } = useAuth();
-  const {
-    status: splitwiseStatus,
-    summary: splitwiseSummary,
-    loading: splitwiseLoading,
-    error: splitwiseError,
-    refresh: refreshSplitwise,
-    connect: connectSplitwise,
-    disconnect: disconnectSplitwise,
-  } = useSplitwise();
-  const {
-    upstox,
-    upstoxHoldings,
-    loading: connectedAccountsLoading,
-    error: connectedAccountsError,
-    connectUpstox,
-    reload: reloadConnectedAccounts,
-    disconnectUpstox,
-    saveUpstoxOverride,
-  } = useConnectedAccounts();
+  const { upstox } = useConnectedAccounts();
   const { isSampleMode, sampleData, disableSampleMode } = useSampleMode();
   const displayAssets = isSampleMode ? sampleData.assets : assets;
   const displayAssetClasses = isSampleMode ? sampleData.assetClasses : assetClasses;
-  const displayMembers = isSampleMode ? sampleData.members : members;
 
-  const indiaFileRef = useRef<HTMLInputElement>(null);
-  const canadaFileRef = useRef<HTMLInputElement>(null);
   const classesFileRef = useRef<HTMLInputElement>(null);
   const importJsonFileRef = useRef<HTMLInputElement>(null);
 
@@ -156,9 +120,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
   const [confirmDialog, setConfirmDialog] = React.useState<{ open: boolean, title: string, description: string, option?: string, onConfirm: (isOptionOn: boolean) => void }>({ open: false, title: '', description: '', onConfirm: () => {} });
   const [alertDialog, setAlertDialog] = React.useState<{ open: boolean, title: string, description: string }>({ open: false, title: '', description: '' });
   const [isAssetClassModalOpen, setIsAssetClassModalOpen] = React.useState(false);
-  const [isScreenshotModalOpen, setIsScreenshotModalOpen] = React.useState(false);
   const [classToEdit, setClassToEdit] = React.useState<AssetClassDef | null>(null);
-  const [overrideModal, setOverrideModal] = React.useState<{ open: boolean; holdingId: string | null; holdingName: string; currentLabel?: string; currentOwner?: string; currentAssetClass?: string; currentNotes?: string }>({ open: false, holdingId: null, holdingName: '' });
   const [sharedProviderForm, setSharedProviderForm] = React.useState<PriceProviderSettings>(DEFAULT_PRICE_PROVIDER_SETTINGS);
   const [overrideForm, setOverrideForm] = React.useState<UserProviderOverrides>(DEFAULT_USER_PROVIDER_OVERRIDES);
   const [brokerForm, setBrokerForm] = React.useState<UserBrokerConnections>(DEFAULT_BROKER_CONNECTIONS);
@@ -193,9 +155,6 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
     primary: primaryCurrency,
     secondary: secondaryCurrency,
   });
-  const lastIntegrationAutoRefreshRef = React.useRef<number>(0);
-  const [teamIntegrationBusyKey, setTeamIntegrationBusyKey] = React.useState<string | null>(null);
-  const [selectedIntegrationMemberKey, setSelectedIntegrationMemberKey] = React.useState<string>('mine');
   const [workspaceMode, setWorkspaceMode] = React.useState<WorkspaceMode | null>(null);
   const [workspaceResetBusy, setWorkspaceResetBusy] = React.useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
@@ -207,88 +166,6 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
     setSetupEvents(getSetupHistory());
   }, []);
   const canEditCurrencies = currentUserRole === 'owner';
-
-  const formatCurrencyAmount = React.useCallback((entry: CurrencyAmount) => {
-    try {
-      return new Intl.NumberFormat(undefined, {
-        style: 'currency',
-        currency: entry.currency,
-        maximumFractionDigits: 2,
-      }).format(entry.amount);
-    } catch {
-      return `${entry.amount.toFixed(2)} ${entry.currency}`;
-    }
-  }, []);
-  const formatMoney = React.useCallback((amount: number, currency: string) => {
-    try {
-      return new Intl.NumberFormat(undefined, {
-        style: 'currency',
-        currency,
-        maximumFractionDigits: 2,
-      }).format(amount);
-    } catch {
-      return `${amount.toFixed(2)} ${currency}`;
-    }
-  }, []);
-
-  const isNonZeroAmount = React.useCallback((value: number) => Math.abs(value) > 0.000001, []);
-  const splitwiseNetBalances = React.useMemo(
-    () => (splitwiseSummary?.balances.net || []).filter((entry) => Number.isFinite(entry.amount) && isNonZeroAmount(entry.amount)),
-    [isNonZeroAmount, splitwiseSummary],
-  );
-  const splitwiseOwesBalances = React.useMemo(
-    () => (splitwiseSummary?.balances.owes || []).filter((entry) => Number.isFinite(entry.amount) && isNonZeroAmount(entry.amount)),
-    [isNonZeroAmount, splitwiseSummary],
-  );
-  const splitwiseOwedBalances = React.useMemo(
-    () => (splitwiseSummary?.balances.owed || []).filter((entry) => Number.isFinite(entry.amount) && isNonZeroAmount(entry.amount)),
-    [isNonZeroAmount, splitwiseSummary],
-  );
-  const splitwiseGroupsWithBalances = React.useMemo(
-    () => (splitwiseSummary?.groups || [])
-      .map((group) => ({
-        ...group,
-        balances: group.balances.filter((entry) => Number.isFinite(entry.amount) && isNonZeroAmount(entry.amount)),
-      }))
-      .filter((group) => group.balances.length > 0),
-    [isNonZeroAmount, splitwiseSummary],
-  );
-  const splitwiseRecentExpenses = React.useMemo(
-    () => (splitwiseSummary?.recentExpenses || []).filter((expense) => {
-      const cost = Number(expense.cost);
-      return Number.isFinite(cost) && isNonZeroAmount(cost);
-    }),
-    [isNonZeroAmount, splitwiseSummary],
-  );
-
-  const splitwiseConvertedNet = React.useMemo(() => {
-    if (!splitwiseSummary) {
-      return { value: 0, missingCurrencies: [] as string[] };
-    }
-    const missingCurrencies: string[] = [];
-    const value = splitwiseNetBalances.reduce((sum, entry) => {
-      const from = String(entry.currency || '').toUpperCase();
-      if (!from || !Number.isFinite(entry.amount)) return sum;
-      if (from === primaryCurrency) return sum + entry.amount;
-      if (!rates) {
-        missingCurrencies.push(from);
-        return sum;
-      }
-      const fromRate = from === 'USD' ? 1 : rates[from];
-      const toRate = primaryCurrency === 'USD' ? 1 : rates[primaryCurrency];
-      if (!fromRate || !toRate) {
-        missingCurrencies.push(from);
-        return sum;
-      }
-      return sum + (entry.amount / fromRate) * toRate;
-    }, 0);
-    return { value, missingCurrencies: Array.from(new Set(missingCurrencies)) };
-  }, [primaryCurrency, rates, splitwiseNetBalances, splitwiseSummary]);
-
-  const formatTimestamp = React.useCallback((value?: number) => {
-    if (!value) return 'Never';
-    return new Date(value).toLocaleString();
-  }, []);
 
   React.useEffect(() => {
     setSharedProviderForm(sharedPriceProviderSettings);
@@ -409,119 +286,6 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
     }
   };
 
-  React.useEffect(() => {
-    if (activeTab !== 'connections') return;
-    const justRanRecently = Date.now() - lastIntegrationAutoRefreshRef.current < 10 * 1000;
-    if (justRanRecently) return;
-
-    lastIntegrationAutoRefreshRef.current = Date.now();
-    void refreshSharedIntegrations();
-  }, [activeTab, refreshSharedIntegrations]);
-
-  const handleDisconnectTeamIntegration = React.useCallback(async (
-    provider: 'upstox' | 'splitwise',
-    targetUid: string,
-  ) => {
-    const key = `${provider}:${targetUid}`;
-    setTeamIntegrationBusyKey(key);
-    try {
-      await disconnectMemberIntegration(provider, targetUid);
-      await refreshSharedIntegrations();
-    } catch (error) {
-      setAlertDialog({
-        open: true,
-        title: 'Disconnect failed',
-        description: error instanceof Error ? error.message : 'Could not disconnect integration for this member.',
-      });
-    } finally {
-      setTeamIntegrationBusyKey(null);
-    }
-  }, [disconnectMemberIntegration, refreshSharedIntegrations]);
-
-  const handleRefreshTeamIntegration = React.useCallback(async (
-    provider: 'upstox' | 'splitwise',
-    targetUid: string,
-  ) => {
-    const key = `refresh:${provider}:${targetUid}`;
-    setTeamIntegrationBusyKey(key);
-    try {
-      await refreshMemberIntegration(provider, targetUid);
-      await refreshSharedIntegrations();
-    } catch (error) {
-      setAlertDialog({
-        open: true,
-        title: 'Refresh failed',
-        description: error instanceof Error ? error.message : 'Could not refresh integration for this member.',
-      });
-    } finally {
-      setTeamIntegrationBusyKey(null);
-    }
-  }, [refreshMemberIntegration, refreshSharedIntegrations]);
-
-  const integrationMembersView = React.useMemo(() => {
-    const byUid = new Map(sharedIntegrationMembers.map((entry) => [entry.member.uid, entry]));
-    return members.map((member, index) => {
-      const memberEmail = (member.email || '').trim().toLowerCase();
-      const memberUid = member.uid || '';
-      const sharedEntry = memberUid ? byUid.get(memberUid) : undefined;
-      const key = memberUid ? `uid:${memberUid}` : `email:${memberEmail || index}`;
-      const label = memberEmail || `Member ${index + 1}`;
-      return {
-        key,
-        email: memberEmail,
-        uid: memberUid || null,
-        role: member.role,
-        label,
-        sharedEntry: sharedEntry || null,
-      };
-    });
-  }, [members, sharedIntegrationMembers]);
-
-  React.useEffect(() => {
-    if (integrationMembersView.length === 0) {
-      setSelectedIntegrationMemberKey('mine');
-      return;
-    }
-    if (!integrationMembersView.some((member) => member.key === selectedIntegrationMemberKey)) {
-      const mine = integrationMembersView.find((member) => member.uid === user?.uid);
-      setSelectedIntegrationMemberKey(mine?.key || integrationMembersView[0].key);
-    }
-  }, [integrationMembersView, selectedIntegrationMemberKey, user?.uid]);
-
-  const selectedIntegrationMember = React.useMemo(
-    () => integrationMembersView.find((member) => member.key === selectedIntegrationMemberKey) || integrationMembersView[0] || null,
-    [integrationMembersView, selectedIntegrationMemberKey],
-  );
-  const selectedSharedIntegration = selectedIntegrationMember?.sharedEntry || null;
-  const selectedMemberIsSelf = selectedIntegrationMember?.uid === user?.uid;
-  const selectedMemberCanBeManagedByOwner = Boolean(selectedIntegrationMember?.uid && !selectedMemberIsSelf && currentUserRole === 'owner');
-
-  const downloadIndiaTemplate = () => {
-    const csv = "Purchase Date,Owner,Holding Name,Ticker,Type,Holding Platform,Comments,Qty,Average Purchase Price,Purchase Value,Current Price,Current Value";
-    downloadCSV(csv, "india_holdings_template.csv");
-  };
-
-  const downloadIndiaSampleTemplate = () => {
-    const rows = buildSampleHoldingsRows('India', assets);
-    const csv = Papa.unparse(rows, {
-      columns: ['Purchase Date', 'Owner', 'Holding Name', 'Ticker', 'Type', 'Holding Platform', 'Comments', 'Qty', 'Average Purchase Price', 'Purchase Value', 'Current Price', 'Current Value'],
-    });
-    downloadCSV(csv, "india_holdings_template_sample_data.csv");
-  };
-
-  const downloadCanadaTemplate = () => {
-    const csv = "Purchase Date,Owner,Holding Name,Ticker,Type,Holding Platform,Comments,Qty,Avg Purchase Price,Purchase Value,Current Price,Current Value,US or CAD";
-    downloadCSV(csv, "canada_holdings_template.csv");
-  };
-
-  const downloadCanadaSampleTemplate = () => {
-    const rows = buildSampleHoldingsRows('Canada', assets);
-    const csv = Papa.unparse(rows, {
-      columns: ['Purchase Date', 'Owner', 'Holding Name', 'Ticker', 'Type', 'Holding Platform', 'Comments', 'Qty', 'Avg Purchase Price', 'Purchase Value', 'Current Price', 'Current Value', 'US or CAD'],
-    });
-    downloadCSV(csv, "canada_holdings_template_sample_data.csv");
-  };
-
   const downloadClassesTemplate = () => {
     const knownClasses = new Map<string, { country: string; name: string; imageUrl: string }>();
 
@@ -563,63 +327,15 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
     downloadCSV(csv, "asset_classes_template.csv");
   };
 
-  const exportHoldings = (targetCountry: 'India' | 'Canada') => {
-    const countryAssets = assets.filter((asset) => asset.country === targetCountry);
-    if (countryAssets.length === 0) {
-      setAlertDialog({
-        open: true,
-        title: 'Nothing To Export',
-        description: `There are no ${targetCountry} holdings available to export right now.`,
-      });
+  const exportHoldings = (country: ListCountry) => {
+    // What each person's connections bring in is included, as before.
+    const count = assets.filter((asset) => asset.country === country).length;
+    if (count === 0) {
+      setAlertDialog({ open: true, title: 'Nothing to export', description: `There are no holdings in ${country}.` });
       return;
     }
-
-    const rows = countryAssets.map((asset) => {
-      const quantity = Number.isFinite(asset.quantity) ? asset.quantity : 0;
-      const averagePurchasePrice = quantity > 0 ? asset.costBasis / quantity : 0;
-      const currentPrice = typeof asset.currentPrice === 'number' && Number.isFinite(asset.currentPrice) ? asset.currentPrice : 0;
-      const currentValue = currentPrice > 0 && quantity > 0 ? currentPrice * quantity : 0;
-
-      if (targetCountry === 'India') {
-        return {
-          'Purchase Date': asset.purchaseDate || '',
-          'Owner': asset.owner || '',
-          'Holding Name': asset.name || '',
-          'Ticker': asset.ticker || '',
-          'Type': asset.assetClass || '',
-          'Holding Platform': asset.holdingPlatform || '',
-          'Comments': asset.comments || '',
-          'Qty': quantity || '',
-          'Average Purchase Price': averagePurchasePrice || '',
-          'Purchase Value': asset.costBasis || '',
-          'Current Price': currentPrice || '',
-          'Current Value': currentValue || '',
-        };
-      }
-
-      return {
-        'Purchase Date': asset.purchaseDate || '',
-        'Owner': asset.owner || '',
-        'Holding Name': asset.name || '',
-        'Ticker': asset.ticker || '',
-        'Type': asset.assetClass || '',
-        'Holding Platform': asset.holdingPlatform || '',
-        'Comments': asset.comments || '',
-        'Qty': quantity || '',
-        'Avg Purchase Price': averagePurchasePrice || '',
-        'Purchase Value': asset.costBasis || '',
-        'Current Price': currentPrice || '',
-        'Current Value': currentValue || '',
-        'US or CAD': asset.originalCurrency === 'USD' ? 'USD' : 'CAD',
-      };
-    });
-
-    const csv = Papa.unparse(rows, { columns: Object.keys(rows[0]) });
-    downloadCSV(
-      csv,
-      targetCountry === 'India' ? 'india_holdings_export.csv' : 'canada_holdings_export.csv',
-    );
-    recordEvent('csv_export_run', `Exported ${countryAssets.length} ${targetCountry} holdings as CSV`, 'success');
+    downloadCsv(exportList(country, assets), `${country.toLowerCase()}_holdings_export.csv`);
+    recordEvent('csv_export_run', `Exported ${count} ${country} holdings as CSV`, 'success');
     refreshSetupHistory();
   };
 
@@ -633,383 +349,6 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-  };
-
-  const buildSampleHoldingsRows = (targetCountry: 'India' | 'Canada', sourceAssets: Asset[]) => {
-    const countryAssets = sourceAssets.filter((asset) => asset.country === targetCountry);
-    const seedAssets = countryAssets.length > 0
-      ? countryAssets.slice(0, Math.min(countryAssets.length, 8))
-      : buildFallbackSampleAssets(targetCountry);
-
-    return seedAssets.map((asset, index) => {
-      const sample = buildSampleHoldingRow(asset, targetCountry, index);
-      if (targetCountry === 'India') {
-        return {
-          'Purchase Date': sample.purchaseDate,
-          'Owner': sample.owner,
-          'Holding Name': sample.name,
-          'Ticker': sample.ticker,
-          'Type': sample.assetClass,
-          'Holding Platform': sample.holdingPlatform,
-          'Comments': sample.comments,
-          'Qty': sample.quantity,
-          'Average Purchase Price': sample.averagePurchasePrice,
-          'Purchase Value': sample.purchaseValue,
-          'Current Price': sample.currentPrice,
-          'Current Value': sample.currentValue,
-        };
-      }
-
-      return {
-        'Purchase Date': sample.purchaseDate,
-        'Owner': sample.owner,
-        'Holding Name': sample.name,
-        'Ticker': sample.ticker,
-        'Type': sample.assetClass,
-        'Holding Platform': sample.holdingPlatform,
-        'Comments': sample.comments,
-        'Qty': sample.quantity,
-        'Avg Purchase Price': sample.averagePurchasePrice,
-        'Purchase Value': sample.purchaseValue,
-        'Current Price': sample.currentPrice,
-        'Current Value': sample.currentValue,
-        'US or CAD': sample.originalCurrency,
-      };
-    });
-  };
-
-  const buildFallbackSampleAssets = (targetCountry: 'India' | 'Canada'): Asset[] => {
-    const fallbackClasses = [...SYSTEM_ASSET_CLASSES, ...assetClasses]
-      .filter((assetClass) => assetClass.country === targetCountry)
-      .slice(0, 6);
-
-    return fallbackClasses.map((assetClass, index) => ({
-      id: `sample-${targetCountry}-${index}`,
-      name: `${assetClass.name} Sample ${index + 1}`,
-      ticker: assetClass.name.toLowerCase().includes('stock')
-        ? (targetCountry === 'India' ? `NSE:SAMPLE${index + 1}` : `NASDAQ:SAMPLE${index + 1}`)
-        : '',
-      quantity: 1,
-      costBasis: 0,
-      currency: targetCountry === 'India' ? 'INR' : 'CAD',
-      owner: index % 2 === 0 ? 'Shubham Gupta' : 'Mayuri Garg',
-      country: targetCountry,
-      assetClass: assetClass.name,
-      autoUpdate: false,
-      holdingPlatform: targetCountry === 'India' ? 'Sample Platform' : 'Sample Brokerage',
-      comments: '',
-      originalCurrency: targetCountry === 'Canada' ? 'CAD' : undefined,
-    }));
-  };
-
-  const buildSampleHoldingRow = (asset: Asset, targetCountry: 'India' | 'Canada', index: number) => {
-    const isLiability = asset.assetClass.trim().toLowerCase() === 'credit card';
-    const quantity = isLiability ? 1 : Number(((index + 2) * 7.5).toFixed(2));
-    const averagePurchasePrice = Number((getSampleBasePrice(asset, targetCountry, index) * (isLiability ? 1 : 1)).toFixed(2));
-    const currentPrice = Number((averagePurchasePrice * (1 + getSampleDrift(index, isLiability))).toFixed(2));
-    const purchaseValue = Number((quantity * averagePurchasePrice).toFixed(2));
-    const currentValue = Number((quantity * currentPrice).toFixed(2));
-
-    return {
-      purchaseDate: `2024-${String((index % 9) + 1).padStart(2, '0')}-15`,
-      owner: asset.owner || (index % 2 === 0 ? 'Shubham Gupta' : 'Mayuri Garg'),
-      name: asset.name || `${asset.assetClass} Sample ${index + 1}`,
-      ticker: asset.ticker || '',
-      assetClass: asset.assetClass || 'Other',
-      holdingPlatform: asset.holdingPlatform || (targetCountry === 'India' ? 'Groww' : 'Wealthsimple'),
-      comments: asset.comments ? 'Sample import row based on existing structure' : '',
-      quantity,
-      averagePurchasePrice,
-      purchaseValue,
-      currentPrice,
-      currentValue,
-      originalCurrency: targetCountry === 'Canada' ? (asset.originalCurrency === 'USD' ? 'USD' : 'CAD') : undefined,
-    };
-  };
-
-  const getSampleBasePrice = (asset: Asset, targetCountry: 'India' | 'Canada', index: number) => {
-    const canonical = asset.assetClass.trim().toLowerCase();
-    if (canonical.includes('gold')) return targetCountry === 'India' ? 6450 + index * 120 : 118 + index * 7;
-    if (canonical.includes('credit')) return targetCountry === 'India' ? 12000 + index * 2500 : 1800 + index * 350;
-    if (canonical.includes('cash') || canonical.includes('bank')) return targetCountry === 'India' ? 1 : 1;
-    if (canonical === 'pf' || canonical === 'ppf' || canonical === 'fd' || canonical === 'nps') return targetCountry === 'India' ? 102 + index * 11 : 55 + index * 6;
-    if (canonical.includes('real estate')) return targetCountry === 'India' ? 2500000 + index * 150000 : 450000 + index * 25000;
-    if (canonical.includes('mutual')) return targetCountry === 'India' ? 82 + index * 9 : 24 + index * 4;
-    return targetCountry === 'India' ? 135 + index * 18 : 42 + index * 6;
-  };
-
-  const getSampleDrift = (index: number, isLiability: boolean) => {
-    const drift = [0.14, -0.06, 0.09, 0.03, -0.02, 0.11, 0.05, -0.04][index % 8];
-    return isLiability ? Math.abs(drift) : drift;
-  };
-
-  const parseCurrencyStr = (val: any) => {
-    if (val === undefined || val === null || val === '') return 0;
-    if (typeof val === 'number') return val;
-    const strVal = String(val);
-    const parsed = parseFloat(strVal.replace(/[^0-9.-]+/g, ""));
-    return isNaN(parsed) ? 0 : parsed;
-  };
-
-  const parseDateValue = (val: any) => {
-    if (!val) return '';
-    const raw = String(val).trim();
-    const parsed = new Date(raw);
-    if (!Number.isNaN(parsed.getTime())) {
-      return parsed.toISOString().split('T')[0];
-    }
-    return raw;
-  };
-
-  const getRowValue = (row: Record<string, any>, keys: string[]) => {
-    for (const key of keys) {
-      if (row[key] !== undefined && row[key] !== null && String(row[key]).trim() !== '') {
-        return row[key];
-      }
-    }
-    return '';
-  };
-
-  const isHeaderLikeValue = (value: string, labels: string[]) => {
-    const normalizedValue = value.trim().toLowerCase();
-    return labels.some((label) => normalizedValue === label.trim().toLowerCase());
-  };
-
-  const isHeaderRow = (row: Record<string, any>) => {
-    const owner = String(getRowValue(row, ['Owner', 'Member', 'owner']) || '');
-    const holdingName = String(getRowValue(row, ['Holding Name', '\uFEFFHolding Name', 'Asset Name', 'Name', 'name']) || '');
-    const type = String(getRowValue(row, ['Type', 'Asset Class', 'assetClass']) || '');
-    const ticker = String(getRowValue(row, ['Ticker', 'Google Finance', 'Google Finance Name', 'ticker']) || '');
-
-    return (
-      isHeaderLikeValue(owner, ['Owner', 'Member']) ||
-      isHeaderLikeValue(holdingName, ['Holding Name', 'Asset Name', 'Name']) ||
-      isHeaderLikeValue(type, ['Type', 'Asset Class']) ||
-      isHeaderLikeValue(ticker, ['Ticker', 'Google Finance', 'Google Finance Name'])
-    );
-  };
-
-  const mapTicker = (googleTicker: string) => {
-    if (!googleTicker) return '';
-    return String(googleTicker).trim();
-  };
-
-  const resolvePurchaseTriangle = (qtyValue: number, avgPurchasePriceValue: number, purchaseValueValue: number) => {
-    let qty = qtyValue;
-    let avgPurchasePrice = avgPurchasePriceValue;
-    let purchaseValue = purchaseValueValue;
-
-    if (!qty && purchaseValue > 0 && avgPurchasePrice > 0) {
-      qty = purchaseValue / avgPurchasePrice;
-    }
-    if (!avgPurchasePrice && purchaseValue > 0 && qty > 0) {
-      avgPurchasePrice = purchaseValue / qty;
-    }
-    if (!purchaseValue && qty > 0 && avgPurchasePrice > 0) {
-      purchaseValue = qty * avgPurchasePrice;
-    }
-
-    return { qty, avgPurchasePrice, purchaseValue };
-  };
-
-  const resolveCurrentTriangle = ({
-    qty,
-    currentPriceValue,
-    currentValueValue,
-  }: {
-    qty: number;
-    currentPriceValue: number;
-    currentValueValue: number;
-  }) => {
-    let currentPrice = currentPriceValue;
-    let currentValue = currentValueValue;
-
-    if (!currentPrice && qty > 0 && currentValue > 0) {
-      currentPrice = currentValue / qty;
-    }
-    if (!currentValue && qty > 0 && currentPrice > 0) {
-      currentValue = qty * currentPrice;
-    }
-
-    return { currentPrice, currentValue };
-  };
-
-  const handleHoldingsUpload = (event: React.ChangeEvent<HTMLInputElement>, targetCountry: 'India' | 'Canada') => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    Papa.parse(file, {
-      header: true,
-      skipEmptyLines: true,
-      error: (error) => {
-        setImportProgress({ visible: false, current: 0, total: 0, message: '' });
-        setAlertDialog({
-          open: true,
-          title: 'Import Failed',
-          description: `Could not parse the CSV file: ${error.message}`,
-        });
-      },
-      complete: async (results) => {
-        try {
-          const rows = results.data as any[];
-          const parsedAssets: Array<Asset | null> = [];
-          setImportProgress({ visible: true, current: 0, total: rows.length, message: `Parsing ${targetCountry} holdings...` });
-
-          for (let index = 0; index < rows.length; index += 1) {
-            const row = rows[index];
-            if (isHeaderRow(row)) {
-              setImportProgress({ visible: true, current: index + 1, total: rows.length, message: `Parsing ${targetCountry} holdings...` });
-              continue;
-            }
-
-            const holdingName = getRowValue(row, ['Holding Name', '\uFEFFHolding Name', 'Asset Name', 'Name']);
-            const isCustomFormat = Boolean(holdingName || getRowValue(row, ['Type', 'Qty', 'Owner', 'Ticker', 'Google Finance', 'Google Finance Name']));
-          
-            if (isCustomFormat) {
-              const owner = String(getRowValue(row, ['Owner', 'Member']) || '').trim();
-              const name = String(holdingName || '').trim();
-              const assetClass = String(getRowValue(row, ['Type', 'Asset Class']) || '').trim();
-              if (!owner || !name || !assetClass) {
-                parsedAssets.push(null);
-                setImportProgress({ visible: true, current: index + 1, total: rows.length, message: `Parsing ${targetCountry} holdings...` });
-                continue;
-              }
-
-              const qtyFromSheet = parseCurrencyStr(getRowValue(row, ['Qty', 'Quantity']));
-              const purchasePriceFromSheet = parseCurrencyStr(getRowValue(row, ['Average Purchase Price', 'Avg Purchase Price', 'Purchase Price']));
-              const purchaseValueFromSheet = parseCurrencyStr(getRowValue(row, ['Purchase Value', 'Cost', 'Total Cost']));
-              const { qty, purchaseValue } = resolvePurchaseTriangle(qtyFromSheet, purchasePriceFromSheet, purchaseValueFromSheet);
-
-              let currency: Asset['currency'] = 'USD';
-              let country: Asset['country'] = targetCountry;
-              let originalCurrency: Asset['originalCurrency'] = undefined;
-              let exchangeRate: number | undefined = undefined;
-
-              const purchaseDateStr = parseDateValue(getRowValue(row, ['Purchase Date', '\uFEFFPurchase Date', 'Avg Purchase Date', '\uFEFFAvg Purchase Date']));
-              const ticker = mapTicker(getRowValue(row, ['Ticker', 'Google Finance Name', 'Google Finance']));
-              const currentPriceFromSheet = parseCurrencyStr(getRowValue(row, ['Current Price', 'Price']));
-              const currentValueFromSheet = parseCurrencyStr(getRowValue(row, ['Current Value', 'Market Value']));
-              const resolvedCurrent = resolveCurrentTriangle({
-                qty,
-                currentPriceValue: currentPriceFromSheet,
-                currentValueValue: currentValueFromSheet,
-              });
-
-              let costBasis = purchaseValue;
-              let currentPrice = resolvedCurrent.currentPrice;
-
-              if (targetCountry === 'Canada') {
-                const currencyFlag = String(getRowValue(row, ['US or CAD', 'Currency Flag']) || 'CAD').trim().toUpperCase();
-                const isUS = currencyFlag === 'US' || currencyFlag === 'USD';
-                currency = 'CAD';
-                
-                if (isUS) {
-                  originalCurrency = 'USD';
-                  let rate = 1;
-                  if (purchaseDateStr) {
-                    const dateObj = new Date(purchaseDateStr);
-                    if (!isNaN(dateObj.getTime())) {
-                      const formattedDate = dateObj.toISOString().split('T')[0];
-                      const historicalRate = await fetchHistoricalExchangeRate(formattedDate, 'USD', 'CAD');
-                      if (historicalRate) {
-                        rate = historicalRate;
-                      } else if (rates && rates['CAD']) {
-                        rate = rates['CAD'];
-                      }
-                    } else if (rates && rates['CAD']) {
-                      rate = rates['CAD'];
-                    }
-                  } else if (rates && rates['CAD']) {
-                    rate = rates['CAD'];
-                  }
-                  exchangeRate = rate;
-                  costBasis = costBasis * rate;
-                  
-                  if (currentPrice > 0 && rates && rates['CAD']) {
-                    currentPrice = currentPrice * rates['CAD'];
-                  }
-                }
-              } else if (targetCountry === 'India') {
-                currency = 'INR';
-                costBasis = purchaseValue;
-              }
-
-              parsedAssets.push({
-                id: crypto.randomUUID(),
-                name,
-                ticker: ticker,
-                quantity: qty,
-                costBasis: costBasis,
-                currency: currency,
-                owner,
-                country: country,
-                assetClass: assetClass,
-                autoUpdate: Boolean(ticker),
-                currentPrice: currentPrice,
-                lastUpdated: Date.now(),
-                purchaseDate: purchaseDateStr,
-                originalCurrency: originalCurrency,
-                exchangeRate: exchangeRate,
-                holdingPlatform: String(getRowValue(row, ['Holding Platform', 'Platform']) || '').trim() || undefined,
-                comments: String(getRowValue(row, ['Comments', 'Comment', 'Notes']) || '').trim() || undefined,
-              });
-            } else {
-              const owner = String(getRowValue(row, ['Owner', 'owner']) || '').trim();
-              const name = String(getRowValue(row, ['Asset Name', 'name']) || '').trim();
-              const assetClass = String(getRowValue(row, ['Asset Class', 'assetClass']) || '').trim();
-              if (!owner || !name || !assetClass) {
-                parsedAssets.push(null);
-                setImportProgress({ visible: true, current: index + 1, total: rows.length, message: `Parsing ${targetCountry} holdings...` });
-                continue;
-              }
-
-              parsedAssets.push({
-                id: crypto.randomUUID(),
-                name,
-                ticker: String(getRowValue(row, ['Ticker', 'ticker']) || '').trim(),
-                quantity: parseFloat(getRowValue(row, ['Quantity', 'quantity']) || '0'),
-                costBasis: parseFloat(getRowValue(row, ['Cost', 'cost']) || '0'),
-                currency: (getRowValue(row, ['Currency', 'currency']) || 'USD') as Asset['currency'],
-                owner,
-                country: (getRowValue(row, ['Country', 'country']) || 'India') as Asset['country'],
-                assetClass,
-                autoUpdate: getRowValue(row, ['Auto Update', 'autoUpdate']) === 'true',
-                currentPrice: parseFloat(getRowValue(row, ['Current Price', 'currentPrice']) || '0'),
-                lastUpdated: Date.now(),
-                holdingPlatform: String(getRowValue(row, ['Holding Platform', 'Platform', 'platform']) || '').trim() || undefined,
-                comments: String(getRowValue(row, ['Comments', 'Comment', 'Notes', 'comments']) || '').trim() || undefined,
-              });
-            }
-
-            setImportProgress({ visible: true, current: index + 1, total: rows.length, message: `Parsing ${targetCountry} holdings...` });
-          }
-
-          const newAssets = parsedAssets.filter((asset): asset is Asset => asset !== null);
-
-          if (newAssets.length === 0) {
-            setImportProgress({ visible: false, current: 0, total: 0, message: '' });
-            setAlertDialog({ open: true, title: 'Nothing Imported', description: `No valid ${targetCountry} holdings were found in that file. Please check the template headers and required fields.` });
-            return;
-          }
-
-          setImportProgress({ visible: true, current: newAssets.length, total: newAssets.length, message: `Saving ${targetCountry} holdings to Firebase...` });
-          await importAssets([...assets, ...newAssets]);
-          setImportProgress({ visible: false, current: 0, total: 0, message: '' });
-          if (targetCountry === 'India' && indiaFileRef.current) indiaFileRef.current.value = '';
-          if (targetCountry === 'Canada' && canadaFileRef.current) canadaFileRef.current.value = '';
-          setAlertDialog({ open: true, title: 'Import Successful', description: `Successfully imported ${newAssets.length} ${targetCountry} holdings! Prices can be refreshed afterwards.` });
-          recordEvent('csv_import_run', `Imported ${newAssets.length} ${targetCountry} holdings from CSV`, 'success');
-          refreshSetupHistory();
-        } catch (error) {
-          setImportProgress({ visible: false, current: 0, total: 0, message: '' });
-          setAlertDialog({
-            open: true,
-            title: 'Import Failed',
-            description: error instanceof Error ? error.message : `Failed to import ${targetCountry} holdings.`,
-          });
-        }
-      },
-    });
   };
 
   const handleClassesUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -1031,7 +370,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
         try {
           setImportProgress({ visible: true, current: 0, total: results.data.length, message: 'Parsing asset classes...' });
           const newClasses: AssetClassDef[] = results.data
-            .filter((row: any) => !isHeaderLikeValue(String(row['Asset Class Name'] || row['Name'] || ''), ['Asset Class Name', 'Name']))
+            .filter((row: any) => !['asset class name', 'name'].includes(String(row['Asset Class Name'] || row['Name'] || '').trim().toLowerCase()))
             .map((row: any) => ({
               id: crypto.randomUUID(),
               country: row['Country'] || 'India',
@@ -1395,9 +734,8 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
     { id: 'household', label: 'Household', description: 'Profiles, access, workspace' },
     { id: 'accounts', label: 'Accounts & limits', description: 'Accounts, liabilities, contribution room' },
     { id: 'preferences', label: 'Preferences', description: 'Currency and display defaults' },
-    { id: 'connections', label: 'Connections', description: 'Connected services and sync' },
-    { id: 'data', label: 'Data & privacy', description: 'Import, export, backup, deletion' },
-    { id: 'advanced', label: 'Advanced', description: 'Providers and diagnostics' },
+    { id: 'data', label: 'Data & privacy', description: 'Export, backup, deletion' },
+    { id: 'advanced', label: 'Advanced', description: 'Price sources, keys and checks' },
   ];
 
   return (
@@ -1407,7 +745,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Settings</h1>
           {isSampleMode && <span className="rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">Sample data</span>}
         </div>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Household structure, reporting preferences, connections, and data controls.</p>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Household, preferences, backup and price sources.</p>
       </div>
 
       <div className="grid gap-8 md:grid-cols-[220px_minmax(0,1fr)]">
@@ -1426,6 +764,15 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
         <div className="min-w-0">
       {activeTab === 'advanced' && (
         <>
+      <div className="mb-6 space-y-6">
+        {onStartSetupWizard && <Button variant="outline" onClick={onStartSetupWizard} data-testid="settings-launch-wizard"><Wand2 className="mr-2 h-4 w-4" />Guided setup</Button>}
+        <SetupHealthCard />
+        <ProviderCapabilityMatrix />
+        <SetupHistoryPanel
+          events={setupEvents}
+          onClear={() => { clearSetupHistory(); refreshSetupHistory(); }}
+        />
+      </div>
       <Card id="price-providers" className="border-none shadow-sm rounded-2xl mb-6">
         <CardHeader>
           <div className="flex items-center gap-2">
@@ -1989,77 +1336,13 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
 
       <Card className="border-none shadow-sm rounded-2xl">
         <CardHeader>
-          <CardTitle>Holdings Data</CardTitle>
-          <CardDescription>Import, export, or erase your asset holdings.</CardDescription>
+          <CardTitle>Your holdings as a file</CardTitle>
+          <CardDescription>Opens in Excel or Google Sheets. To bring holdings in, use the Update page.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800">
-                <ScanLine className="h-4 w-4 text-slate-600 dark:text-slate-400" />
-              </div>
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Screenshot / AI Import</h3>
-            </div>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Upload screenshots of your broker portfolio or transaction receipts. AI extracts asset names, quantities, and prices — then matches against your existing holdings.
-            </p>
-            <Button
-              className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]"
-              onClick={() => setIsScreenshotModalOpen(true)}
-            >
-              <Camera className="mr-2 h-4 w-4" />
-              Import from Screenshots
-            </Button>
-          </div>
-
-          <hr className="border-slate-200 dark:border-slate-800" />
-
-          <div className="space-y-3">
-            <h3 className="text-sm font-medium text-slate-500 uppercase tracking-wider">India Holdings</h3>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={downloadIndiaTemplate}>
-                <Download className="mr-2 h-4 w-4" />
-                India Template
-              </Button>
-              <Button variant="outline" onClick={downloadIndiaSampleTemplate}>
-                <Download className="mr-2 h-4 w-4" />
-                India Sample Template
-              </Button>
-              <Button variant="outline" onClick={() => exportHoldings('India')}>
-                <Download className="mr-2 h-4 w-4" />
-                Export India Holdings
-              </Button>
-              <input type="file" accept=".csv,.tsv" className="hidden" ref={indiaFileRef} onChange={(e) => handleHoldingsUpload(e, 'India')} />
-              <Button variant="outline" onClick={() => indiaFileRef.current?.click()}>
-                <Upload className="mr-2 h-4 w-4" />
-                Import India Holdings
-              </Button>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            <h3 className="text-sm font-medium text-slate-500 uppercase tracking-wider">Canada Holdings</h3>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={downloadCanadaTemplate}>
-                <Download className="mr-2 h-4 w-4" />
-                Canada Template
-              </Button>
-              <Button variant="outline" onClick={downloadCanadaSampleTemplate}>
-                <Download className="mr-2 h-4 w-4" />
-                Canada Sample Template
-              </Button>
-              <Button variant="outline" onClick={() => exportHoldings('Canada')}>
-                <Download className="mr-2 h-4 w-4" />
-                Export Canada Holdings
-              </Button>
-              <input type="file" accept=".csv,.tsv" className="hidden" ref={canadaFileRef} onChange={(e) => handleHoldingsUpload(e, 'Canada')} />
-              <Button variant="outline" onClick={() => canadaFileRef.current?.click()}>
-                <Upload className="mr-2 h-4 w-4" />
-                Import Canada Holdings
-              </Button>
-            </div>
-          </div>
-
+        <CardContent className="flex flex-wrap gap-2">
+          {(['Canada', 'India'] as const).map((country) => (
+            <Button key={country} variant="outline" onClick={() => exportHoldings(country)}><Download className="mr-2 h-4 w-4" />{country} holdings (CSV)</Button>
+          ))}
         </CardContent>
       </Card>
 
@@ -2543,595 +1826,6 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
       </>
       )}
 
-      {activeTab === 'connections' && (
-        <div id="integrations" className="space-y-6">
-          <div className="mb-6">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Integrations</h2>
-                <p className="text-slate-500 dark:text-slate-400">Connect cloud accounts to enrich Nexus with external financial context.</p>
-              </div>
-              {onStartSetupWizard && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="rounded-full h-9 px-3 text-xs border-[#00875A]/30 text-[#00875A] hover:bg-[#00875A]/10 dark:border-emerald-800 dark:text-emerald-400 shrink-0"
-                  onClick={onStartSetupWizard}
-                  data-testid="settings-launch-wizard"
-                >
-                  <Wand2 className="h-3.5 w-3.5 mr-1" />
-                  Guided Setup
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <PriceSheetCard />
-
-          <SetupHealthCard />
-
-          <ProviderCapabilityMatrix />
-
-          <Card className="border-none shadow-sm rounded-2xl">
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <Link2 className="h-5 w-5 text-slate-700 dark:text-slate-300" />
-                <CardTitle>Connected Accounts</CardTitle>
-              </div>
-              <CardDescription>Cloud-backed, read-only broker sync. Connected holdings are source-managed and synced across devices.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-                <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wide ${
-                        upstox?.status === 'connected'
-                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
-                          : upstox?.status === 'syncing' || upstox?.status === 'connecting'
-                            ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/40 dark:text-sky-200'
-                            : upstox?.status === 'revoked' || upstox?.status === 'reconnect_needed'
-                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
-                              : upstox?.status === 'error'
-                                ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200'
-                                : 'bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300'
-                      }`}>
-                        <Cloud className={`h-3 w-3 ${upstox?.status === 'connected' ? 'text-emerald-600' : ''}`} />
-                        {(upstox?.status || 'disconnected').replace('_', ' ')}
-                      </span>
-                      {upstox?.status === 'connected' && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-950/30 dark:text-sky-300">
-                          <Cloud className="h-3 w-3" />
-                          Cloud-connected
-                        </span>
-                      )}
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
-                        Last synced: {formatTimestamp(upstox?.lastSyncAt)}
-                      </span>
-                    </div>
-
-                    <div>
-                      <div className="text-sm font-semibold text-slate-900 dark:text-white">Upstox</div>
-                      <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                        {upstox?.status === 'connected'
-                          ? `${upstox.displayName || 'Upstox account'} is connected. Refresh asks you to sign in on Upstox’s own page. Nexus then reads your holdings, signs out and keeps no key.`
-                          : 'Sign in on Upstox’s own page. Nexus reads your holdings, signs out and keeps no key.'}
-                      </p>
-                    </div>
-
-                    {upstox?.status === 'connected' && (
-                      <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                        <Shield className="h-3.5 w-3.5 text-emerald-500" />
-                        Source-managed data — prices and values are synced from Upstox; metadata is overridable
-                      </div>
-                    )}
-
-                    {connectedAccountsError ? (
-                      <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300">
-                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                        <span>{connectedAccountsError}</span>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    {!upstox || upstox.status === 'disconnected' || upstox.status === 'error' || upstox.status === 'revoked' || upstox.status === 'reconnect_needed' ? (
-                      <Button onClick={() => connectUpstox()} disabled={connectedAccountsLoading} className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]">
-                        Connect Upstox
-                      </Button>
-                    ) : null}
-
-                    {upstox?.status === 'connected' ? (
-                      <>
-                        <Button variant="outline" onClick={() => connectUpstox()} disabled={connectedAccountsLoading} className="rounded-full">
-                          <RefreshCw className={`mr-2 h-4 w-4 ${connectedAccountsLoading ? 'animate-spin' : ''}`} />
-                          Refresh
-                        </Button>
-                        <Button
-                          variant="outline"
-                          className="rounded-full"
-                          onClick={() => upstoxHoldings.length > 0 && setOverrideModal({
-                            open: true,
-                            holdingId: upstoxHoldings[0].id,
-                            holdingName: upstoxHoldings[0].securityName,
-                            currentLabel: upstoxHoldings[0].override?.customLabel,
-                            currentOwner: upstoxHoldings[0].override?.ownerOverride,
-                            currentAssetClass: upstoxHoldings[0].override?.assetClassOverride,
-                            currentNotes: upstoxHoldings[0].override?.notes,
-                          })}
-                          disabled={upstoxHoldings.length === 0}
-                        >
-                          <Edit3 className="mr-2 h-4 w-4" />
-                          Override
-                        </Button>
-                        <Button variant="outline" onClick={() => void disconnectUpstox()} disabled={connectedAccountsLoading} className="rounded-full">
-                          <Unlink2 className="mr-2 h-4 w-4" />
-                          Disconnect
-                        </Button>
-                      </>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-
-              {upstox?.status === 'connected' ? (
-                <div className="space-y-4">
-                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
-                      <div className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">Connected Holdings</div>
-                      <div className="mt-2 text-2xl font-semibold text-slate-900 dark:text-white">{upstox.holdingsSummary.totalHoldingsCount}</div>
-                    </div>
-                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
-                      <div className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">Open Positions</div>
-                      <div className="mt-2 text-2xl font-semibold text-slate-900 dark:text-white">{upstox.holdingsSummary.totalPositionsCount}</div>
-                    </div>
-                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
-                      <div className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">Connected Accounts</div>
-                      <div className="mt-2 text-2xl font-semibold text-slate-900 dark:text-white">{upstox.accounts.length}</div>
-                    </div>
-                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
-                      <div className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">Recent Sync</div>
-                      <div className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">{upstox.syncRuns?.[0]?.status || 'n/a'}</div>
-                    </div>
-                  </div>
-
-                  <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-                    <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Market Value By Currency</h3>
-                    <div className="mt-3 space-y-2">
-                      {upstox.holdingsSummary.totalMarketValueByCurrency.length > 0 ? (
-                        upstox.holdingsSummary.totalMarketValueByCurrency.map((entry) => (
-                          <div key={entry.currency} className="flex items-center justify-between text-sm">
-                            <span className="text-slate-500 dark:text-slate-400">{entry.currency}</span>
-                            <span className="font-semibold text-slate-900 dark:text-white">{entry.value.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
-                          </div>
-                        ))
-                      ) : (
-                        <p className="text-sm text-slate-500 dark:text-slate-400">No market value returned yet.</p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-                    <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Accounts</h3>
-                    <div className="mt-3 space-y-2">
-                      {upstox.accounts.length > 0 ? upstox.accounts.map((account) => (
-                        <div key={account.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 px-3 py-2 text-sm dark:border-slate-800">
-                          <div>
-                            <div className="font-medium text-slate-900 dark:text-white">{account.accountName}</div>
-                            <div className="text-xs text-slate-500 dark:text-slate-400">{account.currency}</div>
-                          </div>
-                          <div className="text-right">
-                            <div className="font-semibold text-slate-900 dark:text-white">
-                              {(account.marketValue || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                            </div>
-                            <div className="text-xs text-slate-500 dark:text-slate-400">Market value</div>
-                          </div>
-                        </div>
-                      )) : (
-                        <p className="text-sm text-slate-500 dark:text-slate-400">No account snapshots available yet.</p>
-                      )}
-                    </div>
-                  </div>
-
-                  <SyncHistoryPanel
-                    syncRuns={upstox.syncRuns}
-                    loading={connectedAccountsLoading}
-                    onRefresh={() => connectUpstox()}
-                  />
-                </div>
-              ) : null}
-
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-                <div className="flex items-center justify-between gap-3">
-                  <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Member Integration Views</h3>
-                  <Button variant="outline" className="rounded-full" onClick={() => void refreshSharedIntegrations()} disabled={connectedAccountsLoading}>
-                    <RefreshCw className="mr-2 h-4 w-4" />
-                    Refresh team
-                  </Button>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {integrationMembersView.map((member) => (
-                    <Button
-                      key={`member-tab-${member.key}`}
-                      variant={selectedIntegrationMember?.key === member.key ? 'default' : 'outline'}
-                      className={`rounded-full ${selectedIntegrationMember?.key === member.key ? 'bg-[#00875A] text-white hover:bg-[#007A51]' : ''}`}
-                      onClick={() => setSelectedIntegrationMemberKey(member.key)}
-                    >
-                      {member.label}
-                      {member.uid === user?.uid ? ' (you)' : ''}
-                    </Button>
-                  ))}
-                </div>
-
-                {selectedIntegrationMember ? (
-                  <div className="mt-4 space-y-3 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                          {selectedIntegrationMember.label}
-                          {selectedMemberIsSelf ? ' (you)' : ''}
-                        </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">{selectedIntegrationMember.role}</div>
-                      </div>
-                    </div>
-
-                    {!selectedIntegrationMember.uid ? (
-                      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200">
-                        This member has not logged into Nexus yet. Ask them to sign in once to activate personal integration setup.
-                      </div>
-                    ) : !selectedMemberIsSelf && !selectedSharedIntegration ? (
-                      <HouseholdPendingNote emails={[selectedIntegrationMember.label]} />
-                    ) : (
-                      <>
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700 dark:bg-slate-900 dark:text-slate-300">
-                            Upstox: {selectedSharedIntegration?.upstox.status.status || 'disconnected'}
-                          </span>
-                          <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700 dark:bg-slate-900 dark:text-slate-300">
-                            Splitwise: {selectedSharedIntegration?.splitwise.status.status || 'disconnected'}
-                          </span>
-                        </div>
-
-                        <div className="flex flex-wrap gap-2">
-                          {selectedMemberIsSelf ? (
-                            <>
-                              <Button variant="outline" className="rounded-full" onClick={() => connectUpstox()} disabled={connectedAccountsLoading}>
-                                <RefreshCw className="mr-2 h-4 w-4" />
-                                Refresh My Upstox
-                              </Button>
-                              <Button variant="outline" className="rounded-full" onClick={() => void refreshSplitwise()} disabled={splitwiseLoading}>
-                                <RefreshCw className="mr-2 h-4 w-4" />
-                                Refresh My Splitwise
-                              </Button>
-                            </>
-                          ) : null}
-
-                          {selectedMemberCanBeManagedByOwner && selectedIntegrationMember.uid ? (
-                            <>
-                              <Button
-                                variant="outline"
-                                className="rounded-full"
-                                disabled={Boolean(teamIntegrationBusyKey)}
-                                onClick={() => void handleRefreshTeamIntegration('splitwise', selectedIntegrationMember.uid!)}
-                              >
-                                Refresh Splitwise
-                              </Button>
-                              <Button
-                                variant="outline"
-                                className="rounded-full"
-                                disabled={Boolean(teamIntegrationBusyKey)}
-                                onClick={() => void handleDisconnectTeamIntegration('upstox', selectedIntegrationMember.uid!)}
-                              >
-                                Disconnect Upstox
-                              </Button>
-                              <Button
-                                variant="outline"
-                                className="rounded-full"
-                                disabled={Boolean(teamIntegrationBusyKey)}
-                                onClick={() => void handleDisconnectTeamIntegration('splitwise', selectedIntegrationMember.uid!)}
-                              >
-                                Disconnect Splitwise
-                              </Button>
-                            </>
-                          ) : null}
-                        </div>
-
-                        {selectedMemberCanBeManagedByOwner && selectedSharedIntegration?.upstox.status.status === 'connected' ? (
-                          <p className="text-xs text-slate-500 dark:text-slate-400">Upstox can only be refreshed by {selectedIntegrationMember.label}, who signs in from their own Nexus account.</p>
-                        ) : null}
-
-                        {!selectedMemberIsSelf ? (
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
-                            Connecting/reconnecting for this member still requires their own login credentials and consent.
-                          </p>
-                        ) : null}
-                      </>
-                    )}
-                  </div>
-                ) : null}
-
-                <div className="mt-2">
-                  {integrationMembersView.length === 0 ? (
-                    <p className="text-sm text-slate-500 dark:text-slate-400">No portfolio members found yet.</p>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-                <div className="font-semibold text-slate-800 dark:text-slate-100">Future integrations</div>
-                <div className="mt-2">Groww: Requires paid Groww Trading API subscription; not enabled in this build.</div>
-                <div className="mt-1">Canada Bank Aggregation: Planned; no live free production-safe aggregator is enabled in this build.</div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-none shadow-sm rounded-2xl">
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <Link2 className="h-5 w-5 text-slate-700 dark:text-slate-300" />
-                <CardTitle>Splitwise</CardTitle>
-              </div>
-              <CardDescription>Connect your Splitwise account to show shared-expense balances in Nexus.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-                <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wide ${
-                        splitwiseStatus === 'connected'
-                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
-                          : splitwiseStatus === 'reconnect_needed'
-                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
-                          : splitwiseStatus === 'revoked'
-                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
-                            : splitwiseStatus === 'error'
-                              ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200'
-                              : 'bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300'
-                      }`}>
-                        <Cloud className={`h-3 w-3 ${splitwiseStatus === 'connected' ? 'text-emerald-600' : ''}`} />
-                        {splitwiseStatus.replace('_', ' ')}
-                      </span>
-                      {splitwiseStatus === 'connected' && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-950/30 dark:text-sky-300">
-                          <Cloud className="h-3 w-3" />
-                          Cloud-connected
-                        </span>
-                      )}
-                      {splitwiseSummary?.lastSyncAt ? (
-                        <span className="text-xs text-slate-500 dark:text-slate-400">
-                          Last synced: {formatTimestamp(splitwiseSummary.lastSyncAt)}
-                        </span>
-                      ) : null}
-                    </div>
-
-                    {splitwiseSummary?.profile ? (
-                      <div className="flex items-center gap-3">
-                        {splitwiseSummary.profile.pictureUrl ? (
-                          <img
-                            src={splitwiseSummary.profile.pictureUrl}
-                            alt="Splitwise profile"
-                            className="h-10 w-10 rounded-full border border-slate-200 object-cover dark:border-slate-700"
-                          />
-                        ) : (
-                          <div className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-                            {(splitwiseSummary.profile.firstName || 'S').charAt(0).toUpperCase()}
-                          </div>
-                        )}
-                        <div>
-                          <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                            {[splitwiseSummary.profile.firstName, splitwiseSummary.profile.lastName].filter(Boolean).join(' ') || 'Splitwise User'}
-                          </div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400">{splitwiseSummary.profile.email || 'No email available'}</div>
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="text-sm text-slate-600 dark:text-slate-300">
-                        Connect Splitwise to display balances by currency, group-level balances, and recent expenses in this shared cloud account.
-                      </p>
-                    )}
-
-                    {splitwiseStatus === 'connected' && (
-                      <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                        <Shield className="h-3.5 w-3.5 text-emerald-500" />
-                        Source-managed expense data — balances are synced from Splitwise; metadata is overridable
-                      </div>
-                    )}
-
-                    {splitwiseError ? (
-                      <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300">
-                        <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                        <span>{splitwiseError}</span>
-                      </div>
-                    ) : null}
-
-                    {splitwiseStatus === 'connecting' ? (
-                      <p className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
-                        <RefreshCw className="h-4 w-4 animate-spin" />
-                        Opening Splitwise authorization...
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    {(splitwiseStatus === 'disconnected' || splitwiseStatus === 'error' || splitwiseStatus === 'revoked' || splitwiseStatus === 'reconnect_needed') ? (
-                      <Button
-                        onClick={connectSplitwise}
-                        disabled={splitwiseLoading}
-                        className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]"
-                      >
-                        Connect Splitwise
-                      </Button>
-                    ) : null}
-
-                    {splitwiseStatus === 'connecting' ? (
-                      <Button disabled className="rounded-full bg-[#00875A] text-white">
-                        <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                        Connecting...
-                      </Button>
-                    ) : null}
-
-                    {splitwiseStatus === 'connected' ? (
-                      <>
-                        <Button variant="outline" onClick={() => void refreshSplitwise()} disabled={splitwiseLoading} className="rounded-full">
-                          <RefreshCw className={`mr-2 h-4 w-4 ${splitwiseLoading ? 'animate-spin' : ''}`} />
-                          Refresh
-                        </Button>
-                        <Button variant="outline" onClick={connectSplitwise} disabled={splitwiseLoading} className="rounded-full">
-                          Reconnect
-                        </Button>
-                        <Button variant="outline" onClick={() => void disconnectSplitwise()} disabled={splitwiseLoading} className="rounded-full">
-                          <Unlink2 className="mr-2 h-4 w-4" />
-                          Disconnect
-                        </Button>
-                      </>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-
-              {splitwiseStatus === 'connected' && splitwiseSummary ? (
-                <details className="rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
-                  <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-slate-900 dark:text-white [&::-webkit-details-marker]:hidden">
-                    Splitwise details (click to expand)
-                  </summary>
-                  <div className="space-y-6 border-t border-slate-200 p-4 dark:border-slate-800">
-                    <div>
-                      <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Converted Net (Primary)</h3>
-                      <div className="mt-3 grid gap-4 md:grid-cols-2">
-                        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
-                          <div className="text-sm font-semibold text-slate-900 dark:text-white">Net in {primaryCurrency}</div>
-                          <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
-                            {formatMoney(splitwiseConvertedNet.value, primaryCurrency)}
-                          </div>
-                          {splitwiseConvertedNet.missingCurrencies.length > 0 ? (
-                            <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
-                              Missing FX for {splitwiseConvertedNet.missingCurrencies.join(', ')} {'->'} {primaryCurrency}. Those amounts are excluded.
-                            </p>
-                          ) : (
-                            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                              All Splitwise net balances were converted to your primary currency.
-                            </p>
-                          )}
-                        </div>
-                        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
-                          <div className="text-sm font-semibold text-slate-900 dark:text-white">Original Breakdown</div>
-                          <div className="mt-2 space-y-1">
-                            {splitwiseNetBalances.length > 0 ? (
-                              splitwiseNetBalances.map((entry) => (
-                                <div key={`breakdown-${entry.currency}`} className="flex items-center justify-between text-sm">
-                                  <span className="text-slate-500 dark:text-slate-400">{entry.currency}</span>
-                                  <span className="font-semibold text-slate-900 dark:text-white">{formatCurrencyAmount(entry)}</span>
-                                </div>
-                              ))
-                            ) : (
-                              <p className="text-sm text-slate-500 dark:text-slate-400">No non-zero balances available.</p>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div>
-                      <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Splitwise Balances (Original)</h3>
-                      <div className="mt-3 grid gap-4 md:grid-cols-3">
-                        {[
-                          ['Owes', splitwiseOwesBalances],
-                          ['Owed', splitwiseOwedBalances],
-                          ['Net', splitwiseNetBalances],
-                        ].map(([title, values]) => (
-                          <div key={title} className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
-                            <div className="text-sm font-semibold text-slate-900 dark:text-white">{title}</div>
-                            <div className="mt-2 space-y-1">
-                              {(values as CurrencyAmount[]).length > 0 ? (
-                                (values as CurrencyAmount[]).map((entry) => (
-                                  <div key={`${title}-${entry.currency}`} className="flex items-center justify-between text-sm">
-                                    <span className="text-slate-500 dark:text-slate-400">{entry.currency}</span>
-                                    <span className="font-semibold text-slate-900 dark:text-white">{formatCurrencyAmount(entry)}</span>
-                                  </div>
-                                ))
-                              ) : (
-                                <p className="text-sm text-slate-500 dark:text-slate-400">No non-zero balances in this section.</p>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div>
-                      <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Groups</h3>
-                      <div className="mt-3 grid gap-4 md:grid-cols-2">
-                        {splitwiseGroupsWithBalances.length > 0 ? (
-                          splitwiseGroupsWithBalances.map((group) => (
-                            <div key={group.id} className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-                              <div className="flex items-start justify-between gap-3">
-                                <div>
-                                  <div className="text-sm font-semibold text-slate-900 dark:text-white">{group.name}</div>
-                                  <div className="text-xs text-slate-500 dark:text-slate-400">Members: {group.memberCount}</div>
-                                </div>
-                                <div className="text-xs text-slate-500 dark:text-slate-400">
-                                  {group.updatedAt ? new Date(group.updatedAt).toLocaleDateString() : 'No update time'}
-                                </div>
-                              </div>
-                              <div className="mt-3 space-y-1">
-                                {group.balances.map((entry) => (
-                                  <div key={`${group.id}-${entry.currency}`} className="flex items-center justify-between text-sm">
-                                    <span className="text-slate-500 dark:text-slate-400">{entry.currency}</span>
-                                    <span className="font-semibold text-slate-900 dark:text-white">{formatCurrencyAmount(entry)}</span>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          ))
-                        ) : (
-                          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-                            No non-zero group balances available.
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div>
-                      <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Recent Expenses</h3>
-                      <div className="mt-3 space-y-2">
-                        {splitwiseRecentExpenses.length > 0 ? (
-                          splitwiseRecentExpenses.map((expense) => (
-                            <div key={expense.id} className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-                              <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                                <div>
-                                  <div className="text-sm font-semibold text-slate-900 dark:text-white">{expense.description}</div>
-                                  <div className="text-xs text-slate-500 dark:text-slate-400">
-                                    {expense.groupName || 'No group'}{expense.createdBy ? ` • by ${expense.createdBy}` : ''}
-                                  </div>
-                                </div>
-                                <div className="text-right">
-                                  <div className="text-sm font-semibold text-slate-900 dark:text-white">{expense.cost} {expense.currencyCode || ''}</div>
-                                  <div className="text-xs text-slate-500 dark:text-slate-400">{new Date(expense.date).toLocaleDateString()}</div>
-                                </div>
-                              </div>
-                            </div>
-                          ))
-                        ) : (
-                          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-                            No non-zero recent expenses returned for this account.
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                </details>
-              ) : null}
-            </CardContent>
-          </Card>
-
-          <SetupHistoryPanel
-            events={setupEvents}
-            onClear={() => { clearSetupHistory(); refreshSetupHistory(); }}
-          />
-        </div>
-      )}
-
         </div>
       </div>
 
@@ -3172,21 +1866,6 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
         open={isAssetClassModalOpen} 
         onOpenChange={setIsAssetClassModalOpen} 
         classToEdit={classToEdit} 
-      />
-      <ScreenshotImportModal
-        open={isScreenshotModalOpen}
-        onOpenChange={setIsScreenshotModalOpen}
-      />
-      <ConnectedHoldingOverrideModal
-        open={overrideModal.open}
-        onOpenChange={(open) => setOverrideModal((prev) => ({ ...prev, open }))}
-        holdingId={overrideModal.holdingId}
-        holdingName={overrideModal.holdingName}
-        currentLabel={overrideModal.currentLabel}
-        currentOwner={overrideModal.currentOwner}
-        currentAssetClass={overrideModal.currentAssetClass}
-        currentNotes={overrideModal.currentNotes}
-        onSaved={() => void reloadConnectedAccounts()}
       />
     </div>
   );

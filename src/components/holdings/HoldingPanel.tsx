@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import type { Asset } from '../../store/db';
+import { useConnectedAccounts } from '../../store/ConnectedAccountsContext';
 import { usePortfolio } from '../../store/PortfolioContext';
+import type { ConnectedHolding } from '../../lib/connectedAccountsApi';
 import { hasUnknownCost, toRows } from '../../lib/figures';
 import type { Row, Valued } from '../../lib/figures';
 import { describeAge } from '../../lib/freshness';
@@ -9,7 +11,7 @@ import { NOT_KNOWN, percent, share } from '../../lib/money';
 import { getAssetXirr } from '../../lib/portfolioMetrics';
 import type { DisplayCurrency } from '../../lib/portfolioMetrics';
 import { formatPriceDate } from '../../lib/priceStatus';
-import { MainButton, messageOf, PlainButton } from '../sources/parts';
+import { Field, FIELD, MainButton, messageOf, PlainButton } from '../sources/parts';
 import { TickerRepairModal } from '../TickerRepairModal';
 import { Amount, Change, LINK, toneOf } from '../view/controls';
 import { HoldingLogo } from '../view/HoldingLogo';
@@ -78,6 +80,7 @@ export function HoldingDetails({ openKey, onKey, household, holdings, total, cur
 /** Everything about one holding, and what can be done with it. */
 function HoldingPanel({ row, total, currency, rates, isSample, onClose, onOpen, onEdit, onOpenUpdate, onRepair }: PanelProps) {
   const { removeAsset, duplicateAsset, refreshAsset } = usePortfolio();
+  const { upstoxHoldings } = useConnectedAccounts();
   const [isDeleting, setIsDeleting] = useState(false);
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
@@ -185,7 +188,38 @@ function HoldingPanel({ row, total, currency, rates, isSample, onClose, onOpen, 
       {isOne && asset.sourceManaged && asset.connectedProvider === 'splitwise' && !isSample && (
         <button type="button" className={`${LINK} mt-4`} disabled={busy !== ''} onClick={() => void run('refresh', () => refreshAsset(asset.id), 'Balance checked.')}>Check the balance now</button>
       )}
+      {isOne && !isSample && upstoxHoldings.some(({ id }) => id === asset.connectedHoldingId) && <Correction key={asset.id} holding={upstoxHoldings.find(({ id }) => id === asset.connectedHoldingId)!} />}
     </Sheet>
+  );
+}
+
+/** Upstox decides the numbers. The name and the note are the person's own. */
+function Correction({ holding }: { key?: React.Key; holding: ConnectedHolding }) {
+  const { saveUpstoxOverride } = useConnectedAccounts();
+  const [isOpen, setIsOpen] = useState(false);
+  const [name, setName] = useState(holding.override?.customLabel ?? '');
+  const [notes, setNotes] = useState(holding.override?.notes ?? '');
+  const [message, setMessage] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  if (!isOpen) return <button type="button" className={`${LINK} mt-4`} onClick={() => setIsOpen(true)}>Change its name or note</button>;
+  const save = async () => {
+    setIsSaving(true);
+    try {
+      await saveUpstoxOverride(holding.id, { customLabel: name.trim(), notes: notes.trim() });
+      setMessage('Saved.');
+    } catch (error) {
+      setMessage(messageOf(error));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+  return (
+    <form className="mt-4 space-y-3" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+      <Field label="Name"><input className={FIELD} placeholder={holding.securityName} value={name} onChange={(event) => setName(event.target.value)} /></Field>
+      <Field label="Note"><input className={FIELD} value={notes} onChange={(event) => setNotes(event.target.value)} /></Field>
+      <MainButton type="submit" disabled={isSaving}>{isSaving ? 'Saving…' : 'Save'}</MainButton>
+      {message && <p role="status">{message}</p>}
+    </form>
   );
 }
 

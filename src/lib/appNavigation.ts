@@ -1,6 +1,6 @@
 export type ParsedInitialView = {
   view: 'dashboard' | 'charts' | 'assets' | 'sources' | 'settings' | 'setup';
-  settingsSection?: 'household' | 'accounts-limits' | 'preferences' | 'integrations' | 'data-management' | 'price-providers';
+  settingsSection?: 'household' | 'accounts-limits' | 'preferences' | 'data-management' | 'price-providers';
 };
 
 export function parseInitialViewFromQuery(href?: string): ParsedInitialView {
@@ -16,8 +16,10 @@ export function parseInitialViewFromQuery(href?: string): ParsedInitialView {
   const rawSection = url.searchParams.get('section');
 
   const legacyAccounts = rawView === 'accounts';
+  // Connections were a part of Settings. Upstox and Splitwise still send people back to that address.
+  if (rawView === 'settings' && rawSection === 'integrations') return { view: 'sources', settingsSection: undefined };
   const view = legacyAccounts ? 'settings' : rawView === 'settings' || rawView === 'charts' || rawView === 'assets' || rawView === 'sources' || rawView === 'setup' ? rawView : 'dashboard';
-  const allowedSections = ['household', 'accounts-limits', 'preferences', 'integrations', 'data-management', 'price-providers'] as const;
+  const allowedSections = ['household', 'accounts-limits', 'preferences', 'data-management', 'price-providers'] as const;
   const settingsSection = legacyAccounts
     ? 'accounts-limits'
     : allowedSections.find((section) => section === rawSection);

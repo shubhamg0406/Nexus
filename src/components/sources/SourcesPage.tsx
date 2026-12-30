@@ -9,6 +9,8 @@ import { describeDay, findPerson, sourceKey, SPREADSHEET_ID } from '../../lib/so
 import type { HoldingsUndo, Person, SourceRecord, SourceRow } from '../../lib/sources';
 import type { Statement, StatementCurrency } from '../../lib/statements/types';
 import { cn } from '../../lib/utils';
+import { Connections, ConnectionStep } from './ConnectionSteps';
+import type { ConnectionName } from './ConnectionSteps';
 import { FileStep } from './FileStep';
 import { HandStep } from './HandStep';
 import { IbkrStep } from './IbkrStep';
@@ -16,6 +18,7 @@ import { Field, FIELD, MainButton, Notice, Panel, PlainButton, Step } from './pa
 import { PlatformStep } from './PlatformStep';
 import { Saved, StatementPreview } from './Preview';
 import { RecentUpdates } from './RecentUpdates';
+import { ScreenshotStep } from './ScreenshotStep';
 import { SheetSaved, SpreadsheetStep } from './SpreadsheetStep';
 import type { SheetResult } from './SpreadsheetStep';
 import { useSources } from './useSources';
@@ -28,6 +31,8 @@ type Screen =
   | { name: 'sheet-saved'; result: SheetResult }
   | { name: 'update'; target: Target }
   | { name: 'platform'; target: Target }
+  | { name: 'screenshot'; target: Target }
+  | { name: 'connection'; connection: ConnectionName }
   | { name: 'preview'; target: Target; statement: Statement; accessEndsAt?: number | null }
   | { name: 'saved'; target: Target; undo: HoldingsUndo; applied: HoldingChange[] };
 
@@ -57,7 +62,7 @@ const METHOD_TEXT: Record<SourceMethod, { title: string; note: string }> = {
   hand: { title: 'Enter by hand', note: 'Best for one or two holdings.' },
 };
 
-function AddStep({ people, onBack, onChoose }: { people: Person[]; onBack: () => void; onChoose: (platform: Platform, person: Person, method: SourceMethod) => void }) {
+function AddStep({ people, onBack, onChoose, onScreenshot }: { people: Person[]; onBack: () => void; onChoose: (platform: Platform, person: Person, method: SourceMethod) => void; onScreenshot: (platform: Platform, person: Person) => void }) {
   const [platformId, setPlatformId] = useState('');
   const [otherName, setOtherName] = useState('');
   const [owner, setOwner] = useState(people[0]?.label ?? '');
@@ -96,6 +101,10 @@ function AddStep({ people, onBack, onChoose }: { people: Person[]; onBack: () =>
                 <PlainButton onClick={() => onChoose(platform, person, method)} aria-label={METHOD_TEXT[method].title}>Choose</PlainButton>
               </div>
             ))}
+            <div className="flex items-center justify-between gap-4 px-4 py-3">
+              <div><p>Read a screenshot</p><p className="text-sm text-mute">Needs your own key for an AI service.</p></div>
+              <PlainButton onClick={() => onScreenshot(platform, person)} aria-label="Read a screenshot">Choose</PlainButton>
+            </div>
           </Panel>
         </>
       )}
@@ -104,11 +113,11 @@ function AddStep({ people, onBack, onChoose }: { people: Person[]; onBack: () =>
 }
 
 /** Where every holding comes from, when it was last brought up to date, and one button to do it again. */
-export function SourcesPage({ prices, onAddAsset, onOpenHoldings }: { key?: React.Key; prices?: React.ReactNode; onAddAsset: () => void; onOpenHoldings: () => void }) {
+export function SourcesPage({ prices, connection, onAddAsset, onOpenHoldings }: { key?: React.Key; prices?: React.ReactNode; connection?: ConnectionName; onAddAsset: () => void; onOpenHoldings: () => void }) {
   const { user } = useAuth();
   const { sources, saveSource } = usePortfolio();
   const { connectUpstox, upstox, error: upstoxError } = useConnectedAccounts();
-  const [screen, setScreen] = useState<Screen>({ name: 'list' });
+  const [screen, setScreen] = useState<Screen>(connection ? { name: 'connection', connection } : { name: 'list' });
   const [note, setNote] = useState('');
 
   const { people, live, rows, personFor, isMe, isWaiting } = useSources();
@@ -140,7 +149,8 @@ export function SourcesPage({ prices, onAddAsset, onOpenHoldings }: { key?: Reac
 
   if (screen.name === 'sheet') return <SpreadsheetStep people={people} onBack={() => toList()} onSaved={(result) => setScreen({ name: 'sheet-saved', result })} />;
   if (screen.name === 'sheet-saved') return <SheetSaved result={screen.result} onDone={() => toList()} onOpenHoldings={onOpenHoldings} />;
-  if (screen.name === 'add') return <AddStep people={people} onBack={() => toList()} onChoose={(platform, person, method) => open(platform, person, method, 'add')} />;
+  if (screen.name === 'add') return <AddStep people={people} onBack={() => toList()} onChoose={(platform, person, method) => open(platform, person, method, 'add')} onScreenshot={(platform, person) => setScreen({ name: 'screenshot', target: { platform, person, method: 'hand', from: 'add' } })} />;
+  if (screen.name === 'connection') return <ConnectionStep key={screen.connection} name={screen.connection} onBack={() => toList()} />;
 
   if (screen.name === 'saved') {
     const { platform, person } = screen.target;
@@ -161,6 +171,18 @@ export function SourcesPage({ prices, onAddAsset, onOpenHoldings }: { key?: Reac
   if (screen.name === 'platform') {
     const { target } = screen;
     return <PlatformStep person={target.person} holdings={holdingsOf(target)} source={recordFor(target)} onBack={() => toList()} onSaved={toList} />;
+  }
+
+  if (screen.name === 'screenshot') {
+    const { target } = screen;
+    // How this place is normally updated stays as it is.
+    const usual = rows.find((row) => row.key === sourceKey(target.platform.id, target.person.label))?.record?.method ?? target.method;
+    return (
+      <ScreenshotStep
+        platform={target.platform} person={target.person} holdings={holdingsOf(target)} source={recordFor({ ...target, method: usual })} back={target.from === 'add' ? 'Add a place' : 'Back'}
+        onBack={() => setScreen(target.from === 'add' ? { name: 'add' } : { name: 'update', target })} onSaved={(undo, applied) => setScreen({ name: 'saved', target, undo, applied })}
+      />
+    );
   }
 
   if (screen.name === 'update') {
@@ -188,7 +210,7 @@ export function SourcesPage({ prices, onAddAsset, onOpenHoldings }: { key?: Reac
       );
     }
     if (method === 'hand') {
-      return <HandStep {...shared} platform={platform} holdings={holdingsOf(target)} source={recordFor(target)} onSaved={(undo, applied) => setScreen({ name: 'saved', target, undo, applied })} onAddAsset={onAddAsset} {...(platform.id ? {} : { onSetPlatform: () => setScreen({ name: 'platform', target }) })} />;
+      return <HandStep {...shared} platform={platform} holdings={holdingsOf(target)} source={recordFor(target)} onSaved={(undo, applied) => setScreen({ name: 'saved', target, undo, applied })} onAddAsset={onAddAsset} onScreenshot={() => setScreen({ name: 'screenshot', target })} {...(platform.id ? {} : { onSetPlatform: () => setScreen({ name: 'platform', target }) })} />;
     }
     const currency = (holdingsOf(target)[0]?.currency ?? (platform.id === 'zerodha' ? 'INR' : platform.id === 'fidelity' ? 'USD' : 'CAD')) as StatementCurrency;
     return (
@@ -226,7 +248,7 @@ export function SourcesPage({ prices, onAddAsset, onOpenHoldings }: { key?: Reac
     <div className="mx-auto max-w-4xl">
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Update</h2>
+          <h1 className="text-2xl font-title tracking-tight">Update</h1>
           <p className="mt-1 text-mute">
             {rows.length === 0 ? 'Add a platform to bring in your holdings.' : due.length === 0 ? 'Nothing needs you now.' : `${due.length} ${due.length === 1 ? 'needs' : 'need'} you.`}
           </p>
@@ -244,7 +266,7 @@ export function SourcesPage({ prices, onAddAsset, onOpenHoldings }: { key?: Reac
           <div className="flex items-center justify-between gap-4 px-4 py-3">
             <div>
               <p className="font-semibold">Your whole portfolio in one file</p>
-              <p className="text-sm text-mute">{sheetAt ? `Last updated ${describeDay(sheetAt, Date.now()).replace(/^(To|Yester)day$/, (day) => day.toLowerCase())}` : 'Upload the Excel copy of your Google Sheet'}</p>
+              <p className="text-sm text-mute">{sheetAt ? `Last updated ${describeDay(sheetAt, Date.now()).replace(/^(To|Yester)day$/, (day) => day.toLowerCase())}` : 'Upload an Excel or CSV copy'}</p>
             </div>
             <PlainButton className="w-28 px-2" onClick={() => { setNote(''); setScreen({ name: 'sheet' }); }} aria-label="Upload my spreadsheet">Upload</PlainButton>
           </div>
@@ -262,6 +284,7 @@ export function SourcesPage({ prices, onAddAsset, onOpenHoldings }: { key?: Reac
             )}
           </React.Fragment>
         ))}
+        <Connections onOpen={(name) => { setNote(''); setScreen({ name: 'connection', connection: name }); }} />
       </div>
     </div>
   );

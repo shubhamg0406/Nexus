@@ -114,7 +114,7 @@ Nexus direction is user-owned data. Provider connections and AI features should 
 
 ## 8. Verify your setup
 
-After configuring environment variables, verify each capability works from the **Setup Health** card in **Settings > Integrations**. Each card has a **Test** button for configured items:
+After configuring environment variables, verify each capability works from the **Setup Health** card in **Settings > Advanced**. Each card has a **Test** button for configured items:
 
 1. **Verify All** — runs all capability checks at once.
 2. **Test per capability** — individual check per item.

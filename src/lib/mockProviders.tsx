@@ -104,6 +104,12 @@ const EMPTY_PROGRESS: ImportProgress = { visible: false, current: 0, total: 0, m
 /** Units per US dollar, the same shape the live rate sources return. */
 const MOCK_RATES: Record<string, number> = { USD: 1, CAD: 1.37, INR: 84 };
 const noop = async () => {};
+const MOCK_SPLITWISE: SplitwiseContextType['summary'] = {
+  connected: true, profile: { firstName: 'Demo' }, lastSyncAt: Date.now(),
+  balances: { net: [{ currency: 'CAD', amount: 64.2 }, { currency: 'USD', amount: -18 }], owed: [{ currency: 'CAD', amount: 64.2 }], owes: [{ currency: 'USD', amount: 18 }] },
+  groups: [{ id: 1, name: 'Example cabin weekend', memberCount: 4, balances: [{ currency: 'CAD', amount: 64.2 }] }],
+  recentExpenses: [{ id: 1, description: 'Example groceries', cost: '85.60', currencyCode: 'CAD', date: new Date().toISOString(), groupName: 'Example cabin weekend', createdBy: 'Demo' }],
+};
 
 export function MockApp() {
   const [user, setUser] = useState<User | null>(MOCK_USER);
@@ -133,15 +139,16 @@ export function MockApp() {
     logout: async () => { setUser(null); },
   }), [user]);
 
+  const [isSplitwiseOn, setIsSplitwiseOn] = useState(false);
   const splitwiseValue = useMemo<SplitwiseContextType>(() => ({
-    status: 'disconnected' as const,
-    summary: null,
+    status: isSplitwiseOn ? 'connected' as const : 'disconnected' as const,
+    summary: isSplitwiseOn ? MOCK_SPLITWISE : null,
     loading: false,
     error: null,
     refresh: noop,
-    connect: () => {},
-    disconnect: noop,
-  }), []);
+    connect: () => setIsSplitwiseOn(true),
+    disconnect: async () => setIsSplitwiseOn(false),
+  }), [isSplitwiseOn]);
 
   const connectedAccountsValue = useMemo<ConnectedAccountsContextType>(() => ({
     upstox: null,

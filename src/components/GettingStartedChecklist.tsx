@@ -48,11 +48,11 @@ const ITEM_LABELS: Record<ChecklistItemId, { title: string; description: string 
 
 const ITEM_ACTIONS: Record<ChecklistItemId, { label: string; target: 'settings' | 'docs' | null; section?: string } | null> = {
   [CHECKLIST_ITEM_IDS.SIGN_IN]: null,
-  [CHECKLIST_ITEM_IDS.ADD_FIRST_ASSET]: { label: 'Go', target: 'settings', section: 'data-management' },
+  [CHECKLIST_ITEM_IDS.ADD_FIRST_ASSET]: { label: 'Go', target: 'settings', section: 'integrations' },
   [CHECKLIST_ITEM_IDS.CONFIGURE_ADMIN]: { label: 'Go', target: 'docs', section: undefined },
   [CHECKLIST_ITEM_IDS.CONFIGURE_PRICE_PROVIDERS]: { label: 'Go', target: 'settings', section: 'price-providers' },
   [CHECKLIST_ITEM_IDS.CONNECT_PROVIDER]: { label: 'Go', target: 'settings', section: 'integrations' },
-  [CHECKLIST_ITEM_IDS.IMPORT_HOLDINGS]: { label: 'Go', target: 'settings', section: 'data-management' },
+  [CHECKLIST_ITEM_IDS.IMPORT_HOLDINGS]: { label: 'Go', target: 'settings', section: 'integrations' },
   [CHECKLIST_ITEM_IDS.ADD_AI_KEY]: { label: 'Go', target: 'settings', section: 'price-providers' },
   [CHECKLIST_ITEM_IDS.REVIEW_DOCS]: { label: 'Open Docs', target: 'docs', section: undefined },
 };

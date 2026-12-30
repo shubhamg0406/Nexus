@@ -151,7 +151,7 @@ Google Drive supports Drive sync, backup, or export workflows when configured.
 
 ### Prices from Google
 
-With the same client ID, a user can connect a price sheet in **Settings → Connections**. Nexus creates a spreadsheet called **Nexus Prices** in that user's own Drive, writes ticker symbols and `GOOGLEFINANCE` formulas to it, and reads the results.
+With the same client ID, a user can connect a price sheet in **Update → Connections**. Nexus creates a spreadsheet called **Nexus Prices** in that user's own Drive, writes ticker symbols and `GOOGLEFINANCE` formulas to it, and reads the results.
 
 - Enable the **Google Drive API** and the **Google Sheets API** in the Google Cloud project that owns the client ID. Both are free.
 - The only permission is `drive.file`, which reaches files Nexus created and nothing else.

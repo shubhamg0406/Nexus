@@ -11,8 +11,10 @@ import { Holdings } from './Holdings';
 import type { HoldingsProps } from './Holdings';
 
 const mockUsePortfolio = vi.hoisted(() => vi.fn());
+const upstox = vi.hoisted(() => ({ holdings: [] as object[], save: vi.fn(async () => {}) }));
 const noSample = { isSampleMode: false, sampleData: { assets: [], assetClasses: [], members: [], rates: {} }, enableSampleMode: vi.fn(), disableSampleMode: vi.fn() };
 vi.mock('../../store/AuthContext', () => ({ useAuth: () => ({ user: { uid: 'u', email: 'test@example.com' } }) }));
+vi.mock('../../store/ConnectedAccountsContext', () => ({ useConnectedAccounts: () => ({ upstoxHoldings: upstox.holdings, saveUpstoxOverride: upstox.save }) }));
 vi.mock('../../store/PortfolioContext', () => ({ usePortfolio: mockUsePortfolio }));
 vi.mock('../../lib/samplePortfolio', () => ({ useSampleMode: () => noSample }));
 vi.mock('../TickerRepairModal', () => ({ TickerRepairModal: () => null }));
@@ -44,6 +46,24 @@ beforeEach(() => {
 afterEach(() => { cleanup(); hideAmounts(false); });
 
 describe('Holdings', () => {
+  it('changes the name and note of the person’s own Upstox holding, and nobody else’s', async () => {
+    const mine = { sourceManaged: true, connectedProvider: 'upstox' as const, currency: 'INR' as const, country: 'India' as const };
+    setPortfolio([asset('Mine', { ...mine, connectedHoldingId: 'h1' }), asset('Theirs', { ...mine, connectedHoldingId: 'h2' })]);
+    upstox.holdings = [{ id: 'h1', securityName: 'MINE LTD', override: { notes: 'Old note' } }];
+    show();
+    press(/^Theirs/);
+    expect(screen.queryByRole('button', { name: 'Change its name or note' })).not.toBeInTheDocument();
+    cleanup();
+    show();
+    press(/^Mine/);
+    press('Change its name or note');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'My company' } });
+    fireEvent.change(screen.getByLabelText('Note'), { target: { value: '' } });
+    press('Save');
+    await waitFor(() => expect(upstox.save).toHaveBeenCalledWith('h1', { customLabel: 'My company', notes: '' }));
+    upstox.holdings = [];
+  });
+
   it.each((['CAD', 'USD', 'INR'] as DisplayCurrency[]).flatMap((currency) => ['Everyone', 'Alex', 'Sam'].map((person) => [currency, person] as const)))('has the total that Home shows as net worth, in %s for %s', (currency, person) => {
     show({ currency, person });
     const shown = [total().textContent, total().title];

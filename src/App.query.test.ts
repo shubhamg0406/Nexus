@@ -2,11 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { parseInitialViewFromQuery } from './lib/appNavigation';
 
 describe('App query parsing', () => {
-  it('routes callback query to settings integrations', () => {
+  it('opens Update for the address that Upstox and Splitwise send people back to', () => {
     const parsed = parseInitialViewFromQuery('http://localhost:3000/?view=settings&section=integrations&splitwise=success');
 
-    expect(parsed.view).toBe('settings');
-    expect(parsed.settingsSection).toBe('integrations');
+    expect(parsed).toEqual({ view: 'sources', settingsSection: undefined });
   });
 
   it('falls back to dashboard for unknown values', () => {

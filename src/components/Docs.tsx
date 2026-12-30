@@ -721,7 +721,7 @@ npm run test:run # Run tests once`}</CodeBlock>
           <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-3">Connecting other services</h2>
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
             Nexus connects to a few external services to save you time. All integrations work out of the box
-            on Nexus Hosted — just connect them from Settings.
+            on Nexus Hosted — just connect them on the Update page.
           </p>
         </div>
 
@@ -733,8 +733,8 @@ npm run test:run # Run tests once`}</CodeBlock>
             cancel any trades.
           </p>
           <Checklist items={[
-            'Go to Settings → Integrations.',
-            'Click "Connect Upstox" and sign in to your Upstox account.',
+            'Open Update, press Add a place and choose Upstox.',
+            'Sign in on the page that Upstox opens.',
             'Nexus reads your holdings, signs out of Upstox and keeps no key. To update them, click Refresh and sign in again.',
           ]} />
           <Tip>On Nexus Hosted, Upstox is ready to connect immediately. If you are running your own Nexus server, ask your server admin to configure the Upstox credentials first.</Tip>
@@ -747,9 +747,9 @@ npm run test:run # Run tests once`}</CodeBlock>
             right alongside your portfolio. Useful for families or housemates who split costs.
           </p>
           <Checklist items={[
-            'Go to Settings → Integrations.',
-            'Click "Connect Splitwise" and approve access.',
-            'Your group balances appear in the Integrations panel.',
+            'Open Update. Under Connections, open Splitwise.',
+            'Press Connect Splitwise and approve access.',
+            'Your balances, groups and recent expenses appear on the same page.',
           ]} />
           <Tip>Like Upstox, Splitwise works out of the box on Nexus Hosted. Self-hosters need server-side configuration — see the Vercel Deployment docs.</Tip>
         </div>
@@ -861,7 +861,7 @@ npm run test:run # Run tests once`}</CodeBlock>
           </p>
           <ul className="list-disc list-inside space-y-1 text-sm text-slate-600 dark:text-slate-400">
             <li><strong>Auto-updated:</strong> Indian stocks (NSE/BSE), Indian mutual funds (AMFI NAV), Canadian and U.S. stocks</li>
-            <li><strong>Prices from Google (optional):</strong> connect it once in Settings → Connections. Nexus makes a sheet with ticker symbols in your own Google Drive and reads prices from it</li>
+            <li><strong>Prices from Google (optional):</strong> connect it once in Update, under Connections. Nexus makes a sheet with ticker symbols in your own Google Drive and reads prices from it</li>
             <li><strong>Manual:</strong> Real estate, fixed deposits, bank balances, and anything without a ticker — you update these yourself</li>
           </ul>
         </div>
@@ -872,9 +872,8 @@ npm run test:run # Run tests once`}</CodeBlock>
             Import from a broker screenshot
           </h3>
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed mb-2">
-            Take a screenshot of your broker app or portfolio page, then go to <strong>Settings → Data → Screenshot Import</strong>.
-            Upload the image and the AI reads the holdings, quantities, and prices for you.
-            Review the results and confirm which assets to add.
+            Take a screenshot of your broker app or portfolio page, then open <strong>Update</strong>, press <strong>Add a place</strong> and choose <strong>Read a screenshot</strong>.
+            The AI reads the holdings, quantities and prices. Check them, look at the changes, and save. You can undo it for 30 days.
           </p>
           <Tip>This requires an AI assistant key (Gemini or DeepSeek). See the AI Keys section to set one up — it takes about 2 minutes and is free.</Tip>
         </div>
@@ -1085,7 +1084,7 @@ npm run test:run # Run tests once`}</CodeBlock>
               Two things to try:
             </p>
             <ul className="list-disc list-inside text-sm text-slate-600 dark:text-slate-400 space-y-1">
-              <li>Go to Settings → Integrations, click <strong>Refresh</strong> next to Upstox and sign in again.</li>
+              <li>Open Update, press <strong>Refresh</strong> next to Upstox and sign in again.</li>
               <li>If it is still empty, disconnect and reconnect Upstox. This re-authorises the connection and often resolves stale permission issues.</li>
             </ul>
           </div>

@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { PriceFreshness } from './PriceFreshness';
-import { PriceSheetCard } from './PriceSheetCard';
 
 const usePortfolio = vi.hoisted(() => vi.fn());
 vi.mock('../store/PortfolioContext', () => ({ usePortfolio }));
@@ -81,30 +80,6 @@ describe('PriceFreshness', () => {
   it('stays away when nothing is priced automatically', () => {
     setUp([row('House', { autoUpdate: false })]);
     const { container } = render(<PriceFreshness />);
-    expect(container).toBeEmptyDOMElement();
-  });
-});
-
-describe('PriceSheetCard', () => {
-  it('connects with one button', async () => {
-    setUp([]);
-    render(<PriceSheetCard />);
-    await userEvent.click(screen.getByRole('button', { name: 'Connect Google' }));
-    expect(connect).toHaveBeenCalledTimes(1);
-  });
-
-  it('says the file stays in Drive after disconnecting', async () => {
-    setUp([], { priceSheet: { status: 'connected', url: 'https://docs.google.com/spreadsheets/d/file', connect, disconnect } });
-    const { rerender } = render(<PriceSheetCard />);
-    await userEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
-    setUp([]);
-    rerender(<PriceSheetCard />);
-    expect(screen.getByRole('status')).toHaveTextContent('still in your Google Drive');
-  });
-
-  it('offers nothing it cannot do without a client ID', () => {
-    setUp([], { priceSheet: { status: 'unavailable', url: null, connect, disconnect } });
-    const { container } = render(<PriceSheetCard />);
     expect(container).toBeEmptyDOMElement();
   });
 });
