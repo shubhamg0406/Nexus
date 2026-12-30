@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { getPriceStatus } from '../lib/priceStatus';
 import { usePortfolio } from '../store/PortfolioContext';
 import { Card, CardContent } from './ui/card';
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -89,7 +90,7 @@ type ChartAnalytics = {
   };
 };
 
-export function Dashboard({ onAddAsset, onManageLimits }: { onAddAsset?: () => void; onManageLimits?: () => void } = {}) {
+export function Dashboard({ onAddAsset, onEditAsset, onManageLimits }: { onAddAsset?: () => void; onEditAsset?: (asset: Asset) => void; onManageLimits?: () => void } = {}) {
   const { assets: realAssets, rates, primaryCurrency, membersWaitingToJoin } = usePortfolio();
   const { isSampleMode, sampleData, enableSampleMode } = useSampleMode();
   const assets = isSampleMode ? sampleData.assets : realAssets;
@@ -178,6 +179,8 @@ export function Dashboard({ onAddAsset, onManageLimits }: { onAddAsset?: () => v
       const todayChange = selectedAssets.reduce((sum, asset) => {
         const previousClose = getPreviousClose(asset);
         if (previousClose == null || asset.currentPrice == null) return sum;
+        // The last change of an old price did not happen today.
+        if (['older', 'attention'].includes(getPriceStatus(asset).state)) return sum;
         return sum + getConvertedValue((asset.currentPrice - previousClose) * asset.quantity, asset.currency, currency);
       }, 0);
       const returns = current - invested;
@@ -668,7 +671,7 @@ export function Dashboard({ onAddAsset, onManageLimits }: { onAddAsset?: () => v
         </div>
       </div>
       {!isSampleMode && <HouseholdPendingNote emails={membersWaitingToJoin} />}
-      {!isSampleMode && <PriceFreshness />}
+      {!isSampleMode && <PriceFreshness onEditAsset={onEditAsset} />}
 
       {showEmptyState ? (
         <div className="flex flex-col items-center justify-center rounded-3xl border border-slate-200 bg-white px-6 py-16 text-center shadow-sm dark:border-slate-800 dark:bg-slate-950">

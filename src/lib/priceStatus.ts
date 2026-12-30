@@ -1,5 +1,11 @@
 import type { Asset } from '../store/db';
+import { isBseCode } from './exchanges';
 import { getLastSession, getMarket, getMarketDate, getSessionsBehind, isMarketOpen } from './marketCalendar';
+
+/** Asking again will not help until somebody changes the row. */
+export function isForPerson(asset: Asset) {
+  return asset.priceIssue != null && asset.priceIssue !== 'temporary';
+}
 
 /** Why the last lookup did not give a price. Only `temporary` can fix itself. */
 export type PriceIssue = 'temporary' | 'not_found' | 'unsupported' | 'confirm_fund';
@@ -23,9 +29,10 @@ export interface PriceStatus {
 const MAX_SESSIONS_BEHIND = 5;
 const OPEN_MARKET_REFRESH_MS = 15 * 60 * 1000;
 
-const PROBLEMS: Record<Exclude<PriceIssue, 'temporary'> | 'no_ticker' | 'stuck', { title: string; fix: string }> = {
+const PROBLEMS: Record<Exclude<PriceIssue, 'temporary'> | 'no_ticker' | 'no_bse_source' | 'stuck', { title: string; fix: string }> = {
   no_ticker: { title: 'No ticker, so it cannot be priced', fix: 'Add ticker' },
   not_found: { title: 'No price was found for this ticker', fix: 'Check ticker' },
+  no_bse_source: { title: 'Nexus has no price source for this BSE code yet', fix: 'Enter price' },
   unsupported: { title: 'Nexus has no price source for this exchange', fix: 'Change ticker' },
   confirm_fund: { title: 'More than one fund matches', fix: 'Choose fund' },
   stuck: { title: 'No new price for more than a week', fix: 'Check ticker' },
@@ -35,6 +42,7 @@ export function getPriceStatus(asset: Asset, now: number = Date.now()): PriceSta
   if (asset.sourceManaged) return { state: 'synced' };
   if (!asset.autoUpdate) return { state: 'manual' };
   if (!asset.ticker?.trim() && asset.assetClass !== 'Gold') return { state: 'attention', problem: PROBLEMS.no_ticker };
+  if (asset.priceIssue === 'not_found' && isBseCode(asset.ticker)) return { state: 'attention', problem: PROBLEMS.no_bse_source };
   if (asset.priceIssue && asset.priceIssue !== 'temporary') return { state: 'attention', problem: PROBLEMS[asset.priceIssue] };
   if (asset.currentPrice == null || asset.priceAsOf == null) return { state: 'older' };
 

@@ -152,6 +152,7 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
       normalizedTicker: fund.schemeCode,
       currency: 'INR',
       sourceUrl: result?.sourceUrl,
+      asOf: fund.asOf ?? null,
     });
     setFromCurrency('INR');
   };
@@ -166,9 +167,9 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
         currentPrice: finalConvertedPrice ?? asset.currentPrice,
         preferredPriceProvider: isGoldAsset || routingInfo.kind === 'system' ? undefined : provider,
         priceProvider: isGoldAsset ? 'gold' : (result?.provider || routingInfo.provider || provider),
-        priceFetchStatus: result?.price != null ? 'success' : asset.priceFetchStatus,
-        priceFetchMessage: result?.price != null ? undefined : result?.error || asset.priceFetchMessage,
-        ...(result?.price != null ? { priceAsOf: result.asOf ?? Date.now(), priceCheckedAt: Date.now(), priceIssue: undefined } : {}),
+        priceFetchStatus: result?.price != null ? (result.error ? 'failed' : 'success') : asset.priceFetchStatus,
+        priceFetchMessage: result?.price != null ? result.error : result?.error || asset.priceFetchMessage,
+        ...(result?.price != null ? { priceAsOf: result.asOf ?? undefined, priceCheckedAt: Date.now(), priceIssue: undefined } : {}),
         priceUnitConversionFactor: unitFactor !== 1 ? unitFactor : undefined,
         priceSourceCurrency: quoteCurrency,
         priceTargetCurrency: toCurrency,

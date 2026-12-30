@@ -72,8 +72,8 @@ function applyQuote(asset: Asset, result: PriceFetchResult, rates: Rates): Asset
   return {
     ...asset,
     ...converted,
-    // A source without its own time has just answered with its latest price.
-    priceAsOf: result.asOf ?? now,
+    // A source that does not say when leaves the date unknown: it may have answered with an old price.
+    priceAsOf: result.asOf ?? undefined,
     priceCheckedAt: now,
     lastUpdated: now,
     priceFetchStatus: 'success',

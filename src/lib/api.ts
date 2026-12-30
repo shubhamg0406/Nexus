@@ -40,6 +40,8 @@ export interface FundCandidate {
   name: string;
   nav: number;
   date: string;
+  /** `date` as a time; missing when it could not be read. */
+  asOf?: number | null;
 }
 
 interface CachedPriceResult {
@@ -739,7 +741,7 @@ function readCachedPrice(ticker: string, provider: PriceProvider): CachedPriceRe
       currency: typeof parsed.currency === 'string' ? parsed.currency : undefined,
       sourceUrl: typeof parsed.sourceUrl === 'string' ? parsed.sourceUrl : undefined,
       normalizedTicker: typeof parsed.normalizedTicker === 'string' ? parsed.normalizedTicker : undefined,
-      asOf: parsed.asOf ?? parsed.savedAt ?? null,
+      asOf: parsed.asOf ?? null,
       savedAt: parsed.savedAt ?? 0,
     };
   } catch {

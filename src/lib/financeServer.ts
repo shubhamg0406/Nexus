@@ -1,6 +1,6 @@
 import { getCloseOfDate, getMarketDate } from './marketCalendar.js';
 import type { PriceIssue } from './priceStatus.js';
-import {
+import { isBseCode,
   getExpectedQuoteCurrencies,
   getProviderSymbol,
   getQuoteMismatch,
@@ -30,6 +30,7 @@ export interface FundCandidate {
   name: string;
   nav: number;
   date: string;
+  asOf?: number | null;
 }
 
 export interface ServerPriceResult {
@@ -310,7 +311,9 @@ export async function fetchYahooFinancePrice(ticker: string) {
       null,
       null,
       null,
-      status
+      status === 404 && isBseCode(ticker)
+        ? `Nexus has no price source for ${ticker} yet. The code can still be right; enter the price by hand for now.`
+        : status
         ? `Yahoo lookup failed (${status}) for ${yahooTicker}. Try another provider or a different ticker format.`
         : `Yahoo lookup failed for ${yahooTicker}. Try another provider or a different ticker format.`,
       null,
@@ -854,7 +857,7 @@ function rankFundCandidates(entries: Iterable<AmfiNavEntry>, query: string): Fun
   return ranked
     .sort((left, right) => right.score - left.score)
     .slice(0, MAX_FUND_CANDIDATES)
-    .map(({ entry }) => ({ schemeCode: entry.schemeCode, name: entry.schemeName, nav: entry.nav, date: entry.date }));
+    .map(({ entry }) => ({ schemeCode: entry.schemeCode, name: entry.schemeName, nav: entry.nav, date: entry.date, asOf: parseNavDate(entry.date) }));
 }
 
 function tokenizeFundName(value: string) {
