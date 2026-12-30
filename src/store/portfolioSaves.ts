@@ -1,6 +1,8 @@
 import { doc, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
-import { fitRestorePoints } from '../lib/sources';
+import { addDay, isWorthSaving } from '../lib/dailyTotals';
+import type { DailyTotal } from '../lib/dailyTotals';
+import { fitRestorePoints, MAX_SAVED_BYTES, savedSize } from '../lib/sources';
 import type { Asset } from './db';
 import { normalizePortfolio } from './portfolioHelpers';
 import type { PortfolioDocument } from './portfolioHelpers';
@@ -26,7 +28,7 @@ export function changeSavedPortfolio<T>(db: Firestore, id: string, change: (curr
 
 /** An ordinary edit. Works offline. Old undo data makes room when the portfolio has grown too large for it. */
 export function savePortfolio(db: Firestore, id: string, next: PortfolioDocument, shown: PortfolioDocument): Promise<void> {
-  const { sources, holdingsUpdates, restorePoints: _points, ...rest } = next;
+  const { sources, holdingsUpdates, restorePoints: _points, dailyTotals: _days, ...rest } = next;
   const { restorePoints } = fitRestorePoints(next);
   return setDoc(refOf(db, id), {
     ...stripUndefinedDeep({
@@ -57,6 +59,20 @@ export async function saveRefreshedPrices(db: Firestore, id: string, refreshed: 
       ...stripUndefinedDeep({ assets, ...(restorePoints !== saved.restorePoints ? { restorePoints } : {}) }),
       updatedAt: serverTimestamp(),
     }, { merge: true });
+  });
+}
+
+/** Worked out from the rows on the server, so an old offline copy never becomes a day in the history. */
+export async function saveDailyTotal(db: Firestore, id: string, total: (assets: Asset[]) => DailyTotal | null): Promise<void> {
+  await runTransaction(db, async (transaction) => {
+    const saved = (await transaction.get(refOf(db, id))).data() as Partial<PortfolioDocument> | undefined;
+    if (!saved || !Array.isArray(saved.assets)) return;
+    const today = total(saved.assets);
+    if (!today || !isWorthSaving(saved.dailyTotals, today)) return;
+    const next = { ...saved, dailyTotals: addDay(saved.dailyTotals, today) };
+    // Holdings and undo come first.
+    if (savedSize(next) > MAX_SAVED_BYTES) return;
+    transaction.set(refOf(db, id), { dailyTotals: next.dailyTotals, updatedAt: serverTimestamp() }, { merge: true });
   });
 }
 
