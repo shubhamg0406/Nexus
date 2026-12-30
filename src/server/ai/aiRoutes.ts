@@ -1,33 +1,18 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { requireFirebaseUser } from '../auth/requireFirebaseUser.js';
+import { UserFacingError } from '../http/userFacingError.js';
 import { writeAiRun } from './aiRunStore.js';
 import { buildPortfolioSnapshot } from './contextBuilder.js';
 import { generatePortfolioAnswer } from './geminiClient.js';
 import { resolveAiApiKey } from '../user/aiCredentialsStore.js';
-import { getPersonalPortfolioByUid, getPortfolioById, isPortfolioMember } from './portfolioAccess.js';
+import { getMissingAiKeyMessage } from '../user/aiCredentialsTypes.js';
+import { getPersonalPortfolioByUid, getPortfolioById, isPortfolioMember } from '../portfolioAccess.js';
 import { validateAiChatBody } from './validation.js';
 
 function clampLatency(startedAt: number) {
   const elapsed = Date.now() - startedAt;
   return elapsed > 0 ? elapsed : 0;
-}
-
-function toSafeErrorMessage(error: unknown) {
-  if (error instanceof Error) {
-    const rawMessage = error.message || '';
-    const message = rawMessage.toLowerCase();
-    if (message.includes('ai configuration missing') || message.includes('api key is not configured')) {
-      return 'AI API key is not configured. Set one in Settings, or add an API key environment variable (e.g. GEMINI_API_KEY, OPENAI_API_KEY).';
-    }
-    if (message.includes('timeout') || message.includes('abort')) {
-      return 'AI request timed out. Please try again.';
-    }
-    if (process.env.NODE_ENV !== 'production') {
-      return rawMessage.slice(0, 300);
-    }
-  }
-  return 'Unable to process AI request right now.';
 }
 
 function normalizeForMatch(value: string) {
@@ -116,11 +101,9 @@ export function createAiRouter() {
     const startedAt = Date.now();
 
     try {
-      const aiConfig = await resolveAiApiKey(user.uid);
+      const aiConfig = await resolveAiApiKey(user);
       if (!aiConfig) {
-        return res.status(500).json({
-          error: 'AI API key is not configured. Set one in Settings, or add an API key environment variable (e.g. GEMINI_API_KEY, OPENAI_API_KEY).',
-        });
+        return res.status(400).json({ error: getMissingAiKeyMessage(user.email) });
       }
 
       let portfolio = await getPortfolioById(portfolioId);
@@ -162,13 +145,13 @@ export function createAiRouter() {
 
       await writeAiRun({
         uid: user.uid,
-        portfolioId,
+        portfolioId: portfolio.id,
         question,
         answer: result.answer,
         model: result.model,
         latencyMs,
         usage: result.usage,
-      });
+      }).catch((error) => console.error('Could not record the AI run:', error));
 
       return res.json({
         answer: result.answer,
@@ -178,7 +161,11 @@ export function createAiRouter() {
         ...(result.usage ? { usage: result.usage } : {}),
       });
     } catch (error) {
-      return res.status(500).json({ error: toSafeErrorMessage(error) });
+      if (error instanceof UserFacingError) {
+        return res.status(error.status).json({ error: error.message });
+      }
+      console.error('AI chat failed:', error);
+      return res.status(500).json({ error: 'Unable to process AI request right now.' });
     }
   });
 

@@ -14,13 +14,6 @@ const mockFetchAndBuildSummary = vi.fn();
 const mockCreateSignedState = vi.fn();
 const mockSaveOAuthState = vi.fn();
 const mockSynchronizeSplitwiseReceivable = vi.fn();
-const mockVerifyIdToken = vi.fn();
-
-vi.mock('../firebaseAdmin', () => ({
-  getFirebaseAdminAuth: () => ({
-    verifyIdToken: (...args: unknown[]) => mockVerifyIdToken(...args),
-  }),
-}));
 
 vi.mock('../auth/requireFirebaseUser', () => ({
   requireFirebaseUser: (req: any, _res: any, next: any) => {
@@ -51,10 +44,10 @@ function createAppWithRouter(client?: unknown) {
   return app;
 }
 
-describe.skip('splitwise routes', () => {
+describe('splitwise routes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockVerifyIdToken.mockResolvedValue({ uid: 'firebase-user-1' });
+    mockMarkConnectionError.mockResolvedValue(undefined);
   });
 
   it('connect returns authorize url in json mode', async () => {
@@ -64,11 +57,12 @@ describe.skip('splitwise routes', () => {
       exchangeCodeForAccessToken: vi.fn(),
     };
 
-    const response = await request(createAppWithRouter(client)).get('/api/splitwise/connect?format=json&idToken=fake');
+    const response = await request(createAppWithRouter(client)).get('/api/splitwise/connect?format=json');
 
     expect(response.status).toBe(200);
     expect(response.body.authorizeUrl).toContain('secure.splitwise.com');
     expect(mockSaveOAuthState).toHaveBeenCalled();
+    expect(response.headers['set-cookie'][0]).toMatch(/^nexus_oauth_splitwise=.*HttpOnly.*SameSite=Lax/);
   });
 
   it('handles callback success path', async () => {
@@ -90,13 +84,13 @@ describe.skip('splitwise routes', () => {
       getAuthorizeUrl: vi.fn(),
     };
 
-    const response = await request(createAppWithRouter(client)).get('/api/splitwise/callback').query({
+    const response = await request(createAppWithRouter(client)).get('/api/splitwise/callback').set('Cookie', 'nexus_oauth_splitwise=nonce-1').query({
       state: 'signed-state',
       code: 'oauth-code',
     });
 
     expect(response.status).toBe(302);
-    expect(response.headers.location).toContain('/api/splitwise/done?result=success');
+    expect(response.headers.location).toBe('./done?result=success');
     expect(client.exchangeCodeForAccessToken).toHaveBeenCalled();
     expect(mockFinalizeConnectionFromOAuth).toHaveBeenCalled();
   });
@@ -120,5 +114,52 @@ describe.skip('splitwise routes', () => {
       'firebase-user-1',
       expect.stringContaining('reconnect'),
     );
+  });
+
+  it('refuses a callback in a browser that did not start the login', async () => {
+    mockVerifySignedState.mockReturnValue({ uid: 'firebase-user-1', nonce: 'nonce-1', exp: Date.now() + 1000 });
+    const response = await request(createAppWithRouter({})).get('/api/splitwise/callback').query({
+      state: 'signed-state',
+      code: 'oauth-code',
+    });
+
+    expect(response.headers.location).toContain('result=error');
+    expect(mockConsumeOAuthState).not.toHaveBeenCalled();
+    expect(mockMarkConnectionError).not.toHaveBeenCalled();
+  });
+
+  it('keeps the login when only the first sync fails', async () => {
+    mockVerifySignedState.mockReturnValue({ uid: 'firebase-user-1', nonce: 'nonce-1', exp: Date.now() + 1000 });
+    mockConsumeOAuthState.mockResolvedValue({ uid: 'firebase-user-1', state: 'signed-state' });
+    mockSynchronizeSplitwiseReceivable.mockRejectedValue(new SplitwiseApiError('Down', 503));
+    const client = { exchangeCodeForAccessToken: vi.fn().mockResolvedValue({ accessToken: 'a' }) };
+
+    const response = await request(createAppWithRouter(client))
+      .get('/api/splitwise/callback')
+      .set('Cookie', 'nexus_oauth_splitwise=nonce-1')
+      .query({ state: 'signed-state', code: 'oauth-code' });
+
+    expect(response.headers.location).toBe('./done?result=success');
+    expect(mockMarkConnectionError).toHaveBeenCalledWith('firebase-user-1', 'Down');
+  });
+
+  it('does not let the reason in the result page run as script', async () => {
+    const response = await request(createAppWithRouter({}))
+      .get('/api/splitwise/done')
+      .query({ result: 'error', reason: '</script><script>alert(1)</script>' });
+
+    expect(response.text.match(/<script>/g)).toHaveLength(1);
+    expect(response.text.match(/<\/script>/g)).toHaveLength(1);
+  });
+
+  it.each([
+    [429, 429],
+    [503, 503],
+  ])('treats a %i from Splitwise as temporary', async (fromSplitwise, expected) => {
+    mockFetchAndBuildSummary.mockRejectedValue(new SplitwiseApiError('Busy', fromSplitwise));
+    const response = await request(createAppWithRouter({})).get('/api/splitwise/summary');
+
+    expect(response.status).toBe(expected);
+    expect(mockMarkConnectionReconnectNeeded).not.toHaveBeenCalled();
   });
 });

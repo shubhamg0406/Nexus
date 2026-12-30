@@ -1,27 +1,7 @@
+import { getFxRate } from '../lib/fx';
 import type { SplitwiseConnectionStatus, SplitwiseSummaryResponse } from '../lib/splitwiseTypes';
 import type { Asset } from './db';
 import type { PortfolioCurrency } from './portfolioHelpers';
-
-function normalizeAssetCurrency(value?: string): 'CAD' | 'INR' | 'USD' {
-  const upper = (value || '').trim().toUpperCase();
-  if (upper === 'CAD') return 'CAD';
-  if (upper === 'USD') return 'USD';
-  return 'INR';
-}
-
-function getStrictFxConversionFactor(
-  fromCurrency: Asset['currency'],
-  toCurrency: Asset['currency'],
-  rates: Record<string, number> | null,
-) {
-  if (fromCurrency === toCurrency) return 1;
-  if (!rates) return null;
-
-  const fromRate = fromCurrency === 'USD' ? 1 : rates[fromCurrency];
-  const toRate = toCurrency === 'USD' ? 1 : rates[toCurrency];
-  if (!fromRate || !toRate) return null;
-  return toRate / fromRate;
-}
 
 export function mapSplitwiseSummaryToAssets(
   status: SplitwiseConnectionStatus,
@@ -36,18 +16,18 @@ export function mapSplitwiseSummaryToAssets(
   const normalizedEntries = netBalances
     .filter((entry) => Number.isFinite(entry.amount) && Math.abs(entry.amount) > 0)
     .map((entry) => ({
-      currency: normalizeAssetCurrency(entry.currency),
+      currency: (entry.currency || '').trim().toUpperCase(),
       amount: Number(entry.amount),
     }));
   if (normalizedEntries.length === 0) return [];
 
   const converted = normalizedEntries.reduce((total, entry) => {
-    const factor = getStrictFxConversionFactor(entry.currency, primaryCurrency, rates);
+    const factor = getFxRate(entry.currency, primaryCurrency, rates);
     if (factor == null) return total;
     return total + entry.amount * factor;
   }, 0);
   const missingCurrencies = normalizedEntries
-    .filter((entry) => getStrictFxConversionFactor(entry.currency, primaryCurrency, rates) == null)
+    .filter((entry) => getFxRate(entry.currency, primaryCurrency, rates) == null)
     .map((entry) => entry.currency);
   const uniqueMissingCurrencies = Array.from(new Set(missingCurrencies));
   const splitwiseOriginalBreakdown = normalizedEntries.map((entry) => ({

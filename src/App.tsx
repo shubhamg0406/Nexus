@@ -14,6 +14,7 @@ import { SplitwiseProvider, useSplitwise } from './store/SplitwiseContext';
 import { ConnectedAccountsProvider, useConnectedAccounts } from './store/ConnectedAccountsContext';
 import { parseInitialViewFromQuery } from './lib/appNavigation';
 import { PublicHome } from './components/PublicHome';
+import { PrivacyPage } from './components/PrivacyPage';
 import { PricingPage } from './components/PricingPage';
 import { CenteredState } from './components/CenteredState';
 import { GettingStartedChecklist } from './components/GettingStartedChecklist';
@@ -422,6 +423,9 @@ function AuthenticatedApp() {
     setOwnershipChecked(false);
     setOwnershipCheckedUid(null);
     setOwnershipError(null);
+    setOnboardingChecked(false);
+    setOnboardingComplete(false);
+    setOnboardingError(null);
     if (!user) return;
 
     let cancelled = false;
@@ -482,8 +486,8 @@ function AuthenticatedApp() {
       })
       .catch((err) => {
         if (cancelled) return;
+        // Stay on the error screen: showing the setup wizard would let a returning user overwrite their setup.
         setOnboardingError(err instanceof Error ? err.message : 'Onboarding check failed');
-        setOnboardingChecked(true);
       });
 
     return () => { cancelled = true; };
@@ -666,6 +670,8 @@ export default function App() {
       </>
     );
   }
+
+  if (window.location.pathname === '/privacy') return <PrivacyPage />;
 
   return (
     <AuthProvider>

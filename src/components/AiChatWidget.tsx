@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, Loader2, Send, Settings, Sparkles, X } from 'lucide-react';
 import { sendAiChat } from '../lib/aiChat';
+import { isMissingAiKeyError } from '../lib/aiKeyError';
 
 type MessageRole = 'user' | 'assistant';
 
@@ -195,15 +196,15 @@ export function AiChatWidget({ userId, portfolioId }: { userId: string | null; p
 
               {error ? (
                 <div className={`rounded-xl border px-3 py-2 text-xs ${
-                  error.includes('API key is not configured')
+                  isMissingAiKeyError(error)
                     ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200'
                     : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/20 dark:text-rose-300'
                 }`}>
-                  {error.includes('API key is not configured') ? (
+                  {isMissingAiKeyError(error) ? (
                     <div className="flex flex-col gap-2">
-                      <span>AI API key not configured.</span>
+                      <span>{error}</span>
                       <a
-                        href="/settings?section=pricing"
+                        href="/?view=settings&section=price-providers"
                         className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-200 dark:hover:bg-amber-900/50"
                       >
                         <Settings className="h-3 w-3" />

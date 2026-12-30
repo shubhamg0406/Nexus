@@ -23,29 +23,27 @@ const PROVIDER_LABELS: Record<AiProvider, string> = {
 
 const PROVIDER_MODELS: Record<AiProvider, { label: string; value: string }[]> = {
   gemini: [
-    { label: 'Gemini 2.5 Flash (fast, good accuracy)', value: 'gemini-2.5-flash' },
-    { label: 'Gemini 2.5 Pro (best accuracy)', value: 'gemini-2.5-pro' },
-    { label: 'Gemini 2.5 Flash Lite (fastest, text-only)', value: 'gemini-2.5-flash-lite' },
+    { label: 'Gemini 3.5 Flash Lite (fast, cost-effective)', value: 'gemini-3.5-flash-lite' },
+    { label: 'Gemini 3.8 Flash (best accuracy)', value: 'gemini-3.8-flash' },
   ],
   deepseek: [
-    { label: 'DeepSeek Chat (V3, general purpose)', value: 'deepseek-chat' },
-    { label: 'DeepSeek Reasoner (R1, reasoning)', value: 'deepseek-reasoner' },
+    { label: 'DeepSeek Flash (general purpose, reads images)', value: 'deepseek-flash' },
+    { label: 'DeepSeek V4 Pro (best accuracy, text-only)', value: 'deepseek-v4-pro' },
   ],
   openai: [
-    { label: 'GPT-4o mini (fast, cost-effective)', value: 'gpt-4o-mini' },
-    { label: 'GPT-4o (best accuracy)', value: 'gpt-4o' },
+    { label: 'GPT-6 Luna', value: 'gpt-6-luna' },
   ],
   anthropic: [
-    { label: 'Claude 3.5 Haiku (fast, cost-effective)', value: 'claude-3-5-haiku-latest' },
-    { label: 'Claude 3.5 Sonnet (best accuracy)', value: 'claude-3-5-sonnet-latest' },
+    { label: 'Claude Haiku 5.5 (fast, cost-effective)', value: 'claude-haiku-5-5' },
+    { label: 'Claude Sonnet 5.6 (best accuracy)', value: 'claude-sonnet-5-6' },
   ],
 };
 
 const DEFAULT_MODEL: Record<AiProvider, string> = {
-  gemini: 'gemini-2.5-flash',
-  deepseek: 'deepseek-chat',
-  openai: 'gpt-4o-mini',
-  anthropic: 'claude-3-5-haiku-latest',
+  gemini: 'gemini-3.5-flash-lite',
+  deepseek: 'deepseek-flash',
+  openai: 'gpt-6-luna',
+  anthropic: 'claude-haiku-5-5',
 };
 
 type StatusType = 'success' | 'error' | 'info' | null;
@@ -134,7 +132,7 @@ export function AiSettingsCard() {
     setStatus({ type: null, message: '' });
     try {
       await deleteAiCredentials();
-      setSavedConfig(null);
+      setSavedConfig(await getAiCredentials().catch(() => null));
       setApiKey('');
       setShowKey(false);
       setProvider('gemini');
@@ -267,9 +265,11 @@ export function AiSettingsCard() {
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
                 <div className="flex items-center gap-2 mb-1">
                   <Info className="h-4 w-4 shrink-0" />
-                  <span className="font-medium">No API key configured</span>
+                  <span className="font-medium">{savedConfig?.serverKeyRestricted ? 'You cannot use the shared AI key' : 'No API key configured'}</span>
                 </div>
-                <p>Add your own API key below, or configure a server default key via environment variables to enable all AI features.</p>
+                <p>{savedConfig?.serverKeyRestricted
+                  ? 'The shared AI key is limited to approved people, and your email is not on the list. Add your own key above, or ask whoever runs this Nexus to add you.'
+                  : 'Add your own API key above, or configure a server default key via environment variables to enable all AI features.'}</p>
               </div>
             )}
 

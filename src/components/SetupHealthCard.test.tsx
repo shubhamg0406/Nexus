@@ -78,7 +78,7 @@ const fullStatus: SetupStatusResponse = {
 };
 
 const emptyStatus: SetupStatusResponse = {
-  mode: 'local',
+  mode: 'development',
   app: { baseUrl: '' },
   firebase: { configured: false, projectId: null },
   firebaseAdmin: {
@@ -225,7 +225,7 @@ describe('SetupHealthCard', () => {
     render(<SetupHealthCard />);
 
     await waitFor(() => {
-      expect(screen.getByText('local')).toBeTruthy();
+      expect(screen.getByText('Development')).toBeTruthy();
     });
 
     const missingBadges = screen.getAllByText('Not Available');
@@ -326,7 +326,7 @@ describe('SetupHealthCard', () => {
     render(<SetupHealthCard />);
 
     await waitFor(() => {
-      expect(screen.getByText('local')).toBeTruthy();
+      expect(screen.getByText('Development')).toBeTruthy();
     });
 
     const verifyAllButtons = screen.queryAllByText('Verify All');
@@ -468,7 +468,7 @@ describe('SetupHealthCard', () => {
     render(<SetupHealthCard />);
 
     await waitFor(() => {
-      expect(screen.getByText('local')).toBeTruthy();
+      expect(screen.getByText('Development')).toBeTruthy();
     });
 
     const body = document.body.textContent || '';

@@ -1,22 +1,17 @@
 import { Asset } from '../store/db';
+import { getFxRate } from './fx';
 
 export type DisplayCurrency = 'CAD' | 'INR' | 'USD';
 
+/** NaN when a needed rate is missing: adding rupees or US dollars up as if they were CAD gives a wrong total. */
 export function convertAmount(
   amount: number,
   fromCurrency: string,
   toCurrency: DisplayCurrency,
   rates: Record<string, number> | null,
 ) {
-  if (fromCurrency === toCurrency) return amount;
-  if (!rates) return amount;
-
-  const fromRate = fromCurrency === 'USD' ? 1 : rates[fromCurrency];
-  const toRate = toCurrency === 'USD' ? 1 : rates[toCurrency];
-  if (!fromRate || !toRate) return amount;
-
-  const amountInUsd = amount / fromRate;
-  return amountInUsd * toRate;
+  if (amount === 0) return 0;
+  return amount * (getFxRate(fromCurrency, toCurrency, rates) ?? NaN);
 }
 
 export function getOriginalDisplayCurrency(asset: Asset): DisplayCurrency {
@@ -130,6 +125,7 @@ export function getAssetXirr(
 }
 
 export function formatCurrency(value: number, currency: DisplayCurrency) {
+  if (!Number.isFinite(value)) return '—';
   return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {
     style: 'currency',
     currency,

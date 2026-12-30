@@ -20,6 +20,8 @@ export type AiCredentialsResponse = {
   model: string | null;
   apiKeyLast4: string | null;
   source: 'user' | 'server-default' | 'none';
+  /** The server has a key, but this person is not on its list. */
+  serverKeyRestricted?: boolean;
   defaultUsageCap: string | null;
 };
 
@@ -39,21 +41,19 @@ export type AiTestResult = {
 
 export const AI_PROVIDER_MODELS: Record<AiProvider, { label: string; value: string }[]> = {
   gemini: [
-    { label: 'Gemini 2.5 Flash (fast, good accuracy)', value: 'gemini-2.5-flash' },
-    { label: 'Gemini 2.5 Pro (best accuracy)', value: 'gemini-2.5-pro' },
-    { label: 'Gemini 2.5 Flash Lite (fastest, text-only)', value: 'gemini-2.5-flash-lite' },
+    { label: 'Gemini 3.5 Flash Lite (fast, cost-effective)', value: 'gemini-3.5-flash-lite' },
+    { label: 'Gemini 3.8 Flash (best accuracy)', value: 'gemini-3.8-flash' },
   ],
   deepseek: [
-    { label: 'DeepSeek Chat (V3, general purpose)', value: 'deepseek-chat' },
-    { label: 'DeepSeek Reasoner (R1, reasoning)', value: 'deepseek-reasoner' },
+    { label: 'DeepSeek Flash (general purpose, reads images)', value: 'deepseek-flash' },
+    { label: 'DeepSeek V4 Pro (best accuracy, text-only)', value: 'deepseek-v4-pro' },
   ],
   openai: [
-    { label: 'GPT-4o mini (fast, cost-effective)', value: 'gpt-4o-mini' },
-    { label: 'GPT-4o (best accuracy)', value: 'gpt-4o' },
+    { label: 'GPT-6 Luna', value: 'gpt-6-luna' },
   ],
   anthropic: [
-    { label: 'Claude 3.5 Haiku (fast, cost-effective)', value: 'claude-3-5-haiku-latest' },
-    { label: 'Claude 3.5 Sonnet (best accuracy)', value: 'claude-3-5-sonnet-latest' },
+    { label: 'Claude Haiku 5.5 (fast, cost-effective)', value: 'claude-haiku-5-5' },
+    { label: 'Claude Sonnet 5.6 (best accuracy)', value: 'claude-sonnet-5-6' },
   ],
 };
 
@@ -65,11 +65,27 @@ export const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
 };
 
 export const AI_PROVIDER_DEFAULT_MODEL: Record<AiProvider, string> = {
-  gemini: 'gemini-2.5-flash',
-  deepseek: 'deepseek-chat',
-  openai: 'gpt-4o-mini',
-  anthropic: 'claude-3-5-haiku-latest',
+  gemini: 'gemini-3.5-flash-lite',
+  deepseek: 'deepseek-flash',
+  openai: 'gpt-6-luna',
+  anthropic: 'claude-haiku-5-5',
 };
+
+/** Models saved by earlier versions that the providers have retired or are about to. */
+const REPLACED_MODELS: Record<string, string> = {
+  'gemini-2.5-flash': 'gemini-3.5-flash-lite',
+  'gemini-2.5-pro': 'gemini-3.8-flash',
+  'deepseek-chat': 'deepseek-flash',
+  'deepseek-reasoner': 'deepseek-v4-pro',
+  'gpt-4o-mini': 'gpt-6-luna',
+  'gpt-4o': 'gpt-6-luna',
+  'claude-3-5-haiku-latest': 'claude-haiku-5-5',
+  'claude-3-5-sonnet-latest': 'claude-sonnet-5-6',
+};
+
+export function toCurrentModel(model: string): string {
+  return REPLACED_MODELS[model] ?? model;
+}
 
 export const AI_CREDENTIALS_COLLECTION = 'user_ai_credentials';
 
@@ -114,7 +130,7 @@ export function validateApiKey(provider: AiProvider, apiKey: string): string | n
 
 export function isVisionCapable(provider: AiProvider, model: string): boolean {
   if (provider === 'gemini') return true;
-  if (provider === 'deepseek') return model === 'deepseek-chat';
+  if (provider === 'deepseek') return model === 'deepseek-flash';
   if (provider === 'openai') return true;
   if (provider === 'anthropic') return true;
   return false;
@@ -132,7 +148,27 @@ export function getServerDefaultProvider(): AiProvider {
 }
 
 export function getServerDefaultModel(): string {
-  return (process.env.NEXUS_AI_MODEL || AI_PROVIDER_DEFAULT_MODEL[getServerDefaultProvider()]).trim();
+  return toCurrentModel((process.env.NEXUS_AI_MODEL || AI_PROVIDER_DEFAULT_MODEL[getServerDefaultProvider()]).trim());
+}
+
+/**
+ * The operator pays for the server's own AI key, and anyone can sign up, so it is only used for the
+ * emails listed in NEXUS_AI_SERVER_KEY_EMAILS (or everyone, with `*`, on a private server).
+ */
+export function mayUseServerAiKey(email?: string): boolean {
+  const allowed = (process.env.NEXUS_AI_SERVER_KEY_EMAILS || '').split(',').map((entry) => entry.trim().toLowerCase());
+  return allowed.includes('*') || Boolean(email && allowed.includes(email.trim().toLowerCase()));
+}
+
+export function isServerAiKeyRestrictedFor(email?: string): boolean {
+  return Boolean(getServerDefaultApiKey()) && !mayUseServerAiKey(email);
+}
+
+/** What to tell someone who has no usable AI key. */
+export function getMissingAiKeyMessage(email?: string): string {
+  return isServerAiKeyRestrictedFor(email)
+    ? 'The shared AI key is limited to approved people, and your email is not on the list. Add your own key in Settings, or ask whoever runs this Nexus to add you.'
+    : 'AI API key is not configured. Add your own key in Settings.';
 }
 
 export function getServerDefaultApiKey(): string | null {

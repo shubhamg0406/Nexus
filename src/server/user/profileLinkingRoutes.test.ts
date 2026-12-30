@@ -13,6 +13,12 @@ vi.mock('../firebaseAdmin.js', () => ({
   }),
 }));
 
+const mockGetPortfolioById = vi.fn();
+vi.mock('../portfolioAccess.js', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../portfolioAccess.js')>(),
+  getPortfolioById: (...args: unknown[]) => mockGetPortfolioById(...args),
+}));
+
 vi.mock('./profileLinkingStore.js', () => ({
   getMemberProfiles: (...args: unknown[]) => mockGetMemberProfiles(...args),
   linkProfileToMember: (...args: unknown[]) => mockLinkProfileToMember(...args),
@@ -31,12 +37,36 @@ function makeApp() {
 describe('/api/user/members', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockVerifyIdToken.mockResolvedValue({ uid: 'uid-1', email: 'user@example.com' });
+    mockVerifyIdToken.mockResolvedValue({ uid: 'uid-1', email: 'user@example.com', email_verified: true });
+    mockGetPortfolioById.mockResolvedValue({ id: 'portfolio-1', memberEmails: ['user@example.com'] });
   });
 
   it('requires authentication', async () => {
     const response = await request(makeApp()).get('/api/user/members/portfolio-1/profiles');
     expect(response.status).toBe(401);
+  });
+
+  it.each([
+    ['get', '/api/user/members/portfolio-1/profiles'],
+    ['put', '/api/user/members/portfolio-1/link'],
+    ['delete', '/api/user/members/portfolio-1/link'],
+  ] as const)('refuses %s for people outside the portfolio', async (method, url) => {
+    mockGetPortfolioById.mockResolvedValue({ id: 'portfolio-1', memberEmails: ['someone@example.com'] });
+    const response = await request(makeApp())[method](url)
+      .set('Authorization', 'Bearer token')
+      .send({ memberEmail: 'someone@example.com' });
+    expect(response.status).toBe(403);
+    expect(mockGetMemberProfiles).not.toHaveBeenCalled();
+    expect(mockLinkProfileToMember).not.toHaveBeenCalled();
+    expect(mockUnlinkProfileFromMember).not.toHaveBeenCalled();
+  });
+
+  it('refuses a member email that the account has not verified', async () => {
+    mockVerifyIdToken.mockResolvedValue({ uid: 'uid-1', email: 'user@example.com', email_verified: false });
+    const response = await request(makeApp())
+      .get('/api/user/members/portfolio-1/profiles')
+      .set('Authorization', 'Bearer token');
+    expect(response.status).toBe(403);
   });
 
   describe('GET /:portfolioId/profiles', () => {

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import multer from 'multer';
 import { requireFirebaseUser } from '../../auth/requireFirebaseUser.js';
+import { UserFacingError } from '../../http/userFacingError.js';
 import { smartParseCasPdf } from './casParserClient.js';
 
 type NormalizedMutualFundHolding = {
@@ -58,7 +59,7 @@ export function createCasRouter() {
         cb(null, true);
         return;
       }
-      cb(new Error('Please upload a PDF file.'));
+      cb(new UserFacingError('Please upload a PDF file.', 415));
     },
   });
 

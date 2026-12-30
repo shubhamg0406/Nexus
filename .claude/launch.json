@@ -4,7 +4,31 @@
     {
       "name": "nexus-portfolio",
       "runtimeExecutable": "/opt/homebrew/bin/node",
-      "runtimeArgs": ["node_modules/.bin/vite", "--host", "0.0.0.0", "--port", "6868", "--strictPort"],
+      "runtimeArgs": [
+        "node_modules/.bin/vite",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "6868",
+        "--strictPort"
+      ],
+      "port": 6868
+    },
+    {
+      "name": "nexus-mock",
+      "runtimeExecutable": "/opt/homebrew/opt/node@22/bin/npm",
+      "runtimeArgs": [
+        "run",
+        "dev:mock"
+      ],
+      "port": 6868
+    },
+    {
+      "name": "nexus-build",
+      "runtimeExecutable": "/opt/homebrew/opt/node@22/bin/npm",
+      "runtimeArgs": [
+        "start"
+      ],
       "port": 6868
     }
   ]

@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from '../../lib/fetchWithTimeout.js';
+
 export type SplitwiseTokenPair = {
   accessToken: string;
   refreshToken?: string;
@@ -101,6 +103,14 @@ function normalizeScope(rawScope: string | undefined) {
     .filter(Boolean);
 }
 
+async function send(url: string, init: RequestInit) {
+  try {
+    return await fetchWithTimeout(url, init);
+  } catch {
+    throw new SplitwiseApiError('Splitwise could not be reached.', 503);
+  }
+}
+
 export function getSplitwiseConfigFromEnv(): SplitwiseClientConfig {
   return {
     clientId: requireConfig(process.env.SPLITWISE_CLIENT_ID, 'SPLITWISE_CLIENT_ID'),
@@ -162,18 +172,21 @@ export class SplitwiseClient {
       headers['Content-Type'] = 'application/x-www-form-urlencoded';
     }
 
-    const response = await fetch(requestUrl.toString(), {
-      method,
-      headers,
-      body,
-    });
-
-    const text = await response.text();
+    const response = await send(requestUrl.toString(), { method, headers, body });
     if (!response.ok) {
       throw new SplitwiseApiError(`Splitwise API request failed (${response.status})`, response.status);
     }
 
-    return (text ? JSON.parse(text) : {}) as T;
+    const payload = await response.json().catch(() => null) as { errors?: unknown; success?: boolean } | null;
+    if (!payload || typeof payload !== 'object') {
+      throw new SplitwiseApiError('Splitwise returned an unreadable response.', 502);
+    }
+    // Splitwise can report a failure in a 200 response.
+    const hasErrors = payload.errors != null && typeof payload.errors === 'object' && Object.keys(payload.errors).length > 0;
+    if (hasErrors || payload.success === false) {
+      throw new SplitwiseApiError('Splitwise rejected the request.', 422);
+    }
+    return payload as T;
   }
 
   getAuthorizeUrl(state: string) {
@@ -186,7 +199,7 @@ export class SplitwiseClient {
   }
 
   async exchangeCodeForAccessToken(code: string): Promise<SplitwiseTokenPair> {
-    const response = await fetch(this.config.oauthTokenUrl, {
+    const response = await send(this.config.oauthTokenUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',

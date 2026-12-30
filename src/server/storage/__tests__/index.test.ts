@@ -25,4 +25,10 @@ describe('Storage adapter selection', () => {
     await expect(adapter.ping()).resolves.toBe(true);
     await closeStorage();
   });
+
+  it('rejects an unknown driver instead of quietly using Firebase', async () => {
+    process.env.NEXUS_STORAGE_DRIVER = 'postgress';
+    const { getStorageAdapterAsync } = await import('../index');
+    await expect(getStorageAdapterAsync()).rejects.toThrow(/Unknown NEXUS_STORAGE_DRIVER/);
+  });
 });

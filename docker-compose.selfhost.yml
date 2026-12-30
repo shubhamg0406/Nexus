@@ -1,35 +1,22 @@
-# Docker Compose override for self-hosted mode with optional Postgres.
-# Usage:
-#   export NEXUS_STORAGE_DRIVER=postgres
-#   docker compose -f docker-compose.yml -f docker-compose.selfhost.yml up -d
-#
-# For SQLite (no additional service needed):
-#   export NEXUS_STORAGE_DRIVER=sqlite
-#   docker compose up -d
-#
-# For Firebase (default, unchanged):
-#   docker compose up -d
-
-version: "3.9"
+# Adds a Postgres database for the server records.
+#   Set POSTGRES_PASSWORD in .env (letters and digits only, it becomes part of a URL), then:
+#   docker compose -f docker-compose.yml -f docker-compose.selfhost.yml up --build -d
 
 services:
   nexus:
     environment:
-      - NEXUS_STORAGE_DRIVER=${NEXUS_STORAGE_DRIVER:-firebase}
-      - DATABASE_URL=${DATABASE_URL:-postgres://nexus:nexus@postgres:5432/nexus}
-      - SQLITE_PATH=${SQLITE_PATH:-/data/nexus.db}
-    volumes:
-      - nexus-data:/data
+      NEXUS_STORAGE_DRIVER: postgres
+      DATABASE_URL: postgres://nexus:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/nexus
+    depends_on:
+      postgres:
+        condition: service_healthy
 
   postgres:
     image: postgres:16-alpine
-    container_name: nexus-postgres
     environment:
       POSTGRES_USER: nexus
-      POSTGRES_PASSWORD: nexus
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: nexus
-    ports:
-      - "5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -37,10 +24,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    profiles:
-      - postgres
     restart: unless-stopped
 
 volumes:
-  nexus-data:
   postgres-data:

@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import Papa from 'papaparse';
 import { usePortfolio } from '../store/PortfolioContext';
 import { Button } from './ui/button';
+import { HouseholdPendingNote } from './HouseholdPendingNote';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from './ui/card';
 import { Cloud, Download, Edit3, Upload, Trash2, Users, PieChart, TrendingUp, Plus, RefreshCw, UserPlus, Shield, UserX, Link2, Unlink2, ScanLine, Camera, Globe2, RotateCw, FileJson, FlaskConical, Wand2, AlertTriangle } from 'lucide-react';
 import {
@@ -2504,7 +2505,8 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                   </p>
                   <ul className="list-disc pl-5 text-sm text-red-700 dark:text-red-300 space-y-1">
                     <li>Remove all portfolio data, connected accounts, and API credentials from our servers</li>
-                    <li>Remove you from any shared portfolios</li>
+                    <li>Delete your personal portfolio, also for anyone you invited to it</li>
+                    <li>Remove you from any other shared portfolio; if you are its only owner, another member becomes the owner</li>
                     <li>Delete your Firebase Auth account (you will need a new account to use Nexus again)</li>
                     <li>Reset all local browser preferences and setup choices</li>
                   </ul>
@@ -2613,14 +2615,14 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                           ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
                           : upstox?.status === 'syncing' || upstox?.status === 'connecting'
                             ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/40 dark:text-sky-200'
-                            : upstox?.status === 'revoked'
+                            : upstox?.status === 'revoked' || upstox?.status === 'reconnect_needed'
                               ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
                               : upstox?.status === 'error'
                                 ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200'
                                 : 'bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300'
                       }`}>
                         <Cloud className={`h-3 w-3 ${upstox?.status === 'connected' ? 'text-emerald-600' : ''}`} />
-                        {upstox?.status || 'disconnected'}
+                        {(upstox?.status || 'disconnected').replace('_', ' ')}
                       </span>
                       {upstox?.status === 'connected' && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-950/30 dark:text-sky-300">
@@ -2638,7 +2640,9 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                       <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
                         {upstox?.status === 'connected'
                           ? `${upstox.displayName || 'Upstox account'} is connected. Holdings and positions are synced as read-only cloud snapshots.`
-                          : 'Connect Upstox to sync holdings and positions into your cloud-backed Nexus account. Nexus redirects you to Upstox for secure login/consent.'}
+                          : upstox?.status === 'reconnect_needed'
+                            ? 'Upstox ends every session at 3:30 AM India time. Your last synced holdings stay in your totals until you reconnect.'
+                            : 'Connect Upstox to sync holdings and positions into your cloud-backed Nexus account. Nexus redirects you to Upstox for secure login/consent.'}
                       </p>
                     </div>
 
@@ -2658,9 +2662,9 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                   </div>
 
                   <div className="flex flex-wrap gap-2">
-                    {!upstox || upstox.status === 'disconnected' || upstox.status === 'error' || upstox.status === 'revoked' ? (
+                    {!upstox || upstox.status === 'disconnected' || upstox.status === 'error' || upstox.status === 'revoked' || upstox.status === 'reconnect_needed' ? (
                       <Button onClick={connectUpstox} disabled={connectedAccountsLoading} className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]">
-                        Connect Upstox
+                        {upstox?.status === 'reconnect_needed' ? 'Reconnect Upstox' : 'Connect Upstox'}
                       </Button>
                     ) : null}
 
@@ -2805,6 +2809,8 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                       <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200">
                         This member has not logged into Nexus yet. Ask them to sign in once to activate personal integration setup.
                       </div>
+                    ) : !selectedMemberIsSelf && !selectedSharedIntegration ? (
+                      <HouseholdPendingNote emails={[selectedIntegrationMember.label]} />
                     ) : (
                       <>
                         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -2918,7 +2924,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                               : 'bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300'
                       }`}>
                         <Cloud className={`h-3 w-3 ${splitwiseStatus === 'connected' ? 'text-emerald-600' : ''}`} />
-                        {splitwiseStatus}
+                        {splitwiseStatus.replace('_', ' ')}
                       </span>
                       {splitwiseStatus === 'connected' && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-950/30 dark:text-sky-300">

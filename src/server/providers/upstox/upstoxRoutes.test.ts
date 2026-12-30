@@ -14,7 +14,7 @@ vi.mock('./upstoxService', () => ({
     const search = new URLSearchParams({ view: 'settings', section: 'integrations', ...params });
     return `/?${search.toString()}`;
   }),
-  buildUpstoxAuthorizeUrl: vi.fn(async () => 'https://api-v2.upstox.com/dialog'),
+  buildUpstoxAuthorizeUrl: vi.fn(async () => ({ authorizeUrl: 'https://api-v2.upstox.com/dialog', nonce: 'nonce-1' })),
   completeUpstoxCallback: vi.fn(async () => ({})),
   disconnectUpstox: vi.fn(async () => ({ success: true, deactivatedHoldings: 0 })),
   getUpstoxStatus: vi.fn(async () => ({ provider: 'upstox', status: 'disconnected', displayName: 'Upstox', accounts: [], holdingsSummary: { totalMarketValueByCurrency: [], totalHoldingsCount: 0, totalPositionsCount: 0 } })),
@@ -38,7 +38,8 @@ describe('upstoxRoutes', () => {
     const app = express();
     app.use('/api/connections/upstox', createUpstoxRouter());
 
-    const response = await request(app).get('/api/connections/upstox/callback?state=state&code=code');
+    const response = await request(app).get('/api/connections/upstox/callback?state=state&code=code')
+      .set('Cookie', 'nexus_oauth_upstox=nonce-1');
     expect(response.status).toBe(302);
     expect(response.headers.location).toContain('upstox=success');
   });
@@ -52,12 +53,43 @@ describe('upstoxRoutes', () => {
     const app = express();
     app.use('/api/connections/upstox', createUpstoxRouter());
 
-    const response = await request(app).get('/api/connections/upstox/callback?state=state&code=code');
+    const response = await request(app).get('/api/connections/upstox/callback?state=state&code=code')
+      .set('Cookie', 'nexus_oauth_upstox=nonce-1');
 
     expect(response.status).toBe(302);
     expect(response.headers.location).toContain('upstox=error');
     expect(vi.mocked(updateExternalConnectionStatus)).toHaveBeenCalledWith('uid-1', 'upstox', 'error', {
       lastError: 'Callback failed',
     });
+  });
+
+  it('accepts a callback only in the browser that started the login', async () => {
+    const { completeUpstoxCallback } = await import('./upstoxService.js');
+    const { updateExternalConnectionStatus } = await import('../../connections/connectionStore.js');
+    const { createUpstoxRouter } = await import('./upstoxRoutes.js');
+    const app = express();
+    app.use('/api/connections/upstox', createUpstoxRouter());
+
+    const connect = await request(app).get('/api/connections/upstox/connect');
+    expect(connect.headers['set-cookie'][0]).toMatch(/^nexus_oauth_upstox=nonce-1;.*HttpOnly.*SameSite=Lax/);
+
+    const callback = await request(app).get('/api/connections/upstox/callback?state=state&code=code');
+    expect(callback.headers.location).toContain('upstox=error');
+    expect(vi.mocked(completeUpstoxCallback)).not.toHaveBeenCalled();
+    expect(vi.mocked(updateExternalConnectionStatus)).not.toHaveBeenCalled();
+  });
+
+  it('changes only the override fields in the request, and clears emptied ones', async () => {
+    const { saveUpstoxHoldingOverride } = await import('./upstoxService.js');
+    const { createUpstoxRouter } = await import('./upstoxRoutes.js');
+    const app = express();
+    app.use(express.json());
+    app.use('/api/connections/upstox', createUpstoxRouter());
+
+    await request(app).post('/api/connections/upstox/overrides/h1').send({ hidden: true, notes: ' ' });
+
+    const patch = vi.mocked(saveUpstoxHoldingOverride).mock.calls[0][2];
+    expect(Object.keys(patch).sort()).toEqual(['hidden', 'notes']);
+    expect(patch).toEqual({ hidden: true, notes: undefined });
   });
 });

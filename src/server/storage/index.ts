@@ -1,47 +1,54 @@
 import type { StorageAdapter, StorageDriver } from './adapter.js';
 import { createFirebaseAdapter } from './firebaseAdapter.js';
 
+const DRIVERS: readonly StorageDriver[] = ['firebase', 'sqlite', 'postgres'];
+
 let _adapter: StorageAdapter | null = null;
-let _driver: StorageDriver = 'firebase';
+let _pending: Promise<StorageAdapter> | null = null;
+
+export function getStorageDriver(): StorageDriver {
+  const value = (process.env.NEXUS_STORAGE_DRIVER || 'firebase').trim().toLowerCase();
+  if (!DRIVERS.includes(value as StorageDriver)) {
+    throw new Error(`Unknown NEXUS_STORAGE_DRIVER '${value}'. Use one of: ${DRIVERS.join(', ')}.`);
+  }
+  return value as StorageDriver;
+}
+
+async function createAdapter(): Promise<StorageAdapter> {
+  switch (getStorageDriver()) {
+    case 'sqlite': {
+      const { createSqliteAdapter } = await import('./sqliteAdapter.js');
+      return createSqliteAdapter(process.env.SQLITE_PATH?.trim() || './data/nexus.db');
+    }
+    case 'postgres': {
+      const databaseUrl = process.env.DATABASE_URL?.trim();
+      if (!databaseUrl) {
+        throw new Error('DATABASE_URL is required when NEXUS_STORAGE_DRIVER=postgres');
+      }
+      const { createPostgresAdapter } = await import('./postgresAdapter.js');
+      return createPostgresAdapter(databaseUrl);
+    }
+    default:
+      return createFirebaseAdapter();
+  }
+}
 
 export async function getStorageAdapterAsync(): Promise<StorageAdapter> {
   if (_adapter) return _adapter;
-
-  const driver = (process.env.NEXUS_STORAGE_DRIVER || 'firebase').trim().toLowerCase() as StorageDriver;
-  _driver = driver;
-
-  switch (driver) {
-    case 'sqlite': {
-      const { createSqliteAdapter } = await import('./sqliteAdapter.js');
-      const dbPath = process.env.SQLITE_PATH || './data/nexus.db';
-      _adapter = createSqliteAdapter(dbPath);
-      break;
-    }
-    case 'postgres': {
-      const { createPostgresAdapter } = await import('./postgresAdapter.js');
-      const dbUrl = process.env.DATABASE_URL;
-      if (!dbUrl) {
-        throw new Error('DATABASE_URL is required when NEXUS_STORAGE_DRIVER=postgres');
-      }
-      _adapter = createPostgresAdapter(dbUrl);
-      break;
-    }
-    default: {
-      _adapter = createFirebaseAdapter();
-      break;
-    }
+  _pending ??= createAdapter();
+  try {
+    _adapter = await _pending;
+    return _adapter;
+  } finally {
+    _pending = null;
   }
-
-  return _adapter;
 }
 
 export function getStorageAdapter(): StorageAdapter {
   if (_adapter) return _adapter;
 
-  const driver = (process.env.NEXUS_STORAGE_DRIVER || 'firebase').trim().toLowerCase() as StorageDriver;
-  _driver = driver;
-
-  if (driver === 'sqlite' || driver === 'postgres') {
+  const driver = getStorageDriver();
+  if (driver !== 'firebase') {
     throw new Error(
       `Storage driver '${driver}' requires async initialization. Use getStorageAdapterAsync() instead.`,
     );
@@ -51,15 +58,10 @@ export function getStorageAdapter(): StorageAdapter {
   return _adapter;
 }
 
-export function getStorageDriver(): StorageDriver {
-  return _driver;
-}
-
 export async function closeStorage(): Promise<void> {
-  if (_adapter) {
-    await _adapter.close();
-    _adapter = null;
-  }
+  const adapter = _adapter;
+  _adapter = null;
+  await adapter?.close();
 }
 
 export { type StorageAdapter, type StorageDriver } from './adapter.js';

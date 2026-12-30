@@ -1,6 +1,7 @@
 import { Router } from 'express';
-import type { Request, Response } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { requireFirebaseUser } from '../auth/requireFirebaseUser.js';
+import { getPortfolioById, isPortfolioMember } from '../portfolioAccess.js';
 import {
   getMemberProfiles,
   linkProfileToMember,
@@ -17,7 +18,19 @@ const VALID_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function createProfileLinkingRouter() {
   const router = Router();
 
-  router.get('/:portfolioId/profiles', requireFirebaseUser, async (req: Request, res: Response) => {
+  router.use('/:portfolioId', requireFirebaseUser, async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const portfolio = await getPortfolioById(req.params.portfolioId);
+      if (!portfolio || !isPortfolioMember(portfolio, req.user!)) {
+        return res.status(403).json({ error: 'Forbidden' });
+      }
+      return next();
+    } catch (error) {
+      return res.status(500).json({ error: safeError(error) });
+    }
+  });
+
+  router.get('/:portfolioId/profiles', async (req: Request, res: Response) => {
     const { portfolioId } = req.params;
     if (!portfolioId) {
       return res.status(400).json({ error: 'portfolioId is required' });
@@ -37,7 +50,7 @@ export function createProfileLinkingRouter() {
     }
   });
 
-  router.put('/:portfolioId/link', requireFirebaseUser, async (req: Request, res: Response) => {
+  router.put('/:portfolioId/link', async (req: Request, res: Response) => {
     const user = req.user!;
     const { portfolioId } = req.params;
     const { memberEmail, displayName, avatarUrl } = req.body as {
@@ -50,7 +63,7 @@ export function createProfileLinkingRouter() {
       return res.status(400).json({ error: 'portfolioId is required' });
     }
 
-    if (!memberEmail || !VALID_EMAIL_RE.test(memberEmail)) {
+    if (typeof memberEmail !== 'string' || memberEmail.length > 320 || !VALID_EMAIL_RE.test(memberEmail)) {
       return res.status(400).json({ error: 'A valid memberEmail is required' });
     }
 
@@ -76,7 +89,7 @@ export function createProfileLinkingRouter() {
     }
   });
 
-  router.delete('/:portfolioId/link', requireFirebaseUser, async (req: Request, res: Response) => {
+  router.delete('/:portfolioId/link', async (req: Request, res: Response) => {
     const { portfolioId } = req.params;
     const { memberEmail } = req.body as { memberEmail?: string };
 

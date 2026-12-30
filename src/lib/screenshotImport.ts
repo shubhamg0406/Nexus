@@ -1,4 +1,5 @@
 import { auth } from './firebase';
+import { assertUploadSize, shrinkImage } from './uploadLimits';
 import { assertHostedMode } from './workspaceGuard';
 import type { ExtractedAsset } from '../server/providers/screenshot/screenshotRoutes.js';
 
@@ -58,24 +59,30 @@ export async function extractAssetsFromScreenshots(
 ): Promise<ScreenshotImportResponse> {
   const token = await requireAuthToken();
 
-  onProgress?.({ status: 'uploading', message: `Uploading ${files.length} file(s)...`, totalFiles: files.length, currentFile: 0 });
+  const result: ScreenshotImportResponse = { candidates: [], errors: [] };
 
-  const form = new FormData();
-  for (const file of files) {
-    form.append('screenshots', file, file.name);
+  // One request per file: together they could exceed the host's upload and time limits.
+  for (const [index, original] of files.entries()) {
+    onProgress?.({ status: 'processing', message: `Reading file ${index + 1} of ${files.length}...`, totalFiles: files.length, currentFile: index + 1 });
+    try {
+      const file = await shrinkImage(original);
+      assertUploadSize(file);
+      const form = new FormData();
+      form.append('screenshots', file, file.name);
+      const response = await fetch('/api/connections/screenshot/import', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: form,
+      });
+      const part = await parseJsonResponse<ScreenshotImportResponse>(response);
+      result.candidates.push(...part.candidates);
+      result.errors.push(...part.errors);
+    } catch (error) {
+      // With a single file there is nothing else to show, so the caller handles the error.
+      if (files.length === 1) throw error;
+      result.errors.push(`File "${original.name}": ${error instanceof Error ? error.message : 'could not be processed.'}`);
+    }
   }
-
-  onProgress?.({ status: 'processing', message: 'AI is analyzing screenshots...', totalFiles: files.length, currentFile: files.length });
-
-  const response = await fetch('/api/connections/screenshot/import', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-    body: form,
-  });
-
-  const result = await parseJsonResponse<ScreenshotImportResponse>(response);
 
   onProgress?.({ status: 'done', message: `Extracted ${result.candidates.length} asset(s) from ${files.length} file(s).` });
 

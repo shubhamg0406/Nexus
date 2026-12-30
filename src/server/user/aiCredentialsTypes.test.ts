@@ -140,19 +140,19 @@ describe('validateApiKey', () => {
 
 describe('AI_PROVIDER_DEFAULT_MODEL', () => {
   it('has a default model for gemini', () => {
-    expect(AI_PROVIDER_DEFAULT_MODEL.gemini).toBe('gemini-2.5-flash');
+    expect(AI_PROVIDER_DEFAULT_MODEL.gemini).toBe('gemini-3.5-flash-lite');
   });
 
   it('has a default model for deepseek', () => {
-    expect(AI_PROVIDER_DEFAULT_MODEL.deepseek).toBe('deepseek-chat');
+    expect(AI_PROVIDER_DEFAULT_MODEL.deepseek).toBe('deepseek-flash');
   });
 
   it('has a default model for openai', () => {
-    expect(AI_PROVIDER_DEFAULT_MODEL.openai).toBe('gpt-4o-mini');
+    expect(AI_PROVIDER_DEFAULT_MODEL.openai).toBe('gpt-6-luna');
   });
 
   it('has a default model for anthropic', () => {
-    expect(AI_PROVIDER_DEFAULT_MODEL.anthropic).toBe('claude-3-5-haiku-latest');
+    expect(AI_PROVIDER_DEFAULT_MODEL.anthropic).toBe('claude-haiku-5-5');
   });
 });
 
@@ -162,12 +162,12 @@ describe('isVisionCapable', () => {
     expect(isVisionCapable('gemini', 'gemini-2.5-pro')).toBe(true);
   });
 
-  it('deepseek-chat is vision capable', () => {
-    expect(isVisionCapable('deepseek', 'deepseek-chat')).toBe(true);
+  it('deepseek-flash is vision capable', () => {
+    expect(isVisionCapable('deepseek', 'deepseek-flash')).toBe(true);
   });
 
-  it('deepseek-reasoner is not vision capable', () => {
-    expect(isVisionCapable('deepseek', 'deepseek-reasoner')).toBe(false);
+  it('deepseek-v4-pro is not vision capable', () => {
+    expect(isVisionCapable('deepseek', 'deepseek-v4-pro')).toBe(false);
   });
 
   it('openai models are vision capable', () => {

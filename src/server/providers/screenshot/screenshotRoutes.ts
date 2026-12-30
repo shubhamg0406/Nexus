@@ -3,9 +3,9 @@ import type { Request, Response } from 'express';
 import multer from 'multer';
 import { requireFirebaseUser } from '../../auth/requireFirebaseUser.js';
 import { resolveAiApiKey } from '../../user/aiCredentialsStore.js';
-import type { AiProviderConfig } from '../../ai/geminiClient.js';
-import type { AiProvider } from '../../user/aiCredentialsTypes.js';
-import { isVisionCapable } from '../../user/aiCredentialsTypes.js';
+import { askAi, type AiProviderConfig } from '../../ai/providerClient.js';
+import { UserFacingError } from '../../http/userFacingError.js';
+import { getMissingAiKeyMessage, isVisionCapable } from '../../user/aiCredentialsTypes.js';
 
 export type ExtractedAsset = {
   name: string;
@@ -28,8 +28,9 @@ type ExtractResponse = {
 };
 
 function safeError(error: unknown): string {
-  if (error instanceof Error) return error.message.slice(0, 500);
-  return 'Unknown error';
+  if (error instanceof UserFacingError) return error.message;
+  console.error('Screenshot import failed:', error);
+  return 'This file could not be processed.';
 }
 
 function buildExtractionPrompt(): string {
@@ -60,272 +61,20 @@ function buildExtractionPrompt(): string {
   ].join('\n');
 }
 
-type GeminiOcrResponse = {
-  candidates?: Array<{
-    content?: {
-      parts?: Array<{ text?: string }>;
-    };
-  }>;
-  error?: { message?: string };
-};
-
-type OpenAiOcrResponse = {
-  choices?: Array<{
-    message?: { content?: string };
-  }>;
-  error?: { message?: string };
-};
-
-type AnthropicOcrResponse = {
-  content?: Array<{
-    text?: string;
-  }>;
-  error?: { message?: string; error?: { message: string } };
-};
-
-function extractTextFromGeminiResponse(response: GeminiOcrResponse): string {
-  const candidates = Array.isArray(response.candidates) ? response.candidates : [];
-  for (const candidate of candidates) {
-    const parts = candidate?.content?.parts;
-    if (!Array.isArray(parts)) continue;
-    const text = parts
-      .map((part) => (typeof part?.text === 'string' ? part.text : ''))
-      .join('')
-      .trim();
-    if (text) return text;
-  }
-  return '';
-}
-
-async function callGeminiOcr(
-  config: AiProviderConfig,
-  imageBase64: string,
-  mimeType: string,
-  prompt: string,
-): Promise<string> {
-  const { model, apiKey } = config;
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30_000);
-
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        generationConfig: { temperature: 0.1 },
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              { text: prompt },
-              { inline_data: { mime_type: mimeType, data: imageBase64 } },
-            ],
-          },
-        ],
-      }),
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      const text = await response.text().catch(() => '');
-      throw new Error(text.slice(0, 300) || `Gemini OCR request failed with status ${response.status}`);
-    }
-
-    const payload = await response.json() as GeminiOcrResponse;
-    if (payload.error?.message) throw new Error(payload.error.message.slice(0, 300));
-
-    const text = extractTextFromGeminiResponse(payload);
-    if (!text) throw new Error('Gemini returned an empty response.');
-    return text;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-async function callDeepSeekOcr(
-  config: AiProviderConfig,
-  imageBase64: string,
-  mimeType: string,
-  prompt: string,
-): Promise<string> {
-  const { model, apiKey } = config;
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30_000);
-
-  try {
-    const response = await fetch('https://api.deepseek.com/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.05,
-        max_tokens: 8192,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt },
-              { type: 'image_url', image_url: { url: `data:${mimeType};base64,${imageBase64}` } },
-            ],
-          },
-        ],
-      }),
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      const text = await response.text().catch(() => '');
-      throw new Error(text.slice(0, 300) || `DeepSeek OCR request failed with status ${response.status}`);
-    }
-
-    const payload = await response.json() as OpenAiOcrResponse;
-    if (payload.error?.message) throw new Error(payload.error.message.slice(0, 300));
-
-    const text = payload.choices?.[0]?.message?.content?.trim();
-    if (!text) throw new Error('DeepSeek returned an empty response.');
-    return text;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-async function callOpenAiOcr(
-  config: AiProviderConfig,
-  imageBase64: string,
-  mimeType: string,
-  prompt: string,
-): Promise<string> {
-  const { model, apiKey } = config;
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30_000);
-
-  try {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.05,
-        max_tokens: 8192,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt },
-              { type: 'image_url', image_url: { url: `data:${mimeType};base64,${imageBase64}` } },
-            ],
-          },
-        ],
-      }),
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      const text = await response.text().catch(() => '');
-      throw new Error(text.slice(0, 300) || `OpenAI OCR request failed with status ${response.status}`);
-    }
-
-    const payload = await response.json() as OpenAiOcrResponse;
-    if (payload.error?.message) throw new Error(payload.error.message.slice(0, 300));
-
-    const text = payload.choices?.[0]?.message?.content?.trim();
-    if (!text) throw new Error('OpenAI returned an empty response.');
-    return text;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
-async function callAnthropicOcr(
-  config: AiProviderConfig,
-  imageBase64: string,
-  mimeType: string,
-  prompt: string,
-): Promise<string> {
-  const { model, apiKey } = config;
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 30_000);
-
-  try {
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: 8192,
-        temperature: 0.05,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              { type: 'text', text: prompt },
-              { type: 'image', source: { type: 'base64', media_type: mimeType, data: imageBase64 } },
-            ],
-          },
-        ],
-      }),
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      const text = await response.text().catch(() => '');
-      throw new Error(text.slice(0, 300) || `Anthropic OCR request failed with status ${response.status}`);
-    }
-
-    const payload = await response.json() as AnthropicOcrResponse;
-    if (payload.error?.message) throw new Error(payload.error.message.slice(0, 300));
-    if (payload.error?.error?.message) throw new Error(payload.error.error.message.slice(0, 300));
-
-    const textContents = payload.content?.filter((c) => c.text).map((c) => c.text).join('').trim();
-    if (!textContents) throw new Error('Anthropic returned an empty response.');
-    return textContents;
-  } finally {
-    clearTimeout(timeout);
-  }
-}
-
 async function callAiOcr(
   config: AiProviderConfig,
   imageBase64: string,
   mimeType: string,
 ): Promise<ExtractedAsset[]> {
-  const prompt = buildExtractionPrompt();
-
-  if (!isVisionCapable(config.provider as AiProvider, config.model)) {
-    throw new Error(
-      `The selected model (${config.model}) may not support vision/OCR. ` +
-      `For screenshot import, choose a vision-capable model. ` +
-      `Gemini models are recommended for OCR.`
-    );
+  if (!isVisionCapable(config.provider, config.model)) {
+    throw new UserFacingError(`The selected model (${config.model}) cannot read images. Choose another one in Settings.`);
   }
 
-  let rawText: string;
-  if (config.provider === 'deepseek') {
-    rawText = await callDeepSeekOcr(config, imageBase64, mimeType, prompt);
-  } else if (config.provider === 'openai') {
-    rawText = await callOpenAiOcr(config, imageBase64, mimeType, prompt);
-  } else if (config.provider === 'anthropic') {
-    rawText = await callAnthropicOcr(config, imageBase64, mimeType, prompt);
-  } else {
-    rawText = await callGeminiOcr(config, imageBase64, mimeType, prompt);
-  }
-
-  return parseExtractedJson(rawText);
+  const { answer } = await askAi(config, {
+    text: buildExtractionPrompt(),
+    file: { mimeType: mimeType === 'image/jpg' ? 'image/jpeg' : mimeType, base64: imageBase64 },
+  });
+  return parseExtractedJson(answer);
 }
 
 function parseExtractedJson(text: string): ExtractedAsset[] {
@@ -375,8 +124,8 @@ function parseExtractedJson(text: string): ExtractedAsset[] {
         warnings,
       } satisfies ExtractedAsset;
     }).filter((item): item is ExtractedAsset => item !== null);
-  } catch (error) {
-    throw new Error(`Failed to parse AI response as JSON: ${safeError(error)}. Raw text: ${cleaned.slice(0, 200)}`);
+  } catch {
+    throw new UserFacingError('The AI model did not return a readable list of holdings. Try again or use a clearer image.', 502);
   }
 }
 
@@ -385,7 +134,7 @@ export function createScreenshotRouter() {
 
   const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 20 * 1024 * 1024 },
+    limits: { fileSize: 10 * 1024 * 1024 },
     fileFilter: (_req, file, cb) => {
       const allowedMimes = [
         'image/png',
@@ -400,7 +149,7 @@ export function createScreenshotRouter() {
         cb(null, true);
         return;
       }
-      cb(new Error('Please upload an image (PNG, JPEG, WebP, HEIC) or PDF file.'));
+      cb(new UserFacingError('Please upload an image (PNG, JPEG, WebP, HEIC) or PDF file.', 415));
     },
   });
 
@@ -416,11 +165,16 @@ export function createScreenshotRouter() {
       }
 
       const user = req.user!;
-      const aiConfig = await resolveAiApiKey(user.uid);
+      let aiConfig: AiProviderConfig | null;
+      try {
+        aiConfig = await resolveAiApiKey(user);
+      } catch (error) {
+        return res.status(error instanceof UserFacingError ? error.status : 500).json({ candidates: [], errors: [safeError(error)] });
+      }
       if (!aiConfig) {
-        return res.status(500).json({
+        return res.status(400).json({
           candidates: [],
-          errors: ['AI API key is not configured. Set one in Settings, or add an API key environment variable (e.g. GEMINI_API_KEY, OPENAI_API_KEY).'],
+          errors: [getMissingAiKeyMessage(user.email)],
         });
       }
 

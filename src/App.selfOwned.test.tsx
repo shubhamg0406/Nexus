@@ -47,7 +47,16 @@ vi.mock('./lib/WorkspaceContext', () => ({
   WorkspaceContext: null,
 }));
 
-vi.mock('./components/Dashboard', () => ({ Dashboard: () => <div>Dashboard</div> }));
+vi.mock('./lib/workspaceOwnershipApi', () => ({
+  getServerWorkspaceOwnership: vi.fn(async () => null),
+  saveServerWorkspaceOwnership: vi.fn(async (mode: string, firebaseConfig?: unknown) => ({ mode, firebaseConfig, savedAt: Date.now() })),
+}));
+
+vi.mock('./lib/onboardingApi', () => ({
+  getOnboardingState: vi.fn(async () => ({ status: 'completed' })),
+}));
+
+vi.mock('./components/Dashboard', () => ({ Dashboard: () => <div data-testid="dashboard-view" /> }));
 vi.mock('./components/Ledger', () => ({ Ledger: () => <div>Ledger</div> }));
 vi.mock('./components/Settings', () => ({ Settings: () => <div>Settings</div> }));
 vi.mock('./components/AddAssetModal', () => ({ AddAssetModal: () => null }));
@@ -85,6 +94,7 @@ function createSelfOwnedStorage() {
 describe('App self-owned flow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ status: 'ok' }))));
     Object.defineProperty(window, 'localStorage', {
       value: {
         getItem: vi.fn(() => null),
@@ -125,9 +135,7 @@ describe('App self-owned flow', () => {
 
     render(<App />);
 
-    await waitFor(() => {
-      expect(screen.getAllByText('Dashboard').length).toBeGreaterThanOrEqual(2);
-    });
+    expect(await screen.findByTestId('dashboard-view')).toBeInTheDocument();
   });
 
   it('shows loading while AuthProvider is still loading', async () => {
@@ -172,9 +180,7 @@ describe('App self-owned flow', () => {
 
     render(<App />);
 
-    await waitFor(() => {
-      expect(screen.getAllByText('Dashboard').length).toBeGreaterThanOrEqual(2);
-    });
+    expect(await screen.findByTestId('dashboard-view')).toBeInTheDocument();
   });
 
   it('shows ownership setup for user without saved mode', async () => {
@@ -232,7 +238,7 @@ describe('App self-owned flow', () => {
     await waitFor(() => {
       expect(screen.queryByText(/self-owned data connection is not active/)).not.toBeInTheDocument();
     });
-    expect(screen.getAllByText('Dashboard').length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByTestId('dashboard-view')).toBeInTheDocument();
   });
 
   it('renders hosted app content when ownership is hosted', async () => {
@@ -264,8 +270,6 @@ describe('App self-owned flow', () => {
 
     render(<App />);
 
-    await waitFor(() => {
-      expect(screen.getAllByText('Dashboard').length).toBeGreaterThanOrEqual(2);
-    });
+    expect(await screen.findByTestId('dashboard-view')).toBeInTheDocument();
   });
 });

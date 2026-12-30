@@ -79,7 +79,7 @@ const fullStatus: SetupStatusResponse = {
 };
 
 const emptyStatus: SetupStatusResponse = {
-  mode: 'local',
+  mode: 'development',
   app: { baseUrl: '' },
   firebase: { configured: false, projectId: null },
   firebaseAdmin: {

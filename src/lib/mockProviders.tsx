@@ -90,7 +90,8 @@ const EMPTY_BULK_REFRESH: BulkRefreshRunState = {
   queues: [], issues: [],
 };
 const EMPTY_PROGRESS: ImportProgress = { visible: false, current: 0, total: 0, message: '' };
-const EMPTY_RATES: Record<string, number> = { USDCAD: 1.37, INRCAD: 0.016, INRUSD: 0.012 };
+/** Units per US dollar, the same shape the live rate sources return. */
+const MOCK_RATES: Record<string, number> = { USD: 1, CAD: 1.37, INR: 84 };
 const noop = async () => {};
 
 export function MockApp() {
@@ -186,6 +187,7 @@ export function MockApp() {
       });
     },
     sharedIntegrationMembers: [],
+    membersWaitingToJoin: ['partner@nexus.local'],
     refreshSharedIntegrations: noop,
     disconnectMemberIntegration: async () => {},
     refreshMemberIntegration: async () => {},
@@ -196,7 +198,7 @@ export function MockApp() {
     setPrimaryCurrency: async () => {},
     setSecondaryCurrency: async () => {},
     setPortfolioCurrencies: async () => {},
-    rates: EMPTY_RATES,
+    rates: MOCK_RATES,
     sharedPriceProviderSettings: DEFAULT_PRICE_PROVIDER_SETTINGS,
     priceProviderSettings: DEFAULT_PRICE_PROVIDER_SETTINGS,
     updatePriceProviderSettings: async () => {},

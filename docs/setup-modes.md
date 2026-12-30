@@ -41,9 +41,10 @@ The app runs at `http://localhost:6868` and the API at the same origin.
 | `CAS_PARSER_API_KEY` | API key for casparser.in external fallback |
 | `CAS_PARSER_ALLOW_EXTERNAL_FALLBACK` | Allow fallback to casparser.in cloud API |
 | `GEMINI_API_KEY` / `GOOGLE_API_KEY` | Server-side AI assistant (Gemini) |
-| `NEXUS_AI_MODEL` | AI model override (default: `gemini-2.5-flash`) |
+| `NEXUS_AI_MODEL` | AI model override (default: `gemini-3.5-flash-lite`) |
 | `VITE_GOOGLE_CLIENT_ID` | Google Drive sync/export |
-| `VITE_LOCAL_TEST_MODE` | Test mode flag |
+| `NEXUS_AI_SERVER_KEY_EMAILS` | Emails allowed to use the server AI key (comma list, or `*`) |
+| `TRUST_PROXY` | Number of reverse proxies in front of the server |
 
 Some optional variables above are used by current backend/provider code but are not listed in `.env.example` yet. Treat this page as the broader setup inventory and `.env.example` as the quick-start template.
 
@@ -107,22 +108,9 @@ When you choose "Bring Your Own Firebase" in the ownership setup, Nexus uses you
 
 2. **Create Firestore database**
    - Go to Firebase Console > Firestore Database > Create database
-   - Choose a location and start in test mode (or locked mode if you want to configure rules first)
+   - Choose a location and start in locked mode
 
-3. **Firestore security rules** (recommended for production):
-   ```firestore
-   rules_version = '2';
-   service cloud.firestore {
-     match /databases/{database}/documents {
-       match /portfolios/{portfolioId} {
-         allow read, write: if request.auth != null
-           && request.auth.uid in resource.data.memberEmails
-           || request.auth.token.email in resource.data.memberEmails;
-         allow create: if request.auth != null;
-       }
-     }
-   }
-   ```
+3. **Publish the Firestore rules**: paste [`firestore.rules`](../firestore.rules) into Firestore Database > Rules.
 
 ### Client Config vs Admin Credentials
 

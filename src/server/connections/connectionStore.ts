@@ -7,9 +7,10 @@ function now() {
   return Date.now();
 }
 
-function omitUndefined<T extends Record<string, unknown>>(input: T) {
-  const entries = Object.entries(input).filter(([, value]) => value !== undefined);
-  return Object.fromEntries(entries) as T;
+/** For a merge: a field explicitly set to `undefined` is removed from the stored document. */
+function clearUndefined(input: Record<string, unknown>) {
+  const cleared = getStorageAdapter().deleteFieldSentinel();
+  return Object.fromEntries(Object.entries(input).map(([key, value]) => [key, value === undefined ? cleared : value]));
 }
 
 function toConnectionId(uid: string, provider: ExternalProvider) {
@@ -26,13 +27,9 @@ export async function upsertExternalConnection(
   input: Omit<ExternalConnection, 'id' | 'updatedAt'> & { id?: string },
 ) {
   const id = input.id || toConnectionId(input.uid, input.provider);
-  const payload = omitUndefined({
-    ...input,
-    id,
-    updatedAt: now(),
-  }) as ExternalConnection;
+  const payload: ExternalConnection = { ...input, id, updatedAt: now() };
 
-  await getStorageAdapter().setDoc(COLLECTION, id, payload as unknown as Record<string, unknown>, true);
+  await getStorageAdapter().setDoc(COLLECTION, id, clearUndefined(payload), true);
   return payload;
 }
 
@@ -43,7 +40,7 @@ export async function updateExternalConnectionStatus(
   patch?: Partial<ExternalConnection>,
 ) {
   const id = toConnectionId(uid, provider);
-  const payload = omitUndefined({
+  const payload = clearUndefined({
     uid,
     provider,
     id,
@@ -52,7 +49,7 @@ export async function updateExternalConnectionStatus(
     ...(patch || {}),
   });
 
-  await getStorageAdapter().setDoc(COLLECTION, id, payload as unknown as Record<string, unknown>, true);
+  await getStorageAdapter().setDoc(COLLECTION, id, payload, true);
 }
 
 export async function clearExternalConnectionToken(uid: string, provider: ExternalProvider) {

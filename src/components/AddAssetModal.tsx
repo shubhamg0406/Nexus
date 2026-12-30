@@ -196,7 +196,7 @@ export function AddAssetModal({ open, onOpenChange, assetToEdit }: AddAssetModal
                   ? 'bg-[#00875A]/20 text-[#00875A]'
                   : 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500'
             }`}>
-              {step > s ? '\u2713' : s}
+              {step > s ? '✓' : s}
             </div>
             <span className={`text-xs ${step === s ? 'font-medium text-slate-900 dark:text-white' : 'text-slate-400'}`}>
               {s === 1 ? 'Type & Name' : s === 2 ? 'Details' : 'Review'}

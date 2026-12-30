@@ -37,7 +37,8 @@ export async function saveHistoricalPrices(
     const batch = adapter.batch();
 
     for (const price of chunk) {
-      const id = `${uid}:${price.ticker}:${price.date}`;
+      // Firestore document ids cannot contain a slash.
+      const id = `${uid}:${price.ticker}:${price.date}`.replace(/\//g, '-');
       batch.set(HISTORICAL_PRICES_COLLECTION, id, {
         id,
         uid,

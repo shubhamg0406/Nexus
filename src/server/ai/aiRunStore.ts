@@ -1,7 +1,8 @@
-import { getFirebaseAdminFirestore } from '../firebaseAdmin.js';
+import { randomUUID } from 'node:crypto';
+import { getStorageAdapter } from '../storage/index.js';
 import type { GeminiUsage } from './types.js';
 
-const COLLECTION = 'ai_runs';
+export const AI_RUNS_COLLECTION = 'ai_runs';
 
 function now() {
   return Date.now();
@@ -29,7 +30,9 @@ export async function writeAiRun(input: {
   usage?: GeminiUsage;
 }) {
   const usage = compactUsage(input.usage);
-  await getFirebaseAdminFirestore().collection(COLLECTION).add({
+  const id = randomUUID();
+  await getStorageAdapter().setDoc(AI_RUNS_COLLECTION, id, {
+    id,
     uid: input.uid,
     portfolioId: input.portfolioId,
     question: input.question,

@@ -1,0 +1,101 @@
+rules_version = '2';
+
+// Paste into Firebase console > Firestore Database > Rules (see docs/security-privacy.md before publishing).
+// The server uses the Admin SDK, which these rules do not restrict.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function hasVerifiedEmail() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    // Old portfolios can lack ownerEmail; there, every member counts as an owner.
+    function ownerOf(data) {
+      return data.get('ownerEmail', '') is string ? data.get('ownerEmail', '').lower() : '';
+    }
+
+    function ownerUidOf(data) {
+      return data.get('ownerUid', '') is string ? data.get('ownerUid', '') : '';
+    }
+
+    // Old portfolios can hold addresses in mixed case; the app writes them back in lower case.
+    function emailsOf(data) {
+      return data.memberEmails.join(',').lower().split(',').toSet();
+    }
+
+    function membersOf(data) {
+      return data.get('members', []);
+    }
+
+    function isMember(data) {
+      return hasVerifiedEmail() && myEmail() in emailsOf(data);
+    }
+
+    function isOwner(data) {
+      return isMember(data) && (
+        ownerOf(data) == ''
+        || ownerOf(data) == myEmail()
+        || membersOf(data).hasAny([
+          { 'email': myEmail(), 'role': 'owner' },
+          { 'email': myEmail(), 'role': 'owner', 'uid': request.auth.uid }
+        ])
+      );
+    }
+
+    // On first sign-in the app adds the user's uid to their own entry. Nothing else about it may change.
+    function onlyAddsOwnUid(before, after) {
+      let removed = before.removeAll(after);
+      let added = after.removeAll(before);
+      return before.size() == after.size()
+        && removed.size() == 1
+        && added.size() == 1
+        && added[0].email.lower() == myEmail()
+        && added[0].uid == request.auth.uid
+        && added[0].diff(removed[0]).affectedKeys().hasOnly(['uid'])
+        && removed[0].get('uid', '') == '';
+    }
+
+    // People who are not the owner can edit holdings, but not who has access or who owns the portfolio.
+    function keepsAccess() {
+      return emailsOf(request.resource.data) == emailsOf(resource.data)
+        && ownerOf(request.resource.data) == ownerOf(resource.data)
+        && ownerUidOf(request.resource.data) == ownerUidOf(resource.data)
+        && (membersOf(request.resource.data) == membersOf(resource.data)
+          || onlyAddsOwnUid(membersOf(resource.data), membersOf(request.resource.data)));
+    }
+
+    match /portfolios/{portfolioId} {
+      // The app checks whether its personal portfolio exists before it creates it.
+      allow get: if hasVerifiedEmail()
+        && ((resource == null && portfolioId == 'user-' + request.auth.uid)
+          || (resource != null && isMember(resource.data)));
+
+      // The app asks for portfolios whose memberEmails contain its lower-case address. This condition has
+      // to stay this simple: Firestore must be able to tell from the query alone that it holds.
+      allow list: if hasVerifiedEmail() && myEmail() in resource.data.memberEmails;
+
+      // The browser only ever creates the user's own personal portfolio.
+      allow create: if portfolioId == 'user-' + request.auth.uid
+        && isMember(request.resource.data)
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.memberEmails.size() == 1;
+
+      allow update: if isMember(resource.data)
+        && isMember(request.resource.data)
+        && (isOwner(resource.data) || keepsAccess());
+
+      // Portfolios are deleted by the server when an account is deleted.
+      allow delete: if false;
+    }
+
+    // Tokens, keys, OAuth states, links, AI history: server only.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

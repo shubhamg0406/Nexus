@@ -71,6 +71,8 @@ Env vars:
 
 Keep `UPSTOX_CLIENT_SECRET`, encryption keys, and state secrets server-only.
 
+Upstox ends every login at 3:30 AM India time and has no refresh token. Settings then shows **Reconnect needed**, and Nexus keeps showing the last holdings it read until you reconnect.
+
 More detail: [Capability and Cost Posture](capability-cost-posture.md#current-capabilities), [Troubleshooting](troubleshooting.md#oauth-integrations).
 
 ## Splitwise
@@ -106,6 +108,8 @@ Env vars:
 - `SPLITWISE_OAUTH_AUTHORIZE_URL`
 - `SPLITWISE_STATE_SECRET`
 - `INTEGRATION_TOKEN_ENCRYPTION_KEY`
+
+Splitwise's API terms allow non-commercial use only. If Splitwise or an exchange rate is unavailable, Nexus keeps the last balance it read.
 
 Default provider URLs:
 
@@ -180,6 +184,7 @@ Server-side env vars:
 - `GEMINI_API_KEY`
 - `GOOGLE_API_KEY`
 - `NEXUS_AI_MODEL`
+- `NEXUS_AI_SERVER_KEY_EMAILS`: who may use the server key. Without it nobody can, so strangers who sign up cannot spend your quota.
 
 Credential storage support may require one of:
 
@@ -223,6 +228,7 @@ Provider-specific notes:
 
 - Upstox credentials may be required for India stock pricing through Upstox-backed flows.
 - Logo.dev keys are for branding, not prices.
+- Numeric BSE codes such as `BOM:500325` have no free price source. Use the symbol: `BOM:RELIANCE` or `NSE:RELIANCE`.
 - Server-only price keys should not be exposed in browser-visible variables.
 
 More detail: [Capability and Cost Posture](capability-cost-posture.md#current-capabilities), [Troubleshooting](troubleshooting.md#price-refresh).

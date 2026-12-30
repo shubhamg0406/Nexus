@@ -1,32 +1,42 @@
-FROM node:22-alpine AS build
+FROM node:22-slim AS build
 WORKDIR /app
 
-COPY package*.json ./
+COPY package.json package-lock.json ./
 RUN npm ci
 
 COPY . .
+
+# The browser bundle contains these values, so they are needed when the image is built.
+# They are public identifiers, not secrets. Changing one means building again.
+ARG NEXT_PUBLIC_FIREBASE_API_KEY
+ARG NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+ARG NEXT_PUBLIC_FIREBASE_PROJECT_ID
+ARG NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
+ARG NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
+ARG NEXT_PUBLIC_FIREBASE_APP_ID
+ARG NEXT_PUBLIC_FIREBASE_PORTFOLIO_ID
+ARG VITE_GOOGLE_CLIENT_ID
+ARG VITE_LOGO_DEV_PUBLISHABLE_KEY
 RUN npm run build
 
-FROM node:22-alpine AS production
+FROM node:22-slim AS production
 WORKDIR /app
+ENV NODE_ENV=production PORT=6868 SQLITE_PATH=/data/nexus.db
 
-RUN addgroup -g 1001 -S appgroup && adduser -S appuser -u 1001 -G appgroup
-
-COPY package*.json ./
-RUN npm ci
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/server.ts ./
 COPY --from=build /app/src ./src
 
-RUN chown -R appuser:appgroup /app
+RUN mkdir /data && chown node:node /data
+VOLUME /data
 
-USER appuser
+USER node
 EXPOSE 6868
-ENV NODE_ENV=production
-ENV PORT=6868
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:6868/api/health || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:'+process.env.PORT+'/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 
-CMD ["npx", "tsx", "server.ts"]
+CMD ["node", "--import", "tsx", "server.ts"]

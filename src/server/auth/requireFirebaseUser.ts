@@ -17,7 +17,8 @@ export function buildRequireFirebaseUser(
     const decoded = await getFirebaseAdminAuth().verifyIdToken(token);
     return {
       uid: decoded.uid,
-      email: typeof decoded.email === 'string' ? decoded.email : undefined,
+      // Portfolio access is granted by email, so an address nobody proved to own must not count.
+      email: typeof decoded.email === 'string' && decoded.email_verified ? decoded.email : undefined,
       name: typeof decoded.name === 'string' ? decoded.name : undefined,
     };
   },

@@ -1,29 +1,48 @@
-export function getYahooTicker(ticker: string) {
-  if (!ticker.includes(':')) return ticker;
-  const [exchange, symbol] = ticker.split(':');
+import { fetchWithTimeout } from './fetchWithTimeout.js';
 
-  switch (exchange.toUpperCase()) {
-    case 'NASDAQ':
-    case 'NYSE':
-    case 'AMEX':
-      return symbol;
-    case 'NSE':
-      return `${symbol}.NS`;
-    case 'BOM':
-      return `${symbol}.BO`;
-    case 'TSE':
-      return `${symbol}.TO`;
-    case 'CVE':
-      return `${symbol}.V`;
-    case 'LON':
-      return `${symbol}.L`;
-    case 'FRA':
-      return `${symbol}.F`;
-    case 'TYO':
-      return `${symbol}.T`;
-    default:
-      return symbol;
+const YAHOO_SUFFIX_BY_EXCHANGE: Record<string, string> = {
+  NASDAQ: '',
+  NYSE: '',
+  AMEX: '',
+  NSE: '.NS',
+  BOM: '.BO',
+  BSE: '.BO',
+  TSE: '.TO',
+  TSX: '.TO',
+  CVE: '.V',
+  LON: '.L',
+  FRA: '.F',
+  TYO: '.T',
+};
+
+/** Exchange written after the symbol, as in `XIC:TO`. */
+const EXCHANGE_BY_TRAILING_CODE: Record<string, string> = { TO: 'TSE', V: 'CVE', NS: 'NSE', BO: 'BOM' };
+
+function splitExchangeTicker(ticker: string): { exchange: string; symbol: string } | null {
+  const [left = '', right = ''] = ticker.trim().toUpperCase().split(':').map((part) => part.trim());
+  if (!left || !right) return null;
+  const trailingExchange = EXCHANGE_BY_TRAILING_CODE[right];
+  if (trailingExchange && !(left in YAHOO_SUFFIX_BY_EXCHANGE)) {
+    return { exchange: trailingExchange, symbol: left };
   }
+  return { exchange: left, symbol: right };
+}
+
+/** `XIC:TO` is the same listing as `TSE:XIC`; everything else is returned unchanged. */
+function normalizeExchangeTicker(ticker: string) {
+  const parts = splitExchangeTicker(ticker);
+  return parts ? `${parts.exchange}:${parts.symbol}` : ticker.trim();
+}
+
+export function getYahooTicker(ticker: string) {
+  const parts = splitExchangeTicker(ticker);
+  if (!parts) {
+    // Yahoo writes U.S. share classes with a dash (BRK.B is BRK-B).
+    return ticker.trim().replace(/^([A-Za-z]+)\.([A-Ca-c])$/, '$1-$2');
+  }
+  const suffix = YAHOO_SUFFIX_BY_EXCHANGE[parts.exchange] ?? '';
+  // Same for class shares and trust units on every exchange (TSE:BIP.UN is BIP-UN.TO).
+  return `${parts.symbol.replace(/\./g, '-')}${suffix}`;
 }
 
 export interface ServerPriceResult {
@@ -36,15 +55,16 @@ export interface ServerPriceResult {
   error: string | null;
 }
 
+// Yahoo answers 429 to a server that claims to be a desktop browser, so say what this is.
 const YAHOO_HEADERS = {
-  'accept-language': 'en-US,en;q=0.9',
-  'user-agent':
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36',
+  accept: 'application/json',
+  'user-agent': 'portfolio-tracker/1.0',
 };
 
 const SERVER_YAHOO_COOLDOWN_MS = 5 * 60 * 1000;
 const SERVER_YAHOO_CACHE_TTL_MS = 15 * 60 * 1000;
-const SERVER_AMFI_CACHE_TTL_MS = 60 * 1000;
+const SERVER_AMFI_CACHE_TTL_MS = 3 * 60 * 60 * 1000;
+const SERVER_CACHE_MAX_ENTRIES = 2000;
 const SERVER_CLOSE_CACHE_MAX_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 const serverYahooCache = new Map<string, {
   price: number;
@@ -93,6 +113,15 @@ interface UpstoxInstrumentSearchEntry {
   exchange_token?: string;
 }
 
+/** The price routes are public, so the per-ticker caches must not grow without limit. */
+function setBounded<T>(cache: Map<string, T>, key: string, value: T) {
+  cache.delete(key);
+  cache.set(key, value);
+  if (cache.size > SERVER_CACHE_MAX_ENTRIES) {
+    cache.delete(cache.keys().next().value as string);
+  }
+}
+
 async function safeJson(response: Response) {
   try {
     return await response.json();
@@ -102,7 +131,6 @@ async function safeJson(response: Response) {
 }
 
 function buildYahooResult(
-  ticker: string,
   yahooTicker: string,
   price: unknown,
   previousClose: unknown,
@@ -132,12 +160,7 @@ function isFreshServerYahooCache(
 }
 
 function writeServerYahooCache(yahooTicker: string, price: number, previousClose: number | null, currency: string | null) {
-  serverYahooCache.set(yahooTicker, {
-    price,
-    previousClose,
-    currency,
-    savedAt: Date.now(),
-  });
+  setBounded(serverYahooCache, yahooTicker, { price, previousClose, currency, savedAt: Date.now() });
 }
 
 function isServerYahooCooldownActive() {
@@ -168,7 +191,7 @@ function writeServerMarketCloseCache(result: ServerPriceResult) {
     return;
   }
 
-  serverMarketCloseCache.set(`${result.provider}:${result.normalizedTicker}`, {
+  setBounded(serverMarketCloseCache, `${result.provider}:${result.normalizedTicker}`, {
     price: result.price,
     previousClose: result.previousClose,
     currency: result.currency,
@@ -205,167 +228,120 @@ function isUsableServerMarketCloseCache(cached: ReturnType<typeof readServerMark
   return cached.savedAt + SERVER_CLOSE_CACHE_MAX_STALE_MS > Date.now();
 }
 
+/** London quotes come in pence (GBp); report pounds. */
+function toMajorCurrencyUnit(price: unknown, previousClose: unknown, currency: unknown) {
+  const priceValue = typeof price === 'number' && Number.isFinite(price) && price > 0 ? price : null;
+  const previousValue = typeof previousClose === 'number' && Number.isFinite(previousClose) ? previousClose : null;
+  if (currency === 'GBp' || currency === 'GBX') {
+    return {
+      price: priceValue == null ? null : priceValue / 100,
+      previousClose: previousValue == null ? null : previousValue / 100,
+      currency: 'GBP',
+    };
+  }
+  return { price: priceValue, previousClose: previousValue, currency: typeof currency === 'string' ? currency : null };
+}
+
 export async function fetchYahooFinancePrice(ticker: string) {
   const yahooTicker = getYahooTicker(ticker);
   const cachedResult = readServerYahooCache(yahooTicker);
+  const fromCache = (error: string | null) => buildYahooResult(
+    yahooTicker,
+    cachedResult?.price,
+    cachedResult?.previousClose,
+    cachedResult?.currency,
+    error,
+  );
+
+  if (isFreshServerYahooCache(cachedResult)) return fromCache(null);
+
+  if (isServerYahooCooldownActive()) {
+    return fromCache(
+      cachedResult
+        ? 'Yahoo is temporarily rate-limiting requests. Using the last known server-side Yahoo price for now.'
+        : 'Yahoo is temporarily rate-limiting requests (429). Please retry in a few minutes.',
+    );
+  }
+
   const inFlightRequest = inFlightYahooRequests.get(yahooTicker);
-
-  if (isFreshServerYahooCache(cachedResult)) {
-    return buildYahooResult(
-      ticker,
-      yahooTicker,
-      cachedResult.price,
-      cachedResult.previousClose,
-      cachedResult.currency,
-      null,
-    );
-  }
-
-  if (isServerYahooCooldownActive() && cachedResult) {
-    return buildYahooResult(
-      ticker,
-      yahooTicker,
-      cachedResult.price,
-      cachedResult.previousClose,
-      cachedResult.currency,
-      'Yahoo is temporarily rate-limiting requests. Using the last known server-side Yahoo price for now.',
-    );
-  }
-
-  if (inFlightRequest) {
-    return inFlightRequest;
-  }
+  if (inFlightRequest) return inFlightRequest;
 
   const request: Promise<ReturnType<typeof buildYahooResult>> = (async () => {
-    const quoteUrl = `https://query1.finance.yahoo.com/v7/finance/quote?symbols=${encodeURIComponent(
-      yahooTicker,
-    )}`;
-    const quoteResponse = await fetch(quoteUrl, { headers: YAHOO_HEADERS });
-    const quoteData = await safeJson(quoteResponse);
-    const quote = quoteData?.quoteResponse?.result?.[0];
-    const quotePrice = quote?.regularMarketPrice;
-    const quotePreviousClose =
-      quote?.regularMarketPreviousClose ?? quote?.previousClose ?? quote?.chartPreviousClose;
-    const quoteCurrency = quote?.currency;
+    let status = 0;
+    // The v7 quote endpoint now needs a signed-in session (401), so use the chart endpoint.
+    // With range=1d, chartPreviousClose is the previous trading day's close.
+    for (const host of ['query1', 'query2']) {
+      const response = await fetchWithTimeout(
+        `https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(yahooTicker)}?range=1d&interval=1d`,
+        { headers: YAHOO_HEADERS },
+      ).catch(() => null);
+      if (!response) continue;
+      status = response.status;
 
-    if (quoteResponse.ok && typeof quotePrice === 'number') {
-      clearServerYahooCooldown();
-      writeServerYahooCache(
-        yahooTicker,
-        quotePrice,
-        typeof quotePreviousClose === 'number' ? quotePreviousClose : null,
-        typeof quoteCurrency === 'string' ? quoteCurrency : null,
+      const meta = (await safeJson(response))?.chart?.result?.[0]?.meta;
+      const quote = toMajorCurrencyUnit(
+        meta?.regularMarketPrice,
+        meta?.previousClose ?? meta?.chartPreviousClose,
+        meta?.currency,
       );
-      return buildYahooResult(
-        ticker,
-        yahooTicker,
-        quotePrice,
-        quotePreviousClose,
-        quoteCurrency,
-        null,
-      );
-    }
-
-    if (quoteResponse.status === 429) {
-      setServerYahooCooldown();
-      if (cachedResult) {
-        return buildYahooResult(
-          ticker,
-          yahooTicker,
-          cachedResult.price,
-          cachedResult.previousClose,
-          cachedResult.currency,
-          'Yahoo is temporarily rate-limiting requests. Using the last known server-side Yahoo price for now.',
-        );
+      if (response.ok && quote.price != null) {
+        clearServerYahooCooldown();
+        writeServerYahooCache(yahooTicker, quote.price, quote.previousClose, quote.currency);
+        return buildYahooResult(yahooTicker, quote.price, quote.previousClose, quote.currency, null);
       }
-    }
-
-    const chartUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(
-      yahooTicker,
-    )}`;
-    const chartResponse = await fetch(chartUrl, { headers: YAHOO_HEADERS });
-    const chartData = await safeJson(chartResponse);
-    const chartResult = chartData?.chart?.result?.[0];
-    const meta = chartResult?.meta;
-    const chartPrice = meta?.regularMarketPrice;
-    const chartPreviousClose =
-      meta?.previousClose ?? meta?.chartPreviousClose ?? meta?.regularMarketPreviousClose;
-    const chartCurrency = meta?.currency;
-
-    if (chartResponse.ok && typeof chartPrice === 'number') {
-      clearServerYahooCooldown();
-      writeServerYahooCache(
-        yahooTicker,
-        chartPrice,
-        typeof chartPreviousClose === 'number' ? chartPreviousClose : null,
-        typeof chartCurrency === 'string' ? chartCurrency : null,
-      );
-      return buildYahooResult(
-        ticker,
-        yahooTicker,
-        chartPrice,
-        chartPreviousClose,
-        chartCurrency,
-        null,
-      );
-    }
-
-    const statusMessage = [quoteResponse.status, chartResponse.status]
-      .filter((status) => typeof status === 'number' && status > 0)
-      .join('/');
-
-    if (chartResponse.status === 429) {
-      setServerYahooCooldown();
-      if (cachedResult) {
-        return buildYahooResult(
-          ticker,
-          yahooTicker,
-          cachedResult.price,
-          cachedResult.previousClose,
-          cachedResult.currency,
-          'Yahoo is temporarily rate-limiting requests. Using the last known server-side Yahoo price for now.',
-        );
+      if (response.status === 429) {
+        setServerYahooCooldown();
+        break;
       }
+      if (response.status === 404) break;
     }
 
+    if (cachedResult && status !== 404) {
+      return fromCache('Yahoo is temporarily unavailable. Using the last known server-side Yahoo price for now.');
+    }
     return buildYahooResult(
-      ticker,
       yahooTicker,
       null,
-      chartPreviousClose ?? quotePreviousClose,
-      chartCurrency ?? quoteCurrency,
-      statusMessage
-        ? `Yahoo lookup failed (${statusMessage}) for ${yahooTicker}. Try another provider or a different ticker format.`
-        : `Price not found for ticker: ${ticker} (Yahoo: ${yahooTicker})`,
+      null,
+      null,
+      status
+        ? `Yahoo lookup failed (${status}) for ${yahooTicker}. Try another provider or a different ticker format.`
+        : `Yahoo lookup failed for ${yahooTicker}. Try another provider or a different ticker format.`,
     );
-  })()
-    .catch(() => {
-      if (cachedResult) {
-        setServerYahooCooldown();
-        return buildYahooResult(
-          ticker,
-          yahooTicker,
-          cachedResult.price,
-          cachedResult.previousClose,
-          cachedResult.currency,
-          'Yahoo is temporarily unavailable. Using the last known server-side Yahoo price for now.',
-        );
-      }
-      return buildYahooResult(
-        ticker,
-        yahooTicker,
-        null,
-        null,
-        null,
-        `Yahoo lookup failed for ${yahooTicker}. Try another provider or a different ticker format.`,
-      );
-    })
-    .finally(() => {
-      inFlightYahooRequests.delete(yahooTicker);
-    });
+  })().finally(() => {
+    inFlightYahooRequests.delete(yahooTicker);
+  });
 
   inFlightYahooRequests.set(yahooTicker, request);
   return request;
+}
+
+async function fetchYahooServerPrice(ticker: string): Promise<ServerPriceResult> {
+  const result = await fetchYahooFinancePrice(ticker);
+  return {
+    price: result.price,
+    previousClose: result.previousClose,
+    currency: result.currency,
+    sourceUrl: result.sourceUrl,
+    normalizedTicker: result.yahooTicker,
+    provider: 'yahoo',
+    error: result.error,
+  };
+}
+
+/** Prefer a live quote, then the preferred provider's own (possibly stale) answer, then both errors. */
+async function withYahooFallback(preferred: ServerPriceResult | null, yahooTickers: string[]): Promise<ServerPriceResult> {
+  if (preferred?.price != null) return preferred;
+
+  let last: ServerPriceResult | null = null;
+  for (const yahooTicker of yahooTickers) {
+    last = await fetchYahooServerPrice(yahooTicker);
+    if (last.price != null) return last;
+  }
+
+  const failure = last ?? preferred!;
+  const errors = [preferred?.error, last?.error].filter(Boolean);
+  return { ...failure, error: errors.join(' ') || 'Price lookup failed.' };
 }
 
 export async function fetchAutoMatchedPrice(params: {
@@ -387,6 +363,8 @@ export async function fetchAutoMatchedPrice(params: {
     };
   }
 
+  const listing = normalizeExchangeTicker(ticker);
+
   if (isIndianMutualFund(params)) {
     return fetchAmfiNavPrice({
       ticker,
@@ -394,31 +372,27 @@ export async function fetchAutoMatchedPrice(params: {
     });
   }
 
-  if (isIndianStock(params)) {
-    const upstoxResult = await fetchUpstoxIndiaStockPrice(ticker);
-    if (upstoxResult.price != null || hasUpstoxSystemConfig()) {
-      return upstoxResult;
-    }
+  if (isIndianStock({ ...params, ticker: listing })) {
+    const upstoxResult = process.env.UPSTOX_ACCESS_TOKEN?.trim() ? await fetchUpstoxIndiaStockPrice(listing) : null;
+    const isBareSymbol = !/[:.]/.test(listing);
+    return withYahooFallback(upstoxResult, isBareSymbol ? [`NSE:${listing}`, `BOM:${listing}`] : [listing]);
   }
 
-  if (isMassiveCandidate(ticker)) {
-    return fetchMassivePreviousClosePrice(ticker);
+  if (normalizeTickerForAlphaVantageCanada(listing)) {
+    const alphaVantageResult = process.env.ALPHA_VANTAGE_API_KEY?.trim()
+      ? await fetchAlphaVantageCanadaClosePrice(listing)
+      : null;
+    return withYahooFallback(alphaVantageResult, [listing]);
   }
 
-  if (isCanadianAlphaVantageCandidate(ticker, params.country)) {
-    return fetchAlphaVantageCanadaClosePrice(ticker);
+  if (isMassiveCandidate(listing)) {
+    const massiveResult = process.env.MASSIVE_API_KEY?.trim() ? await fetchMassivePreviousClosePrice(listing) : null;
+    // A bare symbol held in Canada is usually a U.S. listing (VTI); try Toronto only when there is none (XEQT).
+    const isCanadianHolding = params.country?.trim().toLowerCase() === 'canada' && !listing.includes(':');
+    return withYahooFallback(massiveResult, isCanadianHolding ? [listing, `TSE:${listing}`] : [listing]);
   }
 
-  const yahooResult = await fetchYahooFinancePrice(ticker);
-  return {
-    price: yahooResult.price,
-    previousClose: yahooResult.previousClose,
-    currency: yahooResult.currency,
-    sourceUrl: yahooResult.sourceUrl,
-    normalizedTicker: yahooResult.yahooTicker,
-    provider: 'yahoo',
-    error: yahooResult.error,
-  };
+  return fetchYahooServerPrice(listing);
 }
 
 async function fetchAlphaVantageCanadaClosePrice(ticker: string): Promise<ServerPriceResult> {
@@ -467,7 +441,7 @@ async function fetchAlphaVantageCanadaClosePrice(ticker: string): Promise<Server
     `&outputsize=compact&apikey=${encodeURIComponent(apiKey)}`;
 
   const request: Promise<ServerPriceResult> = (async () => {
-    const response = await fetch(url);
+    const response = await fetchWithTimeout(url);
     const data = await safeJson(response);
     const timeSeries = data?.['Time Series (Daily)'];
     const sortedDates = timeSeries ? Object.keys(timeSeries).sort((left, right) => right.localeCompare(left)) : [];
@@ -584,7 +558,7 @@ async function fetchMassivePreviousClosePrice(ticker: string): Promise<ServerPri
     `/range/1/day/${fromDate}/${toDate}?adjusted=true&sort=asc&limit=10&apiKey=${encodeURIComponent(apiKey)}`;
 
   const request = (async () => {
-    const response = await fetch(url);
+    const response = await fetchWithTimeout(url);
     const data = await safeJson(response);
     const results = Array.isArray(data?.results) ? data.results : [];
     const latestBar = results.at(-1);
@@ -652,8 +626,8 @@ async function fetchMassivePreviousClosePrice(ticker: string): Promise<ServerPri
 }
 
 async function fetchAmfiNavPrice(params: { ticker: string; name: string }): Promise<ServerPriceResult> {
-  const entries = await getAmfiNavEntries();
-  const match = findBestAmfiMatch(entries, params);
+  const entries = await getAmfiNavEntries().catch(() => null);
+  const match = entries ? findBestAmfiMatch(entries, params) : null;
 
   if (!match) {
     return {
@@ -663,7 +637,9 @@ async function fetchAmfiNavPrice(params: { ticker: string; name: string }): Prom
       sourceUrl: 'https://www.amfiindia.com/net-asset-value/nav-download',
       normalizedTicker: params.ticker,
       provider: 'amfi',
-      error: 'No AMFI scheme match found from the existing asset name and ticker.',
+      error: entries
+        ? 'No AMFI scheme match found from the existing asset name and ticker.'
+        : 'AMFI is temporarily unavailable. Please retry later.',
     };
   }
 
@@ -688,14 +664,17 @@ async function getAmfiNavEntries() {
   }
 
   const request = (async () => {
-    const response = await fetch('https://portal.amfiindia.com/spages/NAVAll.txt');
-    const text = await response.text();
-    const entries = parseAmfiNavText(text);
-    amfiCache = {
-      entries,
-      savedAt: Date.now(),
-    };
-    return entries;
+    try {
+      const response = await fetchWithTimeout('https://portal.amfiindia.com/spages/NAVAll.txt', {}, 25_000);
+      if (response.ok === false) throw new Error(`AMFI returned ${response.status}.`);
+      const entries = parseAmfiNavText(await response.text());
+      if (entries.length === 0) throw new Error('AMFI returned no readable NAV rows.');
+      amfiCache = { entries, savedAt: Date.now() };
+      return entries;
+    } catch (error) {
+      if (amfiCache) return amfiCache.entries;
+      throw error;
+    }
   })().finally(() => {
     inFlightAmfiEntriesRequest = null;
   });
@@ -704,22 +683,50 @@ async function getAmfiNavEntries() {
   return request;
 }
 
-function parseAmfiNavText(text: string) {
-  return text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.includes(';'))
-    .map((line) => line.split(';'))
-    .filter((parts) => parts.length >= 6 && /^\d+$/.test(parts[0]?.trim() || ''))
-    .map((parts) => ({
-      schemeCode: parts[0].trim(),
-      isinGrowth: parts[1].trim(),
-      isinDividend: parts[2].trim(),
-      schemeName: parts[3].trim(),
-      nav: Number(parts[4].trim()),
-      date: parts[5].trim(),
-    }))
-    .filter((entry) => Number.isFinite(entry.nav) && entry.nav > 0);
+/**
+ * AMFI's NAVAll.txt. Columns are located from the header row because the file has changed shape:
+ * older files end `Scheme Name;Net Asset Value;Date`, newer ones `Scheme Name;Plan;Option;Net Asset Value;Date`.
+ */
+export function parseAmfiNavText(text: string): AmfiNavEntry[] {
+  let columns: { name: number; plan: number; option: number; nav: number; date: number } | null = null;
+  const entries: AmfiNavEntry[] = [];
+
+  for (const line of text.split('\n')) {
+    if (!line.includes(';')) continue;
+    const parts = line.split(';').map((part) => part.trim());
+
+    if (/^scheme code$/i.test(parts[0])) {
+      const find = (label: string) => parts.findIndex((part) => part.toLowerCase() === label);
+      columns = {
+        name: find('scheme name'),
+        plan: find('plan'),
+        option: find('option'),
+        nav: find('net asset value'),
+        date: find('date'),
+      };
+      continue;
+    }
+    if (!/^\d+$/.test(parts[0])) continue;
+
+    const { name, plan, option, nav, date } = columns && columns.name >= 0 && columns.nav >= 0
+      ? columns
+      : parts.length >= 8
+        ? { name: 3, plan: 4, option: 5, nav: 6, date: 7 }
+        : { name: 3, plan: -1, option: -1, nav: 4, date: 5 };
+    const navValue = Number(parts[nav]);
+    if (!parts[name] || !parts[nav] || !Number.isFinite(navValue) || navValue <= 0) continue;
+
+    entries.push({
+      schemeCode: parts[0],
+      isinGrowth: parts[1] ?? '',
+      isinDividend: parts[2] ?? '',
+      schemeName: [parts[name], parts[plan], parts[option]].filter(Boolean).join(' - '),
+      nav: navValue,
+      date: parts[date] ?? '',
+    });
+  }
+
+  return entries;
 }
 
 function findBestAmfiMatch(entries: AmfiNavEntry[], params: { ticker: string; name: string }) {
@@ -741,7 +748,9 @@ function findBestAmfiMatch(entries: AmfiNavEntry[], params: { ticker: string; na
     const entryTokens = tokenizeFundName(entry.schemeName);
     const entryFlags = extractFundFlags(entry.schemeName);
     const commonTokenCount = countCommonTokens(queryTokens, entryTokens);
-    if (commonTokenCount === 0) continue;
+    // Two shared words are not enough: pricing the wrong fund is worse than showing no price.
+    if (commonTokenCount === 0 || commonTokenCount / queryTokens.length < 0.6) continue;
+    if (commonTokenCount / Math.max(queryTokens.length, entryTokens.length) < 0.5) continue;
 
     let score = commonTokenCount * 10;
     if (sameTokens(queryTokens, entryTokens)) score += 30;
@@ -757,7 +766,7 @@ function findBestAmfiMatch(entries: AmfiNavEntry[], params: { ticker: string; na
     }
   }
 
-  return bestScore >= 20 ? bestMatch : null;
+  return bestMatch;
 }
 
 function tokenizeFundName(value: string) {
@@ -802,7 +811,7 @@ function isIndianMutualFund(params: { ticker?: string; assetClass?: string; coun
   const country = params.country?.trim().toLowerCase();
   const ticker = params.ticker?.trim().toUpperCase() || '';
 
-  if (country !== 'india') return false;
+  if (country !== 'india' || assetClass === 'stocks') return false;
 
   if (
     assetClass === 'mutual fund' ||
@@ -815,7 +824,7 @@ function isIndianMutualFund(params: { ticker?: string; assetClass?: string; coun
     return true;
   }
 
-  return /^\d{5,}$/.test(ticker) || ticker.startsWith('INF') || /^OP[0-9A-Z.]+$/.test(ticker);
+  return /^\d{5,}$/.test(ticker) || /^INF[0-9A-Z]{9}$/.test(ticker) || /^OP[0-9A-Z.]+$/.test(ticker);
 }
 
 function isIndianStock(params: { ticker?: string; assetClass?: string; country?: string }) {
@@ -827,10 +836,6 @@ function isIndianStock(params: { ticker?: string; assetClass?: string; country?:
     ticker.startsWith('NSE:') ||
     ticker.startsWith('BOM:')
   );
-}
-
-function hasUpstoxSystemConfig() {
-  return Boolean(process.env.UPSTOX_CLIENT_ID?.trim() && process.env.UPSTOX_CLIENT_SECRET?.trim());
 }
 
 function normalizeTickerForUpstoxSearch(ticker: string) {
@@ -857,6 +862,15 @@ function getUpstoxHeaders(accessToken: string) {
   };
 }
 
+function buildUpstoxSearchUrl(query: string, exchange?: 'NSE' | 'BSE') {
+  const url = new URL('https://api.upstox.com/v2/instruments/search');
+  url.searchParams.set('query', query.slice(0, 50));
+  url.searchParams.set('segments', 'EQ');
+  url.searchParams.set('records', '30');
+  if (exchange) url.searchParams.set('exchanges', exchange);
+  return url;
+}
+
 function extractUpstoxSearchResults(payload: any): UpstoxInstrumentSearchEntry[] {
   if (Array.isArray(payload?.data)) return payload.data;
   if (Array.isArray(payload?.data?.results)) return payload.data.results;
@@ -873,8 +887,8 @@ function selectUpstoxInstrumentMatch(
   const filtered = results.filter((entry) => {
     if (exchange && String(entry.exchange || '').toUpperCase() !== exchange) return false;
     const segment = String(entry.segment || '').toUpperCase();
-    const instrumentType = String(entry.instrument_type || '').toUpperCase();
-    return (segment.includes('_EQ') || segment === 'EQ' || segment === '') && (instrumentType === 'EQ' || instrumentType === '');
+    // BSE rows carry a series code (A, X…) as instrument_type, so the segment is what marks equity.
+    return segment.includes('_EQ') || segment === 'EQ' || segment === '';
   });
 
   return (
@@ -883,7 +897,7 @@ function selectUpstoxInstrumentMatch(
       String(entry.exchange_token || '').toUpperCase() === normalizedQuery ||
       String(entry.short_name || '').toUpperCase() === normalizedQuery
     ) ||
-    filtered[0] ||
+    // Never price a holding from a merely similar instrument.
     null
   );
 }
@@ -916,14 +930,9 @@ async function fetchUpstoxIndiaStockPrice(ticker: string): Promise<ServerPriceRe
   }
 
   try {
-    const searchUrl = new URL('https://api.upstox.com/v1/instruments/search');
-    searchUrl.searchParams.set('query', target.query);
-    searchUrl.searchParams.set('segment', 'EQ');
-    if (target.exchange) {
-      searchUrl.searchParams.set('exchange', target.exchange);
-    }
+    const searchUrl = buildUpstoxSearchUrl(target.query, target.exchange);
 
-    const searchResponse = await fetch(searchUrl.toString(), {
+    const searchResponse = await fetchWithTimeout(searchUrl.toString(), {
       headers: getUpstoxHeaders(accessToken),
     });
     const searchData = await safeJson(searchResponse);
@@ -955,7 +964,7 @@ async function fetchUpstoxIndiaStockPrice(ticker: string): Promise<ServerPriceRe
 
     const quoteUrl = new URL('https://api.upstox.com/v2/market-quote/quotes');
     quoteUrl.searchParams.set('instrument_key', match.instrument_key);
-    const quoteResponse = await fetch(quoteUrl.toString(), {
+    const quoteResponse = await fetchWithTimeout(quoteUrl.toString(), {
       headers: getUpstoxHeaders(accessToken),
     });
     const quoteData = await safeJson(quoteResponse);
@@ -1000,11 +1009,6 @@ async function fetchUpstoxIndiaStockPrice(ticker: string): Promise<ServerPriceRe
 
 function isMassiveCandidate(ticker: string) {
   return Boolean(normalizeTickerForMassive(ticker));
-}
-
-function isCanadianAlphaVantageCandidate(ticker: string, country?: string) {
-  const normalizedCountry = country?.trim().toLowerCase();
-  return normalizedCountry === 'canada' || Boolean(normalizeTickerForAlphaVantageCanada(ticker));
 }
 
 function normalizeTickerForMassive(ticker: string) {
@@ -1088,17 +1092,17 @@ async function searchYahooInstruments(query: string): Promise<InstrumentSuggesti
   if (!query.trim()) return [];
   try {
     const url = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(query.trim())}&lang=en-US&region=US`;
-    const response = await fetch(url, { headers: YAHOO_HEADERS });
+    const response = await fetchWithTimeout(url, { headers: YAHOO_HEADERS });
     const data: any = await safeJson(response);
     const quotes = Array.isArray(data?.quotes) ? data.quotes : [];
     return quotes
-      .filter((q: any) => q?.symbol && q?.shortname)
+      .filter((q: any) => q?.symbol && ['EQUITY', 'ETF', 'MUTUALFUND'].includes(q.quoteType))
       .map((q: any) => ({
         displayName: q.shortname || q.longname || q.symbol,
         ticker: q.symbol,
         exchange: (q.exchange || '').toUpperCase(),
         instrumentType: q.quoteType === 'ETF' ? 'ETF' : q.quoteType === 'MUTUALFUND' ? 'MUTUAL_FUND' : 'STOCK',
-        currency: (q.currency || 'USD').toUpperCase(),
+        currency: (q.currency || inferServerCurrencyFromTicker(String(q.symbol).toUpperCase())).toUpperCase(),
         source: 'yahoo' as const,
         confidence: 0.8,
       }));
@@ -1112,11 +1116,9 @@ async function searchUpstoxInstruments(query: string): Promise<InstrumentSuggest
   if (!accessToken || !query.trim()) return [];
 
   try {
-    const searchUrl = new URL('https://api.upstox.com/v1/instruments/search');
-    searchUrl.searchParams.set('query', query.trim().toUpperCase());
-    searchUrl.searchParams.set('segment', 'EQ');
+    const searchUrl = buildUpstoxSearchUrl(query.trim().toUpperCase());
 
-    const response = await fetch(searchUrl.toString(), { headers: getUpstoxHeaders(accessToken) });
+    const response = await fetchWithTimeout(searchUrl.toString(), { headers: getUpstoxHeaders(accessToken) });
     if (response.status === 401) return [];
     const data: any = await safeJson(response);
     const results = extractUpstoxSearchResults(data);
@@ -1124,7 +1126,7 @@ async function searchUpstoxInstruments(query: string): Promise<InstrumentSuggest
       .filter((r: any) => r.trading_symbol || r.tradingsymbol)
       .map((r: any) => ({
         displayName: r.short_name || r.trading_symbol || r.tradingsymbol,
-        ticker: `NSE:${r.trading_symbol || r.tradingsymbol}`,
+        ticker: `${String(r.exchange).toUpperCase() === 'BSE' ? 'BOM' : 'NSE'}:${r.trading_symbol || r.tradingsymbol}`,
         exchange: String(r.exchange || 'NSE').toUpperCase(),
         instrumentType: 'STOCK',
         currency: 'INR',
@@ -1203,8 +1205,9 @@ export async function searchInstruments(params: {
     }
   }
 
-  if (country !== 'india' || assetClass === '') {
-    const yahoo = await searchYahooInstruments(q);
+  if (country !== 'india' || !(assetClass.includes('mutual') || assetClass.includes('fund'))) {
+    const yahoo = (await searchYahooInstruments(q))
+      .filter((s) => country !== 'india' || s.currency === 'INR' || assetClass === '');
     for (const s of yahoo) {
       const key = `${s.source}:${s.ticker}`;
       if (!sources.has(key)) { sources.add(key); all.push(s); }

@@ -1,300 +1,155 @@
-import type { Pool, PoolClient } from 'pg';
+import type { Pool, PoolClient, PoolConfig } from 'pg';
 import { createRequire } from 'node:module';
 import type { StorageAdapter, BatchWriter } from './adapter.js';
+import {
+  applyWrite,
+  DELETE_SENTINEL,
+  matchesFilter,
+  readUid,
+  type BatchOperation,
+  type DocumentData,
+  type WriteMode,
+} from './documentMerge.js';
 
 const _require = createRequire(import.meta.url);
-const DELETE_SENTINEL = { __deleteSentinel: true };
 
-interface PgRow {
-  id: string;
-  uid: string | null;
-  data: Record<string, unknown>;
+// Arbitrary constant: serialises schema creation when several app instances start together.
+const SCHEMA_LOCK_ID = 7_276_001;
+
+type Row = { id: string; data: DocumentData };
+
+function createPool(connectionString: string, options: PoolConfig): Pool {
+  let PgPool: new (config: PoolConfig) => Pool;
+  try {
+    ({ Pool: PgPool } = _require('pg'));
+  } catch {
+    throw new Error('Failed to load the Postgres driver. Install it with: npm install pg');
+  }
+  const pool = new PgPool({ connectionString, max: 10, connectionTimeoutMillis: 10_000, ...options });
+  // Without a listener, an idle connection dropped by the server would crash the process.
+  pool.on('error', (error) => console.error('Postgres idle connection error:', error.message));
+  return pool;
 }
 
-class PgBatchWriter implements BatchWriter {
-  private operations: Array<{
-    type: 'set' | 'delete';
-    collection: string;
-    docId: string;
-    data?: Record<string, unknown>;
-  }> = [];
-
-  constructor(private pool: Pool) {}
-
-  set(collection: string, docId: string, data: Record<string, unknown>): void {
-    this.operations.push({ type: 'set', collection, docId, data });
-  }
-
-  delete(collection: string, docId: string): void {
-    this.operations.push({ type: 'delete', collection, docId });
-  }
-
-  async commit(): Promise<void> {
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-      const timestamp = Math.floor(Date.now() / 1000);
-      for (const op of this.operations) {
-        if (op.type === 'set') {
-          const uid = (op.data!.uid as string) || null;
-          const stripped = stripSentinelDataMerge(op.data!);
-          const payload = JSON.stringify(stripped);
-          await client.query(
-            `INSERT INTO collections (collection, id, uid, data, created_at, updated_at)
-             VALUES ($1, $2, $3, $4, $5, $6)
-             ON CONFLICT (collection, id) DO UPDATE SET
-               data = EXCLUDED.data,
-               uid = EXCLUDED.uid,
-               updated_at = EXCLUDED.updated_at`,
-            [op.collection, op.docId, uid, payload, timestamp, timestamp],
-          );
-        } else {
-          await client.query(
-            'DELETE FROM collections WHERE collection = $1 AND id = $2',
-            [op.collection, op.docId],
-          );
-        }
-      }
-      await client.query('COMMIT');
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
-    }
+async function inTransaction<T>(pool: Pool, run: (client: PoolClient) => Promise<T>): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await run(client);
+    await client.query('COMMIT');
+    client.release();
+    return result;
+  } catch (error) {
+    const rollbackError = await client.query('ROLLBACK').then(() => undefined, (err: Error) => err);
+    client.release(rollbackError);
+    throw error;
   }
 }
 
-function now() {
-  return Math.floor(Date.now() / 1000);
+async function ensureSchema(pool: Pool) {
+  await inTransaction(pool, async (client) => {
+    await client.query('SELECT pg_advisory_xact_lock($1)', [SCHEMA_LOCK_ID]);
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS collections (
+        collection TEXT NOT NULL,
+        id TEXT NOT NULL,
+        uid TEXT,
+        data JSONB NOT NULL DEFAULT '{}',
+        created_at BIGINT NOT NULL,
+        updated_at BIGINT NOT NULL,
+        PRIMARY KEY (collection, id)
+      )
+    `);
+    await client.query('CREATE INDEX IF NOT EXISTS idx_collections_uid ON collections(collection, uid)');
+  });
 }
 
-function stripSentinelData(data: Record<string, unknown>): { clean: Record<string, unknown>; deletedFields: string[] } {
-  const clean: Record<string, unknown> = {};
-  const deletedFields: string[] = [];
-  for (const [key, value] of Object.entries(data)) {
-    if (isDeleteSentinel(value)) {
-      deletedFields.push(key);
-    } else {
-      clean[key] = value;
-    }
-  }
-  return { clean, deletedFields };
-}
-
-function stripSentinelDataMerge(data: Record<string, unknown>): Record<string, unknown> {
-  return stripSentinelData(data).clean;
-}
-
-function stripSentinelDataWithDeletes(data: Record<string, unknown>, existing: Record<string, unknown>): Record<string, unknown> {
-  const { clean, deletedFields } = stripSentinelData(data);
-  const merged = { ...existing, ...clean };
-  for (const field of deletedFields) {
-    delete merged[field];
-  }
-  return merged;
-}
-
-function isDeleteSentinel(value: unknown): boolean {
-  return (
-    value !== null &&
-    typeof value === 'object' &&
-    (value as Record<string, unknown>).__deleteSentinel === true
+async function write(client: PoolClient, collection: string, docId: string, data: DocumentData, mode: WriteMode) {
+  const timestamp = Date.now();
+  // Create the row first so FOR UPDATE always has something to lock, even for a new document.
+  await client.query(
+    `INSERT INTO collections (collection, id, data, created_at, updated_at) VALUES ($1, $2, '{}', $3, $3)
+     ON CONFLICT (collection, id) DO NOTHING`,
+    [collection, docId, timestamp],
+  );
+  const { rows } = await client.query<Row>(
+    'SELECT id, data FROM collections WHERE collection = $1 AND id = $2 FOR UPDATE',
+    [collection, docId],
+  );
+  const next = applyWrite(rows[0]?.data ?? null, data, mode);
+  await client.query(
+    'UPDATE collections SET uid = $1, data = $2, updated_at = $3 WHERE collection = $4 AND id = $5',
+    [readUid(next), JSON.stringify(next), timestamp, collection, docId],
   );
 }
 
-export function createPostgresAdapter(connectionString: string): StorageAdapter {
-  let pool: Pool;
-
+/** Connects and creates the table before resolving, so a bad DATABASE_URL fails at startup. */
+export async function createPostgresAdapter(
+  connectionString: string,
+  options: PoolConfig = {},
+): Promise<StorageAdapter> {
+  const pool = createPool(connectionString, options);
   try {
-    const { Pool: PgPool } = _require('pg');
-    pool = new PgPool({ connectionString });
-  } catch {
-    throw new Error(
-      'Failed to initialize Postgres. Ensure pg is installed: npm install pg',
-    );
+    await ensureSchema(pool);
+  } catch (error) {
+    await pool.end().catch(() => undefined);
+    throw new Error(`Failed to initialize Postgres: ${error instanceof Error ? error.message : String(error)}`);
   }
 
-  (async () => {
-    try {
-      const client = await pool.connect();
-      await client.query(`
-        CREATE TABLE IF NOT EXISTS collections (
-          collection TEXT NOT NULL,
-          id TEXT NOT NULL,
-          uid TEXT,
-          data JSONB NOT NULL DEFAULT '{}',
-          created_at BIGINT NOT NULL,
-          updated_at BIGINT NOT NULL,
-          PRIMARY KEY (collection, id)
-        )
-      `);
-
-      await client.query(`
-        CREATE INDEX IF NOT EXISTS idx_collections_uid
-        ON collections(collection, uid)
-      `);
-
-      await client.query(`
-        CREATE INDEX IF NOT EXISTS idx_collections_collection
-        ON collections(collection)
-      `);
-
-      client.release();
-    } catch (err) {
-      console.error('Postgres schema initialization failed:', err);
-    }
-  })();
-
   return {
-    async getDoc<T>(collection: string, docId: string): Promise<T | null> {
-      const result = await pool.query(
-        'SELECT data FROM collections WHERE collection = $1 AND id = $2',
-        [collection, docId],
-      );
-      if (result.rows.length === 0) return null;
-      return result.rows[0].data as T;
+    async getDoc<T>(collection: string, docId: string) {
+      const { rows } = await pool.query<Row>('SELECT id, data FROM collections WHERE collection = $1 AND id = $2', [collection, docId]);
+      return (rows[0]?.data ?? null) as T | null;
     },
 
-    async setDoc(
-      collection: string,
-      docId: string,
-      data: Record<string, unknown>,
-      merge?: boolean,
-    ): Promise<void> {
-      const uid = (data.uid as string) || null;
-      const timestamp = now();
-
-      if (merge) {
-        const result = await pool.query(
-          'SELECT data FROM collections WHERE collection = $1 AND id = $2',
-          [collection, docId],
-        );
-        const existingData = result.rows.length > 0 ? result.rows[0].data as Record<string, unknown> : {};
-        const mergedData = stripSentinelDataWithDeletes(data, existingData);
-        const payload = JSON.stringify(mergedData);
-
-        if (result.rows.length > 0) {
-          await pool.query(
-            'UPDATE collections SET data = $1, updated_at = $2 WHERE collection = $3 AND id = $4',
-            [payload, timestamp, collection, docId],
-          );
-        } else {
-          await pool.query(
-            'INSERT INTO collections (collection, id, uid, data, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6)',
-            [collection, docId, uid, payload, timestamp, timestamp],
-          );
-        }
-      } else {
-        const stripped = stripSentinelDataMerge(data);
-        const payload = JSON.stringify(stripped);
-        await pool.query(
-          `INSERT INTO collections (collection, id, uid, data, created_at, updated_at)
-           VALUES ($1, $2, $3, $4, $5, $6)
-           ON CONFLICT (collection, id) DO UPDATE SET
-             data = EXCLUDED.data,
-             uid = EXCLUDED.uid,
-             updated_at = EXCLUDED.updated_at`,
-          [collection, docId, uid, payload, timestamp, timestamp],
-        );
-      }
+    async takeDoc<T>(collection: string, docId: string) {
+      const { rows } = await pool.query<Row>('DELETE FROM collections WHERE collection = $1 AND id = $2 RETURNING id, data', [collection, docId]);
+      return (rows[0]?.data ?? null) as T | null;
     },
 
-    async updateDoc(
-      collection: string,
-      docId: string,
-      data: Record<string, unknown>,
-    ): Promise<void> {
-      const timestamp = now();
-      const result = await pool.query(
-        'SELECT data FROM collections WHERE collection = $1 AND id = $2',
-        [collection, docId],
-      );
-
-      const existingData = result.rows.length > 0 ? result.rows[0].data as Record<string, unknown> : {};
-      const mergedData = stripSentinelDataWithDeletes(data, existingData);
-
-      const uid = typeof mergedData.uid === 'string' ? mergedData.uid : null;
-      const createdAt = result.rows.length > 0
-        ? (existingData.createdAt as number) || timestamp
-        : timestamp;
-
-      await pool.query(
-        `INSERT INTO collections (collection, id, uid, data, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (collection, id) DO UPDATE SET
-           data = EXCLUDED.data,
-           uid = EXCLUDED.uid,
-           updated_at = EXCLUDED.updated_at`,
-        [collection, docId, uid, JSON.stringify(mergedData), createdAt, timestamp],
-      );
+    async setDoc(collection, docId, data, merge) {
+      await inTransaction(pool, (client) => write(client, collection, docId, data, merge ? 'merge' : 'replace'));
     },
 
-    async deleteDoc(collection: string, docId: string): Promise<void> {
-      await pool.query(
-        'DELETE FROM collections WHERE collection = $1 AND id = $2',
-        [collection, docId],
-      );
+    async updateDoc(collection, docId, data) {
+      await inTransaction(pool, (client) => write(client, collection, docId, data, 'update'));
     },
 
-    async queryWhere<T>(
-      collection: string,
-      field: string,
-      op: '==' | 'array-contains',
-      value: unknown,
-    ): Promise<T[]> {
-      if (op === '==') {
-        if (field === 'uid') {
-          const result = await pool.query(
-            'SELECT id, uid, data FROM collections WHERE collection = $1 AND uid = $2',
-            [collection, value as string],
-          );
-          return result.rows.map((row: PgRow) => {
-            const data = row.data;
-            return { id: row.id, ...data } as T;
-          });
-        }
+    async deleteDoc(collection, docId) {
+      await pool.query('DELETE FROM collections WHERE collection = $1 AND id = $2', [collection, docId]);
+    },
 
-        const result = await pool.query(
-          'SELECT id, uid, data FROM collections WHERE collection = $1',
-          [collection],
-        );
-        return result.rows
-          .map((row: PgRow) => {
-            const data = row.data;
-            return { id: row.id, ...data };
-          })
-          .filter((doc: Record<string, unknown>) => doc[field] === value) as T[];
-      }
-
-      if (op === 'array-contains') {
-        const result = await pool.query(
-          'SELECT id, uid, data FROM collections WHERE collection = $1',
-          [collection],
-        );
-        return result.rows
-          .map((row: PgRow) => {
-            const data = row.data;
-            return { id: row.id, ...data };
-          })
-          .filter((doc: Record<string, unknown>) => {
-            const arr = doc[field];
-            return Array.isArray(arr) && arr.includes(value);
-          }) as T[];
-      }
-
-      return [];
+    async queryWhere<T>(collection: string, field: string, op: '==' | 'array-contains', value: unknown) {
+      const byUid = field === 'uid' && op === '==';
+      const { rows } = byUid
+        ? await pool.query<Row>('SELECT id, data FROM collections WHERE collection = $1 AND uid = $2', [collection, value])
+        : await pool.query<Row>('SELECT id, data FROM collections WHERE collection = $1', [collection]);
+      return rows
+        .map((row): DocumentData => ({ id: row.id, ...row.data }))
+        .filter((doc) => byUid || matchesFilter(doc, field, op, value)) as T[];
     },
 
     batch(): BatchWriter {
-      return new PgBatchWriter(pool);
+      const operations: BatchOperation[] = [];
+      return {
+        set: (collection, docId, data) => void operations.push({ type: 'set', collection, docId, data }),
+        delete: (collection, docId) => void operations.push({ type: 'delete', collection, docId }),
+        commit: () => inTransaction(pool, async (client) => {
+          // Lock rows in one order in every batch, so two concurrent batches cannot deadlock.
+          const ordered = operations
+            .map((op, index) => ({ op, index, key: `${op.collection}/${op.docId}` }))
+            .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : a.index - b.index));
+          for (const { op } of ordered) {
+            if (op.type === 'set') await write(client, op.collection, op.docId, op.data, 'merge');
+            else await client.query('DELETE FROM collections WHERE collection = $1 AND id = $2', [op.collection, op.docId]);
+          }
+        }),
+      };
     },
 
-    deleteFieldSentinel(): object {
-      return DELETE_SENTINEL;
-    },
+    deleteFieldSentinel: () => DELETE_SENTINEL,
 
-    async ping(): Promise<boolean> {
+    async ping() {
       try {
         await pool.query('SELECT 1');
         return true;
@@ -303,7 +158,7 @@ export function createPostgresAdapter(connectionString: string): StorageAdapter 
       }
     },
 
-    async close(): Promise<void> {
+    async close() {
       await pool.end();
     },
   };

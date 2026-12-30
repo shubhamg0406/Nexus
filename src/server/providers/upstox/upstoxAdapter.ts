@@ -1,5 +1,5 @@
 import type { ExternalAccount, ExternalConnection, ExternalHolding, ExternalProviderAdapter } from '../types.js';
-import { UpstoxClient } from './upstoxClient.js';
+import { UpstoxClient, type UpstoxProfileResponse } from './upstoxClient.js';
 import { readUpstoxAccessToken } from './upstoxService.js';
 
 function toNumber(value: unknown) {
@@ -66,6 +66,8 @@ function readInvestedValue(
 
 export class UpstoxAdapter implements ExternalProviderAdapter {
   private readonly client: UpstoxClient;
+  /** One adapter serves one sync, so the profile is requested once. */
+  private profile?: Promise<UpstoxProfileResponse>;
 
   constructor(client?: UpstoxClient) {
     this.client = client || new UpstoxClient();
@@ -83,7 +85,8 @@ export class UpstoxAdapter implements ExternalProviderAdapter {
 
   async fetchAccounts(connection: ExternalConnection) {
     const accessToken = readUpstoxAccessToken(connection);
-    const profile = await this.client.getProfile(accessToken);
+    this.profile ??= this.client.getProfile(accessToken);
+    const profile = await this.profile;
     const remoteAccountId = profile.user_id || 'primary';
     const accountId = `upstox:${connection.id}:${remoteAccountId}`;
 
@@ -135,7 +138,7 @@ export class UpstoxAdapter implements ExternalProviderAdapter {
         remoteHoldingId: holding.instrument_token,
         isin: holding.isin,
         ticker,
-        securityName: ticker || holding.isin || 'Upstox Holding',
+        securityName: holding.company_name?.trim() || ticker || holding.isin || 'Upstox Holding',
         assetType: normalizeAssetType(ticker, holding.product),
         quantity,
         averageCost,
@@ -153,14 +156,16 @@ export class UpstoxAdapter implements ExternalProviderAdapter {
       };
     });
 
-    const positions: ExternalHolding[] = positionsResponse.map((position) => {
+    // Upstox keeps listing a position closed today, with quantity 0.
+    const openPositions = positionsResponse.filter((position) => toNumber(position.quantity) !== 0);
+    const positions: ExternalHolding[] = openPositions.map((position) => {
       const quantity = toNumber(position.quantity);
       const averageCost = toNumber(position.average_price || position.buy_price);
       const price = toNumber(position.last_price || position.close_price);
       const multiplier = Math.max(1, toNumber(position.multiplier));
       const marketValue = quantity * price * multiplier;
       const unrealizedPnl = toNumber(position.pnl);
-      const investedValue = readInvestedValue(position as unknown as Record<string, unknown>, quantity, averageCost, marketValue, unrealizedPnl);
+      const investedValue = readInvestedValue(position as unknown as Record<string, unknown>, quantity * multiplier, averageCost, marketValue, unrealizedPnl);
       const ticker = pickTicker(position);
       const sourceKey = position.isin || ticker || position.instrument_token || 'unknown';
       const sourceFingerprint = `upstox:${account.remoteAccountId}:${sourceKey}:position`;

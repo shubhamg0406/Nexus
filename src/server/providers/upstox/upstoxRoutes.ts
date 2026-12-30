@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { requireFirebaseUser } from '../../auth/requireFirebaseUser.js';
+import { assertSameBrowser, rememberOAuthLogin } from '../../http/oauthBrowserBinding.js';
+import { UserFacingError } from '../../http/userFacingError.js';
 import {
   buildSettingsRedirect,
   buildUpstoxAuthorizeUrl,
@@ -21,6 +23,10 @@ function safeError(error: unknown) {
   return 'Unknown error';
 }
 
+function sendError(res: Response, error: unknown) {
+  return res.status(error instanceof UserFacingError ? error.status : 400).json({ error: safeError(error) });
+}
+
 function parseBoolean(value: unknown) {
   if (typeof value === 'boolean') return value;
   if (typeof value === 'string') {
@@ -35,20 +41,14 @@ export function createUpstoxRouter() {
 
   router.get('/connect', requireFirebaseUser, async (req: Request, res: Response) => {
     try {
-      const authorizeUrl = await buildUpstoxAuthorizeUrl(req.user!.uid);
-      if (req.query.format === 'json') {
-        return res.json({ authorizeUrl });
-      }
-      return res.redirect(authorizeUrl);
+      const { authorizeUrl, nonce } = await buildUpstoxAuthorizeUrl(req.user!.uid);
+      rememberOAuthLogin(req, res, 'upstox', nonce);
+      return res.json({ authorizeUrl });
     } catch (error) {
-      const reason = safeError(error);
-      if (req.query.format === 'json') {
-        return res.status(400).json({
-          error: reason,
-          hint: 'Configure Upstox + connected-account server env vars, then retry.',
-        });
-      }
-      return res.redirect(buildSettingsRedirect({ upstox: 'error', reason }));
+      return res.status(400).json({
+        error: safeError(error),
+        hint: 'Configure Upstox + connected-account server env vars, then retry.',
+      });
     }
   });
 
@@ -56,25 +56,27 @@ export function createUpstoxRouter() {
     const state = typeof req.query.state === 'string' ? req.query.state : '';
     const code = typeof req.query.code === 'string' ? req.query.code : '';
 
+    // Set once the login is known to belong to this browser: only then may a failure be recorded.
+    let uid = '';
+
     try {
+      if (typeof req.query.error === 'string') {
+        throw new UserFacingError('The Upstox login was cancelled.');
+      }
       if (!state || !code) {
         throw new Error('Upstox callback is missing required query parameters.');
       }
 
+      const verified = verifySignedState(state);
+      assertSameBrowser(req, 'upstox', verified.nonce);
+      uid = verified.uid;
       await completeUpstoxCallback({ state, code });
       return res.redirect(buildSettingsRedirect({ upstox: 'success' }));
     } catch (error) {
       const reason = safeError(error);
 
-      try {
-        const verified = state ? verifySignedState(state) : null;
-        if (verified?.uid) {
-          await updateExternalConnectionStatus(verified.uid, 'upstox', 'error', {
-            lastError: reason,
-          });
-        }
-      } catch {
-        // Ignore callback state errors.
+      if (uid) {
+        await updateExternalConnectionStatus(uid, 'upstox', 'error', { lastError: reason }).catch(() => undefined);
       }
 
       return res.redirect(buildSettingsRedirect({ upstox: 'error', reason }));
@@ -95,7 +97,7 @@ export function createUpstoxRouter() {
       const result = await runUpstoxSync(req.user!.uid);
       return res.json(result);
     } catch (error) {
-      return res.status(400).json({ error: safeError(error) });
+      return sendError(res, error);
     }
   });
 
@@ -104,7 +106,7 @@ export function createUpstoxRouter() {
       const result = await disconnectUpstox(req.user!.uid);
       return res.json(result);
     } catch (error) {
-      return res.status(400).json({ error: safeError(error) });
+      return sendError(res, error);
     }
   });
 
@@ -113,7 +115,7 @@ export function createUpstoxRouter() {
       const holdings = await listUpstoxHoldingsWithOverrides(req.user!.uid);
       return res.json({ holdings });
     } catch (error) {
-      return res.status(400).json({ error: safeError(error) });
+      return sendError(res, error);
     }
   });
 
@@ -124,23 +126,18 @@ export function createUpstoxRouter() {
         return res.status(400).json({ error: 'holdingId is required.' });
       }
 
-      const override = await saveUpstoxHoldingOverride(req.user!.uid, holdingId, {
-        customLabel: typeof req.body?.customLabel === 'string' ? req.body.customLabel.trim() || undefined : undefined,
-        ownerOverride: typeof req.body?.ownerOverride === 'string' ? req.body.ownerOverride.trim() || undefined : undefined,
-        assetClassOverride: typeof req.body?.assetClassOverride === 'string' ? req.body.assetClassOverride.trim() || undefined : undefined,
-        notes: typeof req.body?.notes === 'string' ? req.body.notes.trim() || undefined : undefined,
-        hidden: req.body?.hidden == null ? undefined : parseBoolean(req.body.hidden),
-      });
+      const patch: Parameters<typeof saveUpstoxHoldingOverride>[2] = {};
+      for (const field of ['customLabel', 'ownerOverride', 'assetClassOverride', 'notes'] as const) {
+        const value = req.body?.[field];
+        if (typeof value === 'string') patch[field] = value.trim().slice(0, 500) || undefined;
+      }
+      if (req.body?.hidden != null) patch.hidden = parseBoolean(req.body.hidden);
+      const override = await saveUpstoxHoldingOverride(req.user!.uid, holdingId, patch);
 
       return res.json({ override });
     } catch (error) {
-      return res.status(400).json({ error: safeError(error) });
+      return sendError(res, error);
     }
-  });
-
-  // Placeholder for future platform cron/background sync trigger.
-  router.post('/sync/scheduled', async (_req: Request, res: Response) => {
-    return res.status(501).json({ error: 'Scheduled sync is not enabled yet.' });
   });
 
   return router;

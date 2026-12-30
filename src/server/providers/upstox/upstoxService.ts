@@ -22,12 +22,15 @@ import {
 } from '../../connections/holdingStore.js';
 import { finishExternalSyncRun, listLatestSyncRuns, startExternalSyncRun } from '../../connections/syncRunStore.js';
 import { decryptJson, encryptJson } from '../../security/encryption.js';
-import type { ExternalAccount, ExternalAssetOverride, ExternalConnection, ExternalHolding } from '../types.js';
-import { UpstoxClient, type UpstoxTokenResponse } from './upstoxClient.js';
+import { UserFacingError } from '../../http/userFacingError.js';
+import { getStorageAdapter } from '../../storage/index.js';
+import type { ExternalAccount, ExternalAssetOverride, ExternalConnection, ExternalConnectionStatus, ExternalHolding } from '../types.js';
+import { UpstoxApiError, UpstoxClient } from './upstoxClient.js';
 import { UpstoxAdapter } from './upstoxAdapter.js';
 
 const OAUTH_STATE_COLLECTION = 'external_oauth_states';
 const PROVIDER = 'upstox' as const;
+const SESSION_EXPIRED_MESSAGE = 'Upstox ends every session at 3:30 AM India time. Reconnect to refresh your holdings.';
 
 type SignedStatePayload = {
   uid: string;
@@ -125,34 +128,42 @@ export function verifySignedState(state: string) {
   return decoded;
 }
 
-export async function saveOAuthState(input: PersistedOAuthState) {
-  const { getFirebaseAdminFirestore } = await import('../../firebaseAdmin.js');
-  await getFirebaseAdminFirestore().collection(OAUTH_STATE_COLLECTION).doc(input.nonce).set(input);
+async function saveOAuthState(input: PersistedOAuthState) {
+  await getStorageAdapter().setDoc(OAUTH_STATE_COLLECTION, input.nonce, input);
 }
 
-export async function consumeOAuthState(nonce: string) {
-  const { getFirebaseAdminFirestore } = await import('../../firebaseAdmin.js');
-  const docRef = getFirebaseAdminFirestore().collection(OAUTH_STATE_COLLECTION).doc(nonce);
-  const snapshot = await docRef.get();
-  if (!snapshot.exists) {
+async function consumeOAuthState(nonce: string) {
+  const payload = await getStorageAdapter().takeDoc<PersistedOAuthState>(OAUTH_STATE_COLLECTION, nonce);
+  if (!payload) {
     throw new Error('OAuth state not found');
   }
-
-  const payload = snapshot.data() as PersistedOAuthState;
-  await docRef.delete();
-
   if (payload.provider !== PROVIDER) {
     throw new Error('OAuth provider mismatch');
   }
   if (payload.expiresAt < now()) {
     throw new Error('OAuth state expired');
   }
-
   return payload;
 }
 
+/** An Upstox token works until the next 3:30 AM in India (22:00 UTC) and cannot be renewed. */
+export function getUpstoxSessionEnd(connectedAt: number) {
+  const end = new Date(connectedAt);
+  end.setUTCHours(22, 0, 0, 0);
+  if (end.getTime() <= connectedAt) end.setUTCDate(end.getUTCDate() + 1);
+  return end.getTime();
+}
+
+/** What the user can do next, rather than how the last sync ended. */
+export function getEffectiveStatus(connection: ExternalConnection): ExternalConnectionStatus {
+  const { status } = connection;
+  if (status === 'disconnected' || status === 'revoked' || status === 'reconnect_needed') return status;
+  if (!connection.tokenBlob) return 'error';
+  return now() >= getUpstoxSessionEnd(connection.connectedAt) ? 'reconnect_needed' : 'connected';
+}
+
 export function buildSettingsRedirect(params: Record<string, string | undefined>) {
-  const target = new URL('/', process.env.APP_BASE_URL || 'http://localhost:3000');
+  const target = new URL('/', process.env.APP_BASE_URL || 'http://localhost:6868');
   target.searchParams.set('view', 'settings');
   target.searchParams.set('section', 'integrations');
   for (const [key, value] of Object.entries(params)) {
@@ -264,10 +275,14 @@ export async function finalizeConnectionFromOAuth(input: {
 async function ensureConnectionForSync(uid: string, connectionId?: string) {
   const connection = await getExternalConnection(uid, PROVIDER);
   if (!connection || (connectionId && connection.id !== connectionId)) {
-    throw new Error('Upstox connection not found. Connect Upstox first.');
+    throw new UserFacingError('Upstox connection not found. Connect Upstox first.', 409);
   }
-  if (connection.status === 'disconnected' || connection.status === 'revoked') {
-    throw new Error('Upstox connection is not active. Reconnect and try again.');
+  const status = getEffectiveStatus(connection);
+  if (status === 'reconnect_needed') {
+    throw new UserFacingError(SESSION_EXPIRED_MESSAGE, 409);
+  }
+  if (status !== 'connected') {
+    throw new UserFacingError('Upstox is not connected. Connect it and try again.', 409);
   }
   return connection;
 }
@@ -280,15 +295,8 @@ export async function runUpstoxSync(uid: string, connectionId?: string) {
     connectionId: connection.id,
   });
 
-  await updateExternalConnectionStatus(uid, PROVIDER, 'syncing', {
-    lastSyncAt: now(),
-    lastError: undefined,
-  });
-
   try {
     const adapter = new UpstoxAdapter();
-    await adapter.refreshConnection(connection);
-
     const accounts = await adapter.fetchAccounts(connection);
     const rawHoldings = await adapter.fetchHoldings(connection);
     const enrichedAccounts = mergeAccountMetrics(accounts, rawHoldings);
@@ -333,10 +341,10 @@ export async function runUpstoxSync(uid: string, connectionId?: string) {
       metrics,
     };
   } catch (error) {
-    const reason = safeError(error);
-    await updateExternalConnectionStatus(uid, PROVIDER, 'error', {
+    const sessionExpired = error instanceof UpstoxApiError && error.isSessionExpired;
+    const reason = sessionExpired ? SESSION_EXPIRED_MESSAGE : safeError(error);
+    await updateExternalConnectionStatus(uid, PROVIDER, sessionExpired ? 'reconnect_needed' : 'connected', {
       lastError: reason,
-      lastSyncAt: now(),
     });
 
     await finishExternalSyncRun(syncRun.id, {
@@ -349,7 +357,7 @@ export async function runUpstoxSync(uid: string, connectionId?: string) {
       errorSummary: reason,
     });
 
-    throw error;
+    throw new UserFacingError(reason, sessionExpired ? 409 : 502);
   }
 }
 
@@ -376,6 +384,7 @@ export async function getUpstoxStatus(uid: string) {
     listLatestSyncRuns(uid, PROVIDER, 10),
   ]);
 
+  const status = getEffectiveStatus(connection);
   const totalsByCurrency = new Map<string, number>();
   let totalHoldingsCount = 0;
   let totalPositionsCount = 0;
@@ -399,6 +408,8 @@ export async function getUpstoxStatus(uid: string) {
       displayName: 'Upstox',
     }),
     provider: PROVIDER,
+    status,
+    lastError: status === 'reconnect_needed' ? SESSION_EXPIRED_MESSAGE : connection.lastError,
     accounts: accounts
       .filter((account) => account.isActive)
       .map((account) => ({
@@ -432,6 +443,10 @@ export async function disconnectUpstox(uid: string) {
     return { success: true, deactivatedHoldings: 0 };
   }
 
+  if (getEffectiveStatus(connection) === 'connected') {
+    // Best effort: the token stops working by itself within a day.
+    await (async () => new UpstoxClient().logout(readUpstoxAccessToken(connection)))().catch(() => undefined);
+  }
   await clearExternalConnectionToken(uid, PROVIDER);
   const deactivatedHoldings = await deactivateAllExternalHoldings(uid, connection.id);
   await updateExternalConnectionStatus(uid, PROVIDER, 'disconnected', {
@@ -493,7 +508,7 @@ export async function buildUpstoxAuthorizeUrl(uid: string, client?: UpstoxClient
     createdAt: now(),
   });
 
-  return (client || new UpstoxClient()).getAuthorizeUrl(state);
+  return { authorizeUrl: (client || new UpstoxClient()).getAuthorizeUrl(state), nonce };
 }
 
 export async function completeUpstoxCallback(params: {
@@ -514,16 +529,6 @@ export async function completeUpstoxCallback(params: {
   });
 
   return connection;
-}
-
-export function serializeUpstoxToken(token: UpstoxTokenResponse) {
-  return encryptJson({
-    accessToken: token.access_token,
-    refreshToken: token.refresh_token,
-    tokenType: token.token_type,
-    scopes: parseScopes(token.scope),
-    expiresIn: token.expires_in,
-  } satisfies StoredTokenBlob);
 }
 
 export function readUpstoxAccessToken(connection: ExternalConnection) {

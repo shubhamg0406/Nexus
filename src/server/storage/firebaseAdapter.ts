@@ -1,122 +1,92 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { getFirebaseAdminFirestore } from '../firebaseAdmin.js';
 import type { StorageAdapter, BatchWriter } from './adapter.js';
+import { DELETE_SENTINEL, isDeleteSentinel, type BatchOperation, type DocumentData } from './documentMerge.js';
 
-const DELETE_SENTINEL = { __deleteSentinel: true };
+// Firestore rejects a batch with more than 500 writes.
+const MAX_BATCH_WRITES = 500;
 
-class FirebaseBatchWriter implements BatchWriter {
-  private batch = getFirebaseAdminFirestore().batch();
-
-  set(collection: string, docId: string, data: Record<string, unknown>): void {
-    this.batch.set(
-      getFirebaseAdminFirestore().collection(collection).doc(docId),
-      stripDeleteSentinels(data),
-      { merge: true },
-    );
-  }
-
-  delete(collection: string, docId: string): void {
-    this.batch.delete(getFirebaseAdminFirestore().collection(collection).doc(docId));
-  }
-
-  async commit(): Promise<void> {
-    await this.batch.commit();
-  }
-}
-
-function stripDeleteSentinels(data: Record<string, unknown>): Record<string, unknown> {
-  const result: Record<string, unknown> = {};
+function toFirestoreData(data: DocumentData, keepDeletes: boolean): DocumentData {
+  const result: DocumentData = {};
   for (const [key, value] of Object.entries(data)) {
-    if (isDeleteSentinel(value)) {
-      result[key] = FieldValue.delete();
-    } else {
-      result[key] = value;
-    }
+    if (value === undefined) continue;
+    if (!isDeleteSentinel(value)) result[key] = value;
+    else if (keepDeletes) result[key] = FieldValue.delete();
   }
   return result;
 }
 
-function isDeleteSentinel(value: unknown): boolean {
-  return (
-    value !== null &&
-    typeof value === 'object' &&
-    (value as Record<string, unknown>).__deleteSentinel === true
-  );
-}
-
-function mapQueryOp(op: '==' | 'array-contains'): FirebaseFirestore.WhereFilterOp {
-  return op;
+function docRef(collection: string, docId: string) {
+  return getFirebaseAdminFirestore().collection(collection).doc(docId);
 }
 
 export function createFirebaseAdapter(): StorageAdapter {
   return {
-    async getDoc<T>(collection: string, docId: string): Promise<T | null> {
-      const snapshot = await getFirebaseAdminFirestore().collection(collection).doc(docId).get();
-      if (!snapshot.exists) return null;
-      return snapshot.data() as T;
+    async getDoc<T>(collection: string, docId: string) {
+      const snapshot = await docRef(collection, docId).get();
+      return snapshot.exists ? (snapshot.data() as T) : null;
     },
 
-    async setDoc(
-      collection: string,
-      docId: string,
-      data: Record<string, unknown>,
-      merge?: boolean,
-    ): Promise<void> {
-      await getFirebaseAdminFirestore()
-        .collection(collection)
-        .doc(docId)
-        .set(data, merge ? { merge: true } : undefined);
+    async takeDoc<T>(collection: string, docId: string) {
+      const ref = docRef(collection, docId);
+      return getFirebaseAdminFirestore().runTransaction(async (transaction) => {
+        const snapshot = await transaction.get(ref);
+        if (!snapshot.exists) return null;
+        transaction.delete(ref);
+        return snapshot.data() as T;
+      });
     },
 
-    async updateDoc(
-      collection: string,
-      docId: string,
-      data: Record<string, unknown>,
-    ): Promise<void> {
-      const docRef = getFirebaseAdminFirestore().collection(collection).doc(docId);
-      const existing = await docRef.get();
-      if (existing.exists) {
-        await docRef.update(stripDeleteSentinels(data));
-      } else {
-        await docRef.set(data, { merge: true });
-      }
+    async setDoc(collection, docId, data, merge) {
+      if (merge) await docRef(collection, docId).set(toFirestoreData(data, true), { merge: true });
+      else await docRef(collection, docId).set(toFirestoreData(data, false));
     },
 
-    async deleteDoc(collection: string, docId: string): Promise<void> {
-      await getFirebaseAdminFirestore().collection(collection).doc(docId).delete();
+    async updateDoc(collection, docId, data) {
+      const ref = docRef(collection, docId);
+      if ((await ref.get()).exists) await ref.update(toFirestoreData(data, true));
+      else await ref.set(toFirestoreData(data, false));
     },
 
-    async queryWhere<T>(
-      collection: string,
-      field: string,
-      op: '==' | 'array-contains',
-      value: unknown,
-    ): Promise<T[]> {
-      const snapshot = await getFirebaseAdminFirestore()
-        .collection(collection)
-        .where(field, mapQueryOp(op), value)
-        .get();
-      return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() } as T));
+    async deleteDoc(collection, docId) {
+      await docRef(collection, docId).delete();
+    },
+
+    async queryWhere<T>(collection: string, field: string, op: '==' | 'array-contains', value: unknown) {
+      const snapshot = await getFirebaseAdminFirestore().collection(collection).where(field, op, value).get();
+      return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }) as T);
     },
 
     batch(): BatchWriter {
-      return new FirebaseBatchWriter();
+      const operations: BatchOperation[] = [];
+      return {
+        set: (collection, docId, data) => void operations.push({ type: 'set', collection, docId, data }),
+        delete: (collection, docId) => void operations.push({ type: 'delete', collection, docId }),
+        async commit() {
+          for (let start = 0; start < operations.length; start += MAX_BATCH_WRITES) {
+            const batch = getFirebaseAdminFirestore().batch();
+            for (const op of operations.slice(start, start + MAX_BATCH_WRITES)) {
+              const ref = docRef(op.collection, op.docId);
+              if (op.type === 'set') batch.set(ref, toFirestoreData(op.data, true), { merge: true });
+              else batch.delete(ref);
+            }
+            await batch.commit();
+          }
+        },
+      };
     },
 
-    deleteFieldSentinel(): object {
-      return DELETE_SENTINEL;
-    },
+    deleteFieldSentinel: () => DELETE_SENTINEL,
 
-    async ping(): Promise<boolean> {
+    async ping() {
       try {
-        await getFirebaseAdminFirestore().collection('_health').doc('_check').get();
+        await docRef('_health', '_check').get();
         return true;
       } catch {
         return false;
       }
     },
 
-    async close(): Promise<void> {
-    },
+    async close() {},
   };
 }

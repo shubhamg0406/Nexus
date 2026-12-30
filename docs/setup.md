@@ -50,7 +50,7 @@ Open `http://localhost:6868` in your browser. You'll see a demo portfolio with r
 1. Go to [Firebase Console](https://console.firebase.google.com)
 2. Create a new project (or use an existing one)
 3. Enable **Authentication** → Sign-in method → **Google** provider
-4. Enable **Cloud Firestore** → Create database (start in test mode, update rules later)
+4. Enable **Cloud Firestore** → Create database (start in locked mode, then publish `firestore.rules`)
 
 ### Step 2: Register a Web App
 
@@ -95,29 +95,9 @@ Open `http://localhost:6868` and click **Sign in with Google**.
 
 ---
 
-## Data Namespace
+## Development data
 
-Nexus uses a data namespace concept to isolate data across environments:
-
-| Environment | Default Namespace | Purpose |
-|---|---|---|
-| Local dev (`npm run dev`) | `local-dev` | Safe for development |
-| Test (`vitest`) | `test` | Test isolation |
-| Production | `prod` | Live data |
-
-The namespace is resolved automatically:
-1. `NEXT_PUBLIC_FIREBASE_DATA_NAMESPACE` env var (overrides everything)
-2. `"test"` in test mode
-3. `"local-dev"` in development
-4. `"prod"` in production
-
-Override for staging/preview:
-```env
-NEXT_PUBLIC_FIREBASE_DATA_NAMESPACE="staging"
-FIREBASE_DATA_NAMESPACE="staging"
-```
-
-**Important:** Never set the namespace to `prod` in local or preview environments — you will accidentally read/write production data.
+Local development reads and writes the Firebase project in `.env.local`. Portfolios are not separated by environment, so never use a project that holds real data: use `npm run dev:mock` or a second free Firebase project.
 
 ---
 
@@ -148,26 +128,9 @@ No custom Firestore indexes are required for the current data model. The app use
 
 ### Security Rules
 
-Deploy the included Firestore rules to enforce access control:
+Copy [`firestore.rules`](../firestore.rules) into Firebase console → Firestore Database → Rules and publish it. Do not use test mode with real data: it lets anyone who can sign in read and change every portfolio.
 
-```bash
-npm install -g firebase-tools
-firebase login
-firebase deploy --only firestore:rules
-```
-
-If you don't have rules yet, start with test mode during development:
-
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if request.auth != null;
-    }
-  }
-}
-```
+See [Security and Privacy](security-privacy.md#firestore-rules) for what the rules allow and how to check them.
 
 ---
 

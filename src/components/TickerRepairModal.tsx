@@ -7,6 +7,7 @@ import { Dialog, DialogDescription, DialogHeader, DialogTitle } from './ui/dialo
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Select } from './ui/select';
+import { getFxRate } from '../lib/fx';
 import { applyPriceFormula } from '../lib/priceFormula';
 
 interface TickerRepairModalProps {
@@ -98,7 +99,8 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
       : unitMode === 'custom' && Number.isFinite(parsedCustomUnitFactor) && parsedCustomUnitFactor > 0
         ? parsedCustomUnitFactor
         : 1;
-  const fxFactor = getFxConversionFactor(quoteCurrency, toCurrency, rates);
+  const fxRate = getFxRate(quoteCurrency, toCurrency, rates);
+  const fxFactor = fxRate ?? 1;
   const sourcePrice = result?.price ?? null;
   const formulaResult = sourcePrice != null
     ? applyPriceFormula(priceFormula, {
@@ -114,6 +116,7 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
         ? (sourcePrice / unitFactor) * fxFactor
         : null;
   const canSave =
+    fxRate != null &&
     (isGoldAsset || Boolean(ticker.trim())) &&
     (!result || result.price != null) &&
     (calculationMode === 'guided' || !formulaResult?.error);
@@ -525,21 +528,6 @@ function getResolvedQuoteCurrency(
     return candidate;
   }
   return currentFrom;
-}
-
-function getFxConversionFactor(
-  fromCurrency: SupportedCurrency,
-  toCurrency: SupportedCurrency,
-  rates: Record<string, number> | null,
-) {
-  if (fromCurrency === toCurrency) return 1;
-  if (!rates) return 1;
-
-  const fromRate = fromCurrency === 'USD' ? 1 : rates[fromCurrency];
-  const toRate = toCurrency === 'USD' ? 1 : rates[toCurrency];
-  if (!fromRate || !toRate) return 1;
-
-  return toRate / fromRate;
 }
 
 function buildStoredConversionFactor({ unitFactor, fxFactor }: { unitFactor: number; fxFactor: number }) {

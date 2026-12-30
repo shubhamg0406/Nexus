@@ -1,4 +1,6 @@
 import { getStorageAdapter } from '../storage/index.js';
+import type { AiProviderConfig } from '../ai/providerClient.js';
+import { UserFacingError } from '../http/userFacingError.js';
 import { encryptJson, decryptJson } from '../security/encryption.js';
 import {
   type AiCredentials,
@@ -6,6 +8,9 @@ import {
   type AiProvider,
   AI_CREDENTIALS_COLLECTION,
   getDefaultUsageCap,
+  isServerAiKeyRestrictedFor,
+  mayUseServerAiKey,
+  toCurrentModel,
   getServerDefaultProvider,
   getServerDefaultModel,
   getServerDefaultApiKey,
@@ -18,7 +23,7 @@ function now() {
 function toResponse(creds: AiCredentials): AiCredentialsResponse {
   return {
     provider: creds.provider,
-    model: creds.model,
+    model: toCurrentModel(creds.model),
     apiKeyLast4: creds.apiKeyLast4,
     source: 'user',
     defaultUsageCap: getDefaultUsageCap(),
@@ -63,61 +68,42 @@ export async function deleteAiCredentials(uid: string): Promise<void> {
   await getStorageAdapter().deleteDoc(AI_CREDENTIALS_COLLECTION, uid);
 }
 
-export async function resolveAiApiKey(uid?: string): Promise<{
-  provider: AiProvider;
-  model: string;
-  apiKey: string;
-  source: 'user' | 'server-default';
-} | null> {
-  if (uid) {
+type AiUser = { uid: string; email?: string };
+
+export async function resolveAiApiKey(user: AiUser): Promise<AiProviderConfig | null> {
+  const doc = await getStorageAdapter().getDoc<AiCredentials>(AI_CREDENTIALS_COLLECTION, user.uid);
+  if (doc) {
+    let key: string;
     try {
-      const doc = await getStorageAdapter().getDoc<AiCredentials>(AI_CREDENTIALS_COLLECTION, uid);
-      if (doc) {
-        const decrypted = decryptJson<{ key: string }>(doc.apiKeyEncrypted);
-        return {
-          provider: doc.provider,
-          model: doc.model,
-          apiKey: decrypted.key,
-          source: 'user',
-        };
-      }
+      ({ key } = decryptJson<{ key: string }>(doc.apiKeyEncrypted));
     } catch {
+      // Say so instead of quietly charging the server's key.
+      throw new UserFacingError('Your saved AI key can no longer be read. Enter it again in Settings.', 409);
     }
+    return { provider: doc.provider, model: toCurrentModel(doc.model), apiKey: key, source: 'user' };
   }
 
-  const envKey = getServerDefaultApiKey();
-  if (envKey) {
-    return {
-      provider: getServerDefaultProvider(),
-      model: getServerDefaultModel(),
-      apiKey: envKey,
-      source: 'server-default',
-    };
-  }
-
-  return null;
+  const envKey = mayUseServerAiKey(user.email) ? getServerDefaultApiKey() : null;
+  if (!envKey) return null;
+  return {
+    provider: getServerDefaultProvider(),
+    model: getServerDefaultModel(),
+    apiKey: envKey,
+    source: 'server-default',
+  };
 }
 
-export async function resolveAiCredentialsResponse(uid?: string): Promise<AiCredentialsResponse> {
-  const userCreds = uid ? await getAiCredentials(uid) : null;
+export async function resolveAiCredentialsResponse(user: AiUser): Promise<AiCredentialsResponse> {
+  const userCreds = await getAiCredentials(user.uid);
   if (userCreds) return userCreds;
 
-  const envKey = getServerDefaultApiKey();
-  if (envKey) {
-    return {
-      provider: getServerDefaultProvider(),
-      model: getServerDefaultModel(),
-      apiKeyLast4: null,
-      source: 'server-default',
-      defaultUsageCap: getDefaultUsageCap(),
-    };
-  }
-
+  const hasServerKey = mayUseServerAiKey(user.email) && Boolean(getServerDefaultApiKey());
   return {
-    provider: null,
-    model: null,
+    provider: hasServerKey ? getServerDefaultProvider() : null,
+    model: hasServerKey ? getServerDefaultModel() : null,
     apiKeyLast4: null,
-    source: 'none',
+    source: hasServerKey ? 'server-default' : 'none',
+    ...(isServerAiKeyRestrictedFor(user.email) ? { serverKeyRestricted: true } : {}),
     defaultUsageCap: getDefaultUsageCap(),
   };
 }

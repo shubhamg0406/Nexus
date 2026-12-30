@@ -29,7 +29,7 @@ function makeApp() {
 describe('/api/user/workspace-ownership', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockVerifyIdToken.mockResolvedValue({ uid: 'uid-1', email: 'user@example.com' });
+    mockVerifyIdToken.mockResolvedValue({ uid: 'uid-1', email: 'user@example.com', email_verified: true });
   });
 
   it('requires authentication', async () => {

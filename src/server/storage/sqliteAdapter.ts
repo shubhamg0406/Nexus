@@ -1,105 +1,31 @@
 import type Database from 'better-sqlite3';
+import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import path from 'node:path';
 import type { StorageAdapter, BatchWriter } from './adapter.js';
+import {
+  applyWrite,
+  DELETE_SENTINEL,
+  matchesFilter,
+  readUid,
+  type BatchOperation,
+  type DocumentData,
+  type WriteMode,
+} from './documentMerge.js';
 
 const _require = createRequire(import.meta.url);
-const DELETE_SENTINEL = { __deleteSentinel: true };
 
-interface SqliteRow {
-  id: string;
-  uid: string | null;
-  data: string;
-}
+type Row = { id: string; data: string };
 
-class SqliteBatchWriter implements BatchWriter {
-  private operations: Array<{
-    type: 'set' | 'delete';
-    collection: string;
-    docId: string;
-    data?: Record<string, unknown>;
-  }> = [];
-
-  constructor(private db: Database.Database) {}
-
-  set(collection: string, docId: string, data: Record<string, unknown>): void {
-    this.operations.push({ type: 'set', collection, docId, data });
-  }
-
-  delete(collection: string, docId: string): void {
-    this.operations.push({ type: 'delete', collection, docId });
-  }
-
-  async commit(): Promise<void> {
-    const stmt = this.db.transaction(() => {
-      for (const op of this.operations) {
-        if (op.type === 'set') {
-          const uid = (op.data!.uid as string) || null;
-          const stripped = stripSentinelDataMerge(op.data!);
-          const payload = JSON.stringify(stripped);
-          const timestamp = now();
-          this.db
-            .prepare(
-              'INSERT OR REPLACE INTO collections (collection, id, uid, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-            )
-            .run(op.collection, op.docId, uid, payload, timestamp, timestamp);
-        } else {
-          this.db
-            .prepare('DELETE FROM collections WHERE collection = ? AND id = ?')
-            .run(op.collection, op.docId);
-        }
-      }
-    });
-    stmt();
-  }
-}
-
-function now() {
-  return Math.floor(Date.now() / 1000);
-}
-
-function stripSentinelData(data: Record<string, unknown>): { clean: Record<string, unknown>; deletedFields: string[] } {
-  const clean: Record<string, unknown> = {};
-  const deletedFields: string[] = [];
-  for (const [key, value] of Object.entries(data)) {
-    if (isDeleteSentinel(value)) {
-      deletedFields.push(key);
-    } else {
-      clean[key] = value;
-    }
-  }
-  return { clean, deletedFields };
-}
-
-function stripSentinelDataMerge(data: Record<string, unknown>): Record<string, unknown> {
-  return stripSentinelData(data).clean;
-}
-
-function stripSentinelDataWithDeletes(data: Record<string, unknown>, existing: Record<string, unknown>): Record<string, unknown> {
-  const { clean, deletedFields } = stripSentinelData(data);
-  const merged = { ...existing, ...clean };
-  for (const field of deletedFields) {
-    delete merged[field];
-  }
-  return merged;
-}
-
-function isDeleteSentinel(value: unknown): boolean {
-  return (
-    value !== null &&
-    typeof value === 'object' &&
-    (value as Record<string, unknown>).__deleteSentinel === true
-  );
-}
-
-export function createSqliteAdapter(dbPath: string): StorageAdapter {
-  let db: Database.Database;
-
+function openDatabase(dbPath: string): Database.Database {
   try {
+    if (dbPath !== ':memory:') {
+      mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
+    }
     const BetterSqlite3 = _require('better-sqlite3');
-    db = new BetterSqlite3(dbPath);
+    const db: Database.Database = new BetterSqlite3(dbPath);
     db.pragma('journal_mode = WAL');
-    db.pragma('foreign_keys = ON');
-
+    db.pragma('busy_timeout = 5000');
     db.exec(`
       CREATE TABLE IF NOT EXISTS collections (
         collection TEXT NOT NULL,
@@ -109,158 +35,92 @@ export function createSqliteAdapter(dbPath: string): StorageAdapter {
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL,
         PRIMARY KEY (collection, id)
-      )
+      );
+      CREATE INDEX IF NOT EXISTS idx_collections_uid ON collections(collection, uid);
     `);
-
-    db.exec(`
-      CREATE INDEX IF NOT EXISTS idx_collections_uid
-      ON collections(collection, uid)
-    `);
-
-    db.exec(`
-      CREATE INDEX IF NOT EXISTS idx_collections_collection
-      ON collections(collection)
-    `);
+    return db;
   } catch (err) {
-    throw new Error(
-      `Failed to initialize SQLite: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    throw new Error(`Failed to initialize SQLite at ${dbPath}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+export function createSqliteAdapter(dbPath: string): StorageAdapter {
+  const db = openDatabase(dbPath);
+  const selectOne = db.prepare('SELECT id, data FROM collections WHERE collection = ? AND id = ?');
+  const selectAll = db.prepare('SELECT id, data FROM collections WHERE collection = ?');
+  const selectByUid = db.prepare('SELECT id, data FROM collections WHERE collection = ? AND uid = ?');
+  const removeOne = db.prepare('DELETE FROM collections WHERE collection = ? AND id = ?');
+  const upsert = db.prepare(`
+    INSERT INTO collections (collection, id, uid, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT (collection, id) DO UPDATE SET uid = excluded.uid, data = excluded.data, updated_at = excluded.updated_at
+  `);
+
+  function read(collection: string, docId: string): DocumentData | null {
+    const row = selectOne.get(collection, docId) as Row | undefined;
+    return row ? (JSON.parse(row.data) as DocumentData) : null;
   }
 
+  function write(collection: string, docId: string, data: DocumentData, mode: WriteMode) {
+    const next = applyWrite(mode === 'replace' ? null : read(collection, docId), data, mode);
+    const timestamp = Date.now();
+    upsert.run(collection, docId, readUid(next), JSON.stringify(next), timestamp, timestamp);
+  }
+
+  // `immediate` takes the write lock before reading, so a second process cannot interleave.
+  const writeOne = db.transaction(write);
+  const takeOne = db.transaction((collection: string, docId: string) => {
+    const doc = read(collection, docId);
+    if (doc) removeOne.run(collection, docId);
+    return doc;
+  });
+  const writeMany = db.transaction((operations: BatchOperation[]) => {
+    for (const op of operations) {
+      if (op.type === 'set') write(op.collection, op.docId, op.data, 'merge');
+      else removeOne.run(op.collection, op.docId);
+    }
+  });
+
   return {
-    async getDoc<T>(collection: string, docId: string): Promise<T | null> {
-      const row = db
-        .prepare('SELECT data FROM collections WHERE collection = ? AND id = ?')
-        .get(collection, docId) as SqliteRow | undefined;
-      if (!row) return null;
-      return JSON.parse(row.data) as T;
+    async getDoc<T>(collection: string, docId: string) {
+      return read(collection, docId) as T | null;
     },
 
-    async setDoc(
-      collection: string,
-      docId: string,
-      data: Record<string, unknown>,
-      merge?: boolean,
-    ): Promise<void> {
-      const uid = (data.uid as string) || null;
-      const timestamp = now();
-
-      if (merge) {
-        const existing = db
-          .prepare('SELECT data FROM collections WHERE collection = ? AND id = ?')
-          .get(collection, docId) as SqliteRow | undefined;
-
-        const existingData = existing ? JSON.parse(existing.data) as Record<string, unknown> : {};
-        const merged = stripSentinelDataWithDeletes(data, existingData);
-        const payload = JSON.stringify(merged);
-
-        if (existing) {
-          db.prepare(
-            'UPDATE collections SET data = ?, updated_at = ? WHERE collection = ? AND id = ?',
-          ).run(payload, timestamp, collection, docId);
-        } else {
-          db.prepare(
-            'INSERT INTO collections (collection, id, uid, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-          ).run(collection, docId, uid, payload, timestamp, timestamp);
-        }
-      } else {
-        const stripped = stripSentinelDataMerge(data);
-        const payload = JSON.stringify(stripped);
-        db.prepare(
-          'INSERT OR REPLACE INTO collections (collection, id, uid, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-        ).run(collection, docId, uid, payload, timestamp, timestamp);
-      }
+    async takeDoc<T>(collection: string, docId: string) {
+      return takeOne.immediate(collection, docId) as T | null;
     },
 
-    async updateDoc(
-      collection: string,
-      docId: string,
-      data: Record<string, unknown>,
-    ): Promise<void> {
-      const timestamp = now();
-      const existing = db
-        .prepare('SELECT data FROM collections WHERE collection = ? AND id = ?')
-        .get(collection, docId) as SqliteRow | undefined;
-
-      const existingData = existing ? JSON.parse(existing.data) as Record<string, unknown> : {};
-      const merged = stripSentinelDataWithDeletes(data, existingData);
-
-      let uid = merged.uid || null;
-      if (typeof uid === 'string') uid = uid;
-
-      const createdAt = existing
-        ? (existingData.createdAt as number) || timestamp
-        : timestamp;
-
-      db.prepare(
-        'INSERT OR REPLACE INTO collections (collection, id, uid, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      ).run(collection, docId, uid, JSON.stringify(merged), createdAt, timestamp);
+    async setDoc(collection, docId, data, merge) {
+      writeOne.immediate(collection, docId, data, merge ? 'merge' : 'replace');
     },
 
-    async deleteDoc(collection: string, docId: string): Promise<void> {
-      db.prepare('DELETE FROM collections WHERE collection = ? AND id = ?').run(
-        collection,
-        docId,
-      );
+    async updateDoc(collection, docId, data) {
+      writeOne.immediate(collection, docId, data, 'update');
     },
 
-    async queryWhere<T>(
-      collection: string,
-      field: string,
-      op: '==' | 'array-contains',
-      value: unknown,
-    ): Promise<T[]> {
-      if (op === '==') {
-        if (field === 'uid') {
-          const rows = db
-            .prepare(
-              'SELECT id, uid, data FROM collections WHERE collection = ? AND uid = ?',
-            )
-            .all(collection, value as string) as SqliteRow[];
-          return rows.map((row) => {
-            const data = JSON.parse(row.data) as Record<string, unknown>;
-            return { id: row.id, ...data } as T;
-          });
-        }
+    async deleteDoc(collection, docId) {
+      removeOne.run(collection, docId);
+    },
 
-        const rows = db
-          .prepare('SELECT id, uid, data FROM collections WHERE collection = ?')
-          .all(collection) as SqliteRow[];
-        return rows
-          .map((row) => {
-            const data = JSON.parse(row.data) as Record<string, unknown>;
-            return { id: row.id, ...data };
-          })
-          .filter((doc) => (doc as Record<string, unknown>)[field] === value) as T[];
-      }
-
-      if (op === 'array-contains') {
-        const rows = db
-          .prepare('SELECT id, uid, data FROM collections WHERE collection = ?')
-          .all(collection) as SqliteRow[];
-        return rows
-          .map((row) => {
-            const data = JSON.parse(row.data) as Record<string, unknown>;
-            return { id: row.id, ...data };
-          })
-          .filter((doc) => {
-            const arr = (doc as Record<string, unknown>)[field];
-            return Array.isArray(arr) && arr.includes(value);
-          }) as T[];
-      }
-
-      return [];
+    async queryWhere<T>(collection: string, field: string, op: '==' | 'array-contains', value: unknown) {
+      const byUid = field === 'uid' && op === '==';
+      const rows = (byUid ? selectByUid.all(collection, value) : selectAll.all(collection)) as Row[];
+      return rows
+        .map((row): DocumentData => ({ id: row.id, ...JSON.parse(row.data) }))
+        .filter((doc) => byUid || matchesFilter(doc, field, op, value)) as T[];
     },
 
     batch(): BatchWriter {
-      return new SqliteBatchWriter(db);
+      const operations: BatchOperation[] = [];
+      return {
+        set: (collection, docId, data) => void operations.push({ type: 'set', collection, docId, data }),
+        delete: (collection, docId) => void operations.push({ type: 'delete', collection, docId }),
+        commit: async () => writeMany.immediate(operations),
+      };
     },
 
-    deleteFieldSentinel(): object {
-      return DELETE_SENTINEL;
-    },
+    deleteFieldSentinel: () => DELETE_SENTINEL,
 
-    async ping(): Promise<boolean> {
+    async ping() {
       try {
         db.prepare('SELECT 1').get();
         return true;
@@ -269,7 +129,7 @@ export function createSqliteAdapter(dbPath: string): StorageAdapter {
       }
     },
 
-    async close(): Promise<void> {
+    async close() {
       db.close();
     },
   };

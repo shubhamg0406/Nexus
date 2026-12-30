@@ -1,0 +1,81 @@
+import React from 'react';
+import { Wallet } from 'lucide-react';
+
+const ISSUES_URL = 'https://github.com/shubhamg0406/Nexus/issues';
+
+const SECTIONS: Array<{ title: string; items: string[] }> = [
+  {
+    title: 'What is stored',
+    items: [
+      'Your Google account name, email address and user ID, used to sign you in and to decide which portfolios you can open.',
+      'What you enter or import: holdings, accounts, liabilities, contribution room, notes, and the email addresses of people you invite.',
+      'If you connect Upstox or Splitwise: the access token, your account name with that service, and the last holdings or balances that were read. The connection is read-only.',
+      'If you add an AI key: the key and its last four characters. If you use the AI assistant: a record of each question and answer.',
+    ],
+  },
+  {
+    title: 'Where it is stored',
+    items: [
+      'In Google Firebase, which encrypts it on disk. Access tokens and AI keys are also encrypted by the app before they are saved. Holdings and notes are not, so the person who runs this deployment is technically able to read them.',
+      'If you chose your own Firebase project, your portfolio is stored there instead.',
+      'Your browser keeps a copy of your portfolio and preferences, so the app opens faster. Clearing site data removes it.',
+    ],
+  },
+  {
+    title: 'Who else receives data',
+    items: [
+      'People you invite see the whole portfolio. They see balances from your connected accounts only after you have opened that portfolio yourself.',
+      'Vercel runs the server and keeps short-lived request logs that include IP addresses.',
+      'Price sources (such as Yahoo Finance and AMFI) receive ticker symbols from the server, without your name or quantities. Exchange rates, gold prices and logos are requested by your browser, so those services see your IP address.',
+      'The AI provider you choose receives your question with a summary of your portfolio, or the screenshot you upload. This happens only when you use those features.',
+      'A CAS statement is sent to the parser that this deployment is set up to use, and is not kept by the app.',
+      'There are no ads, analytics or tracking scripts, and data is not sold.',
+    ],
+  },
+  {
+    title: 'Your choices',
+    items: [
+      'Export your holdings at any time in Settings, Data & privacy.',
+      'Disconnect Upstox or Splitwise, or remove an AI key, in Settings. The stored token or key is deleted.',
+      'Delete your account in Settings, Household. This removes your personal portfolio, tokens, keys, AI history and sign-in. A portfolio shared with you stays with its other members; if you were its only owner, one of them becomes the owner.',
+    ],
+  },
+];
+
+export function PrivacyPage() {
+  return (
+    <div className="min-h-screen bg-white text-slate-900">
+      <header className="border-b border-slate-200">
+        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-4 sm:px-6">
+          <a href="/" className="flex items-center gap-2.5 font-semibold">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#00875A]">
+              <Wallet className="h-4 w-4 text-white" aria-hidden="true" />
+            </span>
+            Nexus Portfolio
+          </a>
+          <a href="/docs" className="text-sm font-medium text-slate-600 hover:text-slate-900">Docs</a>
+        </div>
+      </header>
+      <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+        <h1 className="text-3xl font-bold tracking-tight">Privacy</h1>
+        <p className="mt-3 text-slate-600">
+          Nexus is a hobby project for tracking a family portfolio. This page describes what the app does with your data. Last updated December 29, 2026.
+        </p>
+        {SECTIONS.map((section) => (
+          <section key={section.title} className="mt-8">
+            <h2 className="text-lg font-semibold">{section.title}</h2>
+            <ul className="mt-3 list-disc space-y-2 pl-5 leading-7 text-slate-700">
+              {section.items.map((item) => <li key={item}>{item}</li>)}
+            </ul>
+          </section>
+        ))}
+        <section className="mt-8">
+          <h2 className="text-lg font-semibold">Questions</h2>
+          <p className="mt-3 leading-7 text-slate-700">
+            Open an issue on <a href={ISSUES_URL} target="_blank" rel="noopener noreferrer" className="font-medium text-[#00875A] underline">GitHub</a>. Issues are public, so do not include financial or personal details.
+          </p>
+        </section>
+      </main>
+    </div>
+  );
+}

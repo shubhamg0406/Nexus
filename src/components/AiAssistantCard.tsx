@@ -1,11 +1,10 @@
 import React from 'react';
 import { Bot, Send, Settings } from 'lucide-react';
 import { sendAiChat } from '../lib/aiChat';
+import { isMissingAiKeyError } from '../lib/aiKeyError';
 import { Button } from './ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { Input } from './ui/input';
-
-const MISSING_KEY_MESSAGE = 'AI API key is not configured. Set one in Settings';
 
 export function AiAssistantCard({ portfolioId }: { portfolioId: string | null }) {
   const [question, setQuestion] = React.useState('');
@@ -41,7 +40,7 @@ export function AiAssistantCard({ portfolioId }: { portfolioId: string | null })
     }
   };
 
-  const isMissingKey = error?.includes('AI API key is not configured');
+  const isMissingKey = error ? isMissingAiKeyError(error) : false;
 
   return (
     <Card className="border-none shadow-sm rounded-2xl">
@@ -85,9 +84,9 @@ export function AiAssistantCard({ portfolioId }: { portfolioId: string | null })
           }`}>
             {isMissingKey ? (
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <span>AI API key is not configured. Set one in Settings to use the AI assistant.</span>
+                <span>{error}</span>
                 <a
-                  href="/settings?section=pricing"
+                  href="/?view=settings&section=price-providers"
                   className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-200 dark:bg-amber-900/30 dark:text-amber-200 dark:hover:bg-amber-900/50"
                 >
                   <Settings className="h-3.5 w-3.5" />

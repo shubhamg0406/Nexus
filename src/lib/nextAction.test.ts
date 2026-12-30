@@ -4,7 +4,7 @@ import type { SetupStatusResponse } from './setupStatusApi';
 
 function emptyStatus(): SetupStatusResponse {
   return {
-    mode: 'local',
+    mode: 'development',
     app: { baseUrl: '' },
     firebase: { configured: false, projectId: null },
     firebaseAdmin: { configured: false, hasProjectId: false, hasClientEmail: false, hasPrivateKey: false },

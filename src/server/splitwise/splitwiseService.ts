@@ -1,5 +1,4 @@
 import crypto from 'crypto';
-import { FieldValue } from 'firebase-admin/firestore';
 import type {
   CurrencyAmount,
   SplitwiseExpenseSummary,
@@ -8,6 +7,8 @@ import type {
   SplitwiseSummaryResponse,
 } from '../../lib/splitwiseTypes.js';
 import { fetchExchangeRates } from '../../lib/api.js';
+import { getFxRate } from '../../lib/fx.js';
+import { UserFacingError } from '../http/userFacingError.js';
 import { decryptJson, encryptJson } from '../security/encryption.js';
 import {
   SplitwiseClient,
@@ -16,7 +17,7 @@ import {
   type SplitwiseGroup,
   type SplitwiseTokenPair,
 } from './splitwiseClient.js';
-import { getFirebaseAdminFirestore } from '../firebaseAdmin.js';
+import { getStorageAdapter } from '../storage/index.js';
 
 const CONNECTIONS_COLLECTION = 'splitwise_connections';
 const OAUTH_STATES_COLLECTION = 'splitwise_oauth_states';
@@ -65,16 +66,11 @@ export type SplitwiseConnectionDoc = {
   receivableTotal?: number;
   receivableCurrency?: string;
   lastReceivableBreakdown?: CurrencyAmount[];
+  lastNetBalances?: CurrencyAmount[];
 };
 
 function now() {
   return Date.now();
-}
-
-function withoutUndefined<T extends Record<string, unknown>>(value: T): Partial<T> {
-  return Object.fromEntries(
-    Object.entries(value).filter(([, entryValue]) => entryValue !== undefined),
-  ) as Partial<T>;
 }
 
 function getStateSecret() {
@@ -248,8 +244,10 @@ function getEffectiveBalanceEntries(currentUser: SplitwiseCurrentUser, groups: S
 }
 
 function toTokenPair(connection: SplitwiseConnectionDoc | null): SplitwiseTokenPair {
-  if (!connection || connection.status !== 'connected' || !connection.encryptedToken) {
-    throw new Error('Splitwise account is not connected');
+  // 'error' comes from earlier versions, which set it on temporary failures: the token still works.
+  const isUsable = connection?.status === 'connected' || connection?.status === 'error';
+  if (!connection?.encryptedToken || !isUsable) {
+    throw new UserFacingError('Splitwise is not connected. Connect it in Settings.');
   }
 
   const token = decryptJson<StoredTokenBlob>(connection.encryptedToken);
@@ -261,25 +259,7 @@ function toTokenPair(connection: SplitwiseConnectionDoc | null): SplitwiseTokenP
 
 function normalizeTargetCurrency(value: string | undefined) {
   const upper = (value || '').toUpperCase();
-  if (!upper) return TARGET_CURRENCY;
-  return upper;
-}
-
-function convertWithRates(amount: number, fromCurrency: string, toCurrency: string, rates: Record<string, number> | null) {
-  const from = fromCurrency.toUpperCase();
-  const to = toCurrency.toUpperCase();
-  if (!Number.isFinite(amount)) return 0;
-  if (from === to) return amount;
-  if (!rates) return amount;
-
-  const fromRate = from === 'USD' ? 1 : rates[from];
-  const toRate = to === 'USD' ? 1 : rates[to];
-  if (!Number.isFinite(fromRate) || !fromRate || !Number.isFinite(toRate) || !toRate) {
-    return amount;
-  }
-
-  const usdValue = amount / fromRate;
-  return usdValue * toRate;
+  return upper || TARGET_CURRENCY;
 }
 
 export function createSignedState(input: { uid: string; nonce: string; ttlMs?: number }) {
@@ -347,57 +327,54 @@ export function normalizeBalancesForCurrentUser(
 }
 
 export async function saveOAuthState(input: PersistedOAuthState) {
-  await getFirebaseAdminFirestore()
-    .collection(OAUTH_STATES_COLLECTION)
-    .doc(input.uid)
-    .set(withoutUndefined(input));
+  await getStorageAdapter().setDoc(OAUTH_STATES_COLLECTION, input.uid, input);
 }
 
 export async function consumeOAuthState(uid: string) {
-  const docRef = getFirebaseAdminFirestore().collection(OAUTH_STATES_COLLECTION).doc(uid);
-  const snapshot = await docRef.get();
-  if (!snapshot.exists) {
+  const data = await getStorageAdapter().takeDoc<PersistedOAuthState>(OAUTH_STATES_COLLECTION, uid);
+  if (!data) {
     throw new Error('OAuth state not found');
   }
-  const data = snapshot.data() as PersistedOAuthState;
-  await docRef.delete();
-
   if (data.expiresAt < now()) {
     throw new Error('OAuth state expired');
   }
-
   return data;
 }
 
 export async function getConnection(uid: string) {
-  const snapshot = await getFirebaseAdminFirestore().collection(CONNECTIONS_COLLECTION).doc(uid).get();
-  if (!snapshot.exists) {
-    return null;
-  }
-  return snapshot.data() as SplitwiseConnectionDoc;
+  return getStorageAdapter().getDoc<SplitwiseConnectionDoc>(CONNECTIONS_COLLECTION, uid);
 }
 
-export async function upsertConnection(doc: SplitwiseConnectionDoc) {
-  await getFirebaseAdminFirestore()
-    .collection(CONNECTIONS_COLLECTION)
-    .doc(doc.uid)
-    .set(withoutUndefined(doc), { merge: true });
+/** Merges the patch into the connection. A field set to `undefined` is removed. */
+async function patchConnection(uid: string, patch: Partial<SplitwiseConnectionDoc>) {
+  const adapter = getStorageAdapter();
+  const data = Object.fromEntries(
+    Object.entries({ ...patch, uid, updatedAt: now() })
+      .map(([key, value]) => [key, value === undefined ? adapter.deleteFieldSentinel() : value]),
+  );
+  await adapter.setDoc(CONNECTIONS_COLLECTION, uid, data, true);
 }
 
 export async function softRevokeConnection(uid: string) {
-  const timestamp = now();
-  await getFirebaseAdminFirestore()
-    .collection(CONNECTIONS_COLLECTION)
-    .doc(uid)
-    .set(
-      {
-        uid,
-        status: 'revoked',
-        updatedAt: timestamp,
-        encryptedToken: FieldValue.delete(),
-      },
-      { merge: true },
-    );
+  await patchConnection(uid, {
+    status: 'revoked',
+    encryptedToken: undefined,
+    lastError: undefined,
+    receivableTotal: undefined,
+    lastReceivableBreakdown: undefined,
+    lastNetBalances: undefined,
+  });
+}
+
+function toSavedProfile(connection: SplitwiseConnectionDoc) {
+  return {
+    id: connection.splitwiseUserId,
+    firstName: connection.splitwiseFirstName,
+    lastName: connection.splitwiseLastName,
+    email: connection.splitwiseEmail,
+    defaultCurrency: connection.splitwiseDefaultCurrency,
+    pictureUrl: connection.splitwisePictureUrl,
+  };
 }
 
 function toStatusResponse(connection: SplitwiseConnectionDoc | null): SplitwiseStatusResponse {
@@ -408,17 +385,11 @@ function toStatusResponse(connection: SplitwiseConnectionDoc | null): SplitwiseS
     };
   }
 
+  const status = connection.status === 'error' && connection.encryptedToken ? 'connected' : connection.status;
   return {
-    connected: connection.status === 'connected',
-    status: connection.status,
-    profile: {
-      id: connection.splitwiseUserId,
-      firstName: connection.splitwiseFirstName,
-      lastName: connection.splitwiseLastName,
-      email: connection.splitwiseEmail,
-      defaultCurrency: connection.splitwiseDefaultCurrency,
-      pictureUrl: connection.splitwisePictureUrl,
-    },
+    connected: status === 'connected',
+    status,
+    profile: toSavedProfile(connection),
     lastSyncAt: connection.lastSyncAt,
     lastError: connection.lastError,
     receivableTotal: connection.receivableTotal,
@@ -432,78 +403,81 @@ export async function getStatusForUid(uid: string) {
   return toStatusResponse(connection);
 }
 
-async function syncReceivableForToken(
-  token: SplitwiseTokenPair,
-  targetCurrency: string,
-  client: SplitwiseClient,
-) {
-  const [currentUser, groups] = await Promise.all([
-    client.getCurrentUser(token),
-    client.getGroups(token),
-  ]);
-  const balances = getEffectiveBalanceEntries(currentUser, groups);
-  const positiveBalances = balances
-    .map((entry) => ({
-      currency: currencyOrFallback(entry.currency_code),
-      amount: parseAmount(entry.amount),
-    }))
-    .filter((entry) => entry.amount > 0);
+/** The balances of the last successful sync, for when Splitwise cannot be asked. */
+export async function getSavedSummary(uid: string): Promise<SplitwiseSummaryResponse | null> {
+  const connection = await getConnection(uid);
+  if (!connection?.lastNetBalances) return null;
+  return {
+    connected: false,
+    profile: toSavedProfile(connection),
+    balances: normalizeBalancesForCurrentUser(
+      connection.lastNetBalances.map(({ currency, amount }) => ({ currency_code: currency, amount })),
+    ),
+    groups: [],
+    recentExpenses: [],
+    lastSyncAt: connection.lastSyncAt,
+    receivableTotal: connection.receivableTotal,
+    receivableCurrency: connection.receivableCurrency || TARGET_CURRENCY,
+    positiveBalances: connection.lastReceivableBreakdown,
+  };
+}
+
+async function convertReceivable(balances: CurrencyAmount[], targetCurrency: string) {
+  if (balances.every(({ currency }) => currency === targetCurrency)) {
+    return balances.reduce((sum, { amount }) => sum + amount, 0);
+  }
 
   const rates = await fetchExchangeRates('USD');
-  const convertedReceivable = positiveBalances.reduce((sum, entry) => {
-    return sum + convertWithRates(entry.amount, entry.currency, targetCurrency, rates);
+  return balances.reduce((sum, { currency, amount }) => {
+    const rate = getFxRate(currency, targetCurrency, rates);
+    // Adding an unconverted amount would show a wrong total, so keep the last saved one instead.
+    if (rate == null) throw new UserFacingError('Exchange rates are unavailable. Please try again later.', 503);
+    return sum + amount * rate;
   }, 0);
+}
 
-  return {
-    currentUser,
-    positiveBalances,
-    convertedReceivable,
-  };
+async function syncConnection(uid: string, client: SplitwiseClient, requestedCurrency?: string) {
+  const connection = await getConnection(uid);
+  const token = toTokenPair(connection);
+  const targetCurrency = normalizeTargetCurrency(requestedCurrency || connection?.receivableCurrency);
+
+  const [currentUser, groups] = await Promise.all([client.getCurrentUser(token), client.getGroups(token)]);
+  const balances = normalizeBalancesForCurrentUser(getEffectiveBalanceEntries(currentUser, groups));
+  const positiveBalances = balances.net.filter(({ amount }) => amount > 0);
+  const receivableTotal = await convertReceivable(positiveBalances, targetCurrency);
+  const profile = toProfile(currentUser);
+  const lastSyncAt = now();
+
+  await patchConnection(uid, {
+    splitwiseUserId: profile.id,
+    splitwiseEmail: profile.email,
+    splitwiseFirstName: profile.firstName,
+    splitwiseLastName: profile.lastName,
+    splitwiseDefaultCurrency: profile.defaultCurrency,
+    splitwisePictureUrl: profile.pictureUrl,
+    status: 'connected',
+    lastSyncAt,
+    lastError: undefined,
+    receivableTotal,
+    receivableCurrency: targetCurrency,
+    lastReceivableBreakdown: positiveBalances,
+    lastNetBalances: balances.net,
+  });
+
+  return { token, profile, groups, balances, positiveBalances, receivableTotal, receivableCurrency: targetCurrency, lastSyncAt };
 }
 
 export async function synchronizeSplitwiseReceivable(
   uid: string,
   options?: { targetCurrency?: string; client?: SplitwiseClient },
 ) {
-  const connection = await getConnection(uid);
-  const token = toTokenPair(connection);
-  const client = options?.client || new SplitwiseClient();
-  const targetCurrency = normalizeTargetCurrency(options?.targetCurrency || connection?.receivableCurrency || TARGET_CURRENCY);
-
-  const synced = await syncReceivableForToken(token, targetCurrency, client);
-  const timestamp = now();
-
-  await upsertConnection({
-    uid,
-    email: connection?.email,
-    splitwiseUserId: synced.currentUser.id,
-    splitwiseEmail: synced.currentUser.email,
-    splitwiseFirstName: synced.currentUser.first_name,
-    splitwiseLastName: synced.currentUser.last_name,
-    splitwiseDefaultCurrency: synced.currentUser.default_currency,
-    splitwisePictureUrl:
-      synced.currentUser.picture?.custom ||
-      synced.currentUser.picture?.medium ||
-      synced.currentUser.picture?.small ||
-      synced.currentUser.picture?.large,
-    authProvider: 'oauth2',
-    encryptedToken: connection?.encryptedToken,
-    status: 'connected',
-    connectedAt: connection?.connectedAt || timestamp,
-    updatedAt: timestamp,
-    lastSyncAt: timestamp,
-    lastError: undefined,
-    receivableTotal: synced.convertedReceivable,
-    receivableCurrency: targetCurrency,
-    lastReceivableBreakdown: synced.positiveBalances,
-  });
-
+  const synced = await syncConnection(uid, options?.client || new SplitwiseClient(), options?.targetCurrency);
   return {
-    value: synced.convertedReceivable,
-    currency: targetCurrency,
-    lastSyncedAt: timestamp,
+    value: synced.receivableTotal,
+    currency: synced.receivableCurrency,
+    lastSyncedAt: synced.lastSyncAt,
     positiveBalances: synced.positiveBalances,
-    profile: toProfile(synced.currentUser),
+    profile: synced.profile,
   };
 }
 
@@ -512,136 +486,39 @@ export async function fetchAndBuildSummary(
   params: { limit?: number; groupId?: number },
   client: SplitwiseClient = new SplitwiseClient(),
 ): Promise<SplitwiseSummaryResponse> {
-  const connection = await getConnection(uid);
-  const token = toTokenPair(connection);
-  const targetCurrency = normalizeTargetCurrency(connection?.receivableCurrency || TARGET_CURRENCY);
-
-  const safeLimit = Number.isFinite(params.limit) ? Math.min(Math.max(params.limit || 20, 1), 100) : 20;
-  const safeGroupId = Number.isFinite(params.groupId) ? params.groupId : undefined;
-
-  const [currentUser, groups, expenses, syncedReceivable] = await Promise.all([
-    client.getCurrentUser(token),
-    client.getGroups(token),
-    client.getExpenses(token, { limit: safeLimit, offset: 0, groupId: safeGroupId }),
-    syncReceivableForToken(token, targetCurrency, client),
-  ]);
-
-  const groupsById = new Map<number, SplitwiseGroup>();
-  for (const group of groups) {
-    if (typeof group.id === 'number') {
-      groupsById.set(group.id, group);
-    }
-  }
-
-  const balances = normalizeBalancesForCurrentUser(getEffectiveBalanceEntries(currentUser, groups));
-  const timestamp = now();
-
-  const summary: SplitwiseSummaryResponse = {
-    connected: true,
-    profile: toProfile(currentUser),
-    balances,
-    groups: normalizeGroups(groups, currentUser.id),
-    recentExpenses: normalizeRecentExpenses(expenses, groupsById),
-    lastSyncAt: timestamp,
-    receivableTotal: syncedReceivable.convertedReceivable,
-    receivableCurrency: targetCurrency,
-    positiveBalances: syncedReceivable.positiveBalances,
-  };
-
-  await upsertConnection({
-    uid,
-    email: connection?.email,
-    splitwiseUserId: currentUser.id,
-    splitwiseEmail: currentUser.email,
-    splitwiseFirstName: currentUser.first_name,
-    splitwiseLastName: currentUser.last_name,
-    splitwiseDefaultCurrency: currentUser.default_currency,
-    splitwisePictureUrl:
-      currentUser.picture?.custom || currentUser.picture?.medium || currentUser.picture?.small || currentUser.picture?.large,
-    authProvider: 'oauth2',
-    encryptedToken: connection?.encryptedToken,
-    status: 'connected',
-    connectedAt: connection?.connectedAt || now(),
-    updatedAt: timestamp,
-    lastSyncAt: summary.lastSyncAt,
-    lastError: undefined,
-    receivableTotal: summary.receivableTotal,
-    receivableCurrency: summary.receivableCurrency,
-    lastReceivableBreakdown: summary.positiveBalances,
+  const { token, groups, ...synced } = await syncConnection(uid, client);
+  const expenses = await client.getExpenses(token, {
+    limit: Math.min(Math.max(params.limit || 20, 1), 100),
+    offset: 0,
+    groupId: params.groupId,
   });
+  const groupsById = new Map(groups.flatMap((group) => (typeof group.id === 'number' ? [[group.id, group] as const] : [])));
 
-  return summary;
+  return {
+    connected: true,
+    ...synced,
+    groups: normalizeGroups(groups, synced.profile.id),
+    recentExpenses: normalizeRecentExpenses(expenses, groupsById),
+  };
 }
 
 export async function markConnectionError(uid: string, message: string) {
-  await getFirebaseAdminFirestore()
-    .collection(CONNECTIONS_COLLECTION)
-    .doc(uid)
-    .set(
-      {
-        uid,
-        status: 'error',
-        updatedAt: now(),
-        lastError: message,
-      },
-      { merge: true },
-    );
+  const connection = await getConnection(uid);
+  // A temporary failure must not make the user connect again.
+  await patchConnection(uid, { status: connection?.encryptedToken ? 'connected' : 'error', lastError: message });
 }
 
 export async function markConnectionReconnectNeeded(uid: string, message: string) {
-  await getFirebaseAdminFirestore()
-    .collection(CONNECTIONS_COLLECTION)
-    .doc(uid)
-    .set(
-      {
-        uid,
-        status: 'reconnect_needed',
-        updatedAt: now(),
-        lastError: message,
-        encryptedToken: FieldValue.delete(),
-      },
-      { merge: true },
-    );
+  await patchConnection(uid, { status: 'reconnect_needed', lastError: message, encryptedToken: undefined });
 }
 
-export async function finalizeConnectionFromOAuth(input: {
-  uid: string;
-  email?: string;
-  token: SplitwiseTokenPair;
-  client?: SplitwiseClient;
-}) {
-  const client = input.client || new SplitwiseClient();
-  const timestamp = now();
-
-  const synced = await syncReceivableForToken(input.token, TARGET_CURRENCY, client);
-
-  const nextConnection: SplitwiseConnectionDoc = {
-    uid: input.uid,
-    email: input.email,
-    splitwiseUserId: synced.currentUser.id,
-    splitwiseEmail: synced.currentUser.email,
-    splitwiseFirstName: synced.currentUser.first_name,
-    splitwiseLastName: synced.currentUser.last_name,
-    splitwiseDefaultCurrency: synced.currentUser.default_currency,
-    splitwisePictureUrl:
-      synced.currentUser.picture?.custom || synced.currentUser.picture?.medium || synced.currentUser.picture?.small || synced.currentUser.picture?.large,
+/** Saves the new login. The first sync follows separately, so that its failure does not lose the login. */
+export async function finalizeConnectionFromOAuth(input: { uid: string; token: SplitwiseTokenPair }) {
+  await patchConnection(input.uid, {
     authProvider: 'oauth2',
-    encryptedToken: encryptJson({
-      accessToken: input.token.accessToken,
-      refreshToken: input.token.refreshToken,
-      tokenType: input.token.tokenType,
-      scope: input.token.scope,
-    } satisfies StoredTokenBlob),
+    encryptedToken: encryptJson(input.token satisfies StoredTokenBlob),
     status: 'connected',
-    connectedAt: timestamp,
-    updatedAt: timestamp,
-    lastSyncAt: timestamp,
+    connectedAt: now(),
     lastError: undefined,
-    receivableTotal: synced.convertedReceivable,
-    receivableCurrency: TARGET_CURRENCY,
-    lastReceivableBreakdown: synced.positiveBalances,
-  };
-
-  await upsertConnection(nextConnection);
-  return nextConnection;
+  });
 }
