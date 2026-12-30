@@ -29,6 +29,10 @@ This page tracks setup issues that should eventually power in-app diagnostics.
 
 ## Price Refresh
 
+- A failed lookup never changes a price or its date. The last good price stays visible with the day it is from.
+- A price counts as up to date when it is from its market's last close or later. Weekends and holidays are taken into account.
+- "Need attention" lists only holdings that a person has to fix, such as a missing or wrong ticker. Nexus retries everything else by itself while it is open.
+- Google prices stop after about an hour because the sign-in ends. Tap refresh to continue; meanwhile the other price sources are used.
 - Yahoo fallback works for many tickers without keys.
 - `MASSIVE_API_KEY` and `ALPHA_VANTAGE_API_KEY` improve US equity coverage.
 - India stock pricing through Upstox requires configured Upstox credentials.

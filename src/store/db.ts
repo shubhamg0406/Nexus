@@ -1,4 +1,5 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
+import type { PriceIssue } from '../lib/priceStatus';
 
 export interface Asset {
   id: string;
@@ -27,6 +28,12 @@ export interface Asset {
   priceFormula?: string;
   priceFetchStatus?: 'idle' | 'success' | 'failed';
   priceFetchMessage?: string;
+  /** When the shown price was the market's price, from the source itself. A failed lookup never moves it. */
+  priceAsOf?: number;
+  /** When a source last answered with a usable price. */
+  priceCheckedAt?: number;
+  /** Why the latest lookup failed; cleared by the next good one. */
+  priceIssue?: PriceIssue;
   priceProvider?: string;
   sourceType?: 'manual' | 'connected';
   sourceManaged?: boolean;

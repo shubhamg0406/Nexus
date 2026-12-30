@@ -29,6 +29,7 @@ import {
   WalletCards,
 } from 'lucide-react';
 import { Button } from './ui/button';
+import { PriceFreshness } from './PriceFreshness';
 import { HouseholdPendingNote } from './HouseholdPendingNote';
 import { Select } from './ui/select';
 import {
@@ -89,7 +90,7 @@ type ChartAnalytics = {
 };
 
 export function Dashboard({ onAddAsset, onManageLimits }: { onAddAsset?: () => void; onManageLimits?: () => void } = {}) {
-  const { assets: realAssets, rates, refreshQueue, primaryCurrency, membersWaitingToJoin } = usePortfolio();
+  const { assets: realAssets, rates, primaryCurrency, membersWaitingToJoin } = usePortfolio();
   const { isSampleMode, sampleData, enableSampleMode } = useSampleMode();
   const assets = isSampleMode ? sampleData.assets : realAssets;
   const showEmptyState = !isSampleMode && realAssets.length === 0;
@@ -667,14 +668,7 @@ export function Dashboard({ onAddAsset, onManageLimits }: { onAddAsset?: () => v
         </div>
       </div>
       {!isSampleMode && <HouseholdPendingNote emails={membersWaitingToJoin} />}
-      {refreshQueue.pending > 0 && refreshQueue.nextRunAt ? (
-        <div className="rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-200">
-          {refreshQueue.pending} U.S. stock row{refreshQueue.pending === 1 ? '' : 's'} are queued for the next Massive window at {new Date(refreshQueue.nextRunAt).toLocaleTimeString([], {
-            hour: 'numeric',
-            minute: '2-digit',
-          })}.
-        </div>
-      ) : null}
+      {!isSampleMode && <PriceFreshness />}
 
       {showEmptyState ? (
         <div className="flex flex-col items-center justify-center rounded-3xl border border-slate-200 bg-white px-6 py-16 text-center shadow-sm dark:border-slate-800 dark:bg-slate-950">

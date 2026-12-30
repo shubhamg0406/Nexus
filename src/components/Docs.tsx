@@ -856,11 +856,12 @@ npm run test:run # Run tests once`}</CodeBlock>
             Refreshing prices
           </h3>
           <p className="text-slate-600 dark:text-slate-400 leading-relaxed mb-2">
-            Click the <strong>refresh icon</strong> in the top bar (or go to Settings → Pricing → Refresh All Prices).
-            Nexus fetches the latest prices for every asset that has a ticker.
+            Nexus updates prices by itself when you open it. To update them now, click the <strong>refresh icon</strong>.
+            The line under the page title says how recent the prices are. Click it to see which holdings need attention and how to fix each one.
           </p>
           <ul className="list-disc list-inside space-y-1 text-sm text-slate-600 dark:text-slate-400">
             <li><strong>Auto-updated:</strong> Indian stocks (NSE/BSE), Indian mutual funds (AMFI NAV), Canadian and U.S. stocks</li>
+            <li><strong>Prices from Google (optional):</strong> connect it once in Settings → Connections. Nexus makes a sheet with ticker symbols in your own Google Drive and reads prices from it</li>
             <li><strong>Manual:</strong> Real estate, fixed deposits, bank balances, and anything without a ticker — you update these yourself</li>
           </ul>
         </div>
@@ -1048,7 +1049,8 @@ npm run test:run # Run tests once`}</CodeBlock>
             <ul className="list-disc list-inside text-sm text-slate-600 dark:text-slate-400 space-y-1">
               <li>Assets without a ticker (stocks, funds, gold) need a ticker to get live prices. Edit the asset and add one.</li>
               <li>Manual assets like real estate, FDs, and bank balances always require a manual update — there is no live feed for these.</li>
-              <li>If the refresh spinner spins but prices do not change, try again in a few minutes. Price sources occasionally have brief outages and Nexus retries automatically.</li>
+              <li>When a price source is down, the last price stays visible with its date, and Nexus tries again by itself.</li>
+              <li>A closed market is not a problem: Friday's closing price is the latest one all weekend.</li>
             </ul>
           </div>
 

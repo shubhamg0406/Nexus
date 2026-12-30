@@ -168,6 +168,7 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
         priceProvider: isGoldAsset ? 'gold' : (result?.provider || routingInfo.provider || provider),
         priceFetchStatus: result?.price != null ? 'success' : asset.priceFetchStatus,
         priceFetchMessage: result?.price != null ? undefined : result?.error || asset.priceFetchMessage,
+        ...(result?.price != null ? { priceAsOf: result.asOf ?? Date.now(), priceCheckedAt: Date.now(), priceIssue: undefined } : {}),
         priceUnitConversionFactor: unitFactor !== 1 ? unitFactor : undefined,
         priceSourceCurrency: quoteCurrency,
         priceTargetCurrency: toCurrency,

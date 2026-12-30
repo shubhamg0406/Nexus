@@ -26,7 +26,7 @@ export function createPublicMarketRouter() {
       });
       const { price, error, ...quote } = result;
       if (fullResult) return res.status(price == null ? 404 : 200).json(result);
-      return price == null ? res.status(404).json({ error, ...quote }) : res.json({ price, ...quote });
+      return price == null ? res.status(404).json({ error, ...quote }) : res.json({ price, ...quote, ...(error ? { error } : {}) });
     } catch (error) {
       console.error('Price lookup failed:', error);
       return res.status(500).json({ error: 'Failed to fetch data' });

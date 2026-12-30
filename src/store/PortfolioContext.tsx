@@ -13,19 +13,14 @@ import { Asset, AssetClassDef, getSetting, saveSetting } from './db';
 import {
   DEFAULT_PRICE_PROVIDER_SETTINGS,
   PriceProviderSettings,
-  fetchAutoMatchedPriceForAsset,
   fetchExchangeRates,
-  fetchGoldSystemQuote,
-  isCanadianAutoMatchTicker,
-  isIndianMutualFundAsset,
-  isIndianStockAsset,
-  isMassiveCandidateTicker,
 } from '../lib/api';
 import { db as hostedDb } from '../lib/firebase';
 import { useAuth } from './AuthContext';
 import { WorkspaceContext } from '../lib/WorkspaceContext';
-import { getFxRate, readSavedRates, saveRates } from '../lib/fx';
-import { applyPriceFormula } from '../lib/priceFormula';
+import { readSavedRates, saveRates } from '../lib/fx';
+import { mergeRefreshedPrices, settleEditedPrice, withoutSheetPrices } from './priceRefresh';
+import { usePriceRefresh, type PriceSheetState } from './usePriceRefresh';
 import {
   buildPortfolioName,
   createDefaultPortfolio,
@@ -123,7 +118,6 @@ export interface PortfolioContextType {
   removeAsset: (id: string) => Promise<void>;
   refreshAsset: (id: string) => Promise<void>;
   refreshPrices: () => Promise<void>;
-  refreshFailedPrices: () => Promise<void>;
   importAssets: (assets: Asset[]) => Promise<void>;
   importAssetClasses: (classes: AssetClassDef[]) => Promise<void>;
   replaceCloudPortfolio: (data: {
@@ -143,12 +137,9 @@ export interface PortfolioContextType {
   inviteMember: (email: string, role?: PortfolioMember['role']) => Promise<void>;
   removeMember: (email: string) => Promise<void>;
   isRefreshing: boolean;
-  refreshQueue: {
-    pending: number;
-    nextRunAt: number | null;
-    provider: 'massive' | 'alphavantage' | null;
-  };
-  bulkRefreshState: BulkRefreshRunState;
+  /** A plain sentence about the last refresh, when something needs saying. */
+  priceNote: string | null;
+  priceSheet: PriceSheetState;
   isPortfolioLoading: boolean;
   hasAccess: boolean;
   accessError: string | null;
@@ -156,58 +147,9 @@ export interface PortfolioContextType {
   setImportProgress: (progress: ImportProgress) => void;
 }
 
-type BulkRefreshProvider = 'amfi' | 'upstox' | 'gold' | 'massive' | 'alphavantage' | 'yahoo';
-type BulkRefreshQueueProvider = 'massive' | 'alphavantage';
-type BulkRefreshRowStatus =
-  | 'manual'
-  | 'updated_live'
-  | 'updated_close_today'
-  | 'using_cached_close_today'
-  | 'queued_next_window'
-  | 'blocked_missing_credentials'
-  | 'blocked_provider_limit'
-  | 'using_last_saved_price'
-  | 'failed_actionable'
-  | 'idle';
-
-interface BulkRefreshIssueSummary {
-  key: string;
-  label: string;
-  count: number;
-  tone: 'sky' | 'amber' | 'rose' | 'emerald' | 'slate';
-}
-
-interface BulkRefreshProviderQueue {
-  provider: BulkRefreshQueueProvider;
-  pendingRequests: number;
-  pendingRows: number;
-  nextRunAt: number | null;
-}
-
-export interface BulkRefreshRunState {
-  status: 'idle' | 'running' | 'queued' | 'completed' | 'partial';
-  startedAt: number | null;
-  completedAt: number | null;
-  counts: {
-    eligibleMarketLinked: number;
-    updatedNow: number;
-    usingCachedClose: number;
-    queued: number;
-    skippedManual: number;
-    blockedBySetup: number;
-    needsAttention: number;
-  };
-  queues: BulkRefreshProviderQueue[];
-  issues: BulkRefreshIssueSummary[];
-  note?: string;
-}
-
 export const PortfolioContext = createContext<PortfolioContextType | undefined>(undefined);
 
 const EMPTY_PROGRESS: ImportProgress = { visible: false, current: 0, total: 0, message: '' };
-const MASSIVE_REFRESH_BATCH_SIZE = 5;
-const MASSIVE_REFRESH_WINDOW_MS = 60 * 1000;
-const ALPHAVANTAGE_REFRESH_BATCH_SIZE = 8;
 const EMPTY_PORTFOLIO: PortfolioDocument = {
   assets: [],
   assetClasses: [],
@@ -222,22 +164,6 @@ const EMPTY_PORTFOLIO: PortfolioDocument = {
   ownerUid: '',
   isPersonal: false,
   priceProviderSettings: DEFAULT_PRICE_PROVIDER_SETTINGS,
-};
-const EMPTY_BULK_REFRESH_STATE: BulkRefreshRunState = {
-  status: 'idle',
-  startedAt: null,
-  completedAt: null,
-  counts: {
-    eligibleMarketLinked: 0,
-    updatedNow: 0,
-    usingCachedClose: 0,
-    queued: 0,
-    skippedManual: 0,
-    blockedBySetup: 0,
-    needsAttention: 0,
-  },
-  queues: [],
-  issues: [],
 };
 const PORTFOLIO_CACHE_VERSION = 1;
 
@@ -264,17 +190,10 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const [portfolio, setPortfolio] = useState<PortfolioDocument>(EMPTY_PORTFOLIO);
   const [portfolios, setPortfolios] = useState<PortfolioSummary[]>([]);
   const [activePortfolioId, setActivePortfolioIdState] = useState<string | null>(null);
-  const [rates, setRates] = useState<Record<string, number> | null>(readSavedRates);
+  const [baseRates, setBaseRates] = useState<Record<string, number> | null>(readSavedRates);
   const [userProviderOverrides, setUserProviderOverrides] = useState<UserProviderOverrides>(DEFAULT_USER_PROVIDER_OVERRIDES);
   const [userBrokerConnections, setUserBrokerConnections] = useState<UserBrokerConnections>(DEFAULT_BROKER_CONNECTIONS);
   const [workspacePreferences, setWorkspacePreferences] = useState<WorkspacePreferences>(DEFAULT_WORKSPACE_PREFERENCES);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [refreshQueue, setRefreshQueue] = useState<{ pending: number; nextRunAt: number | null; provider: 'massive' | 'alphavantage' | null }>({
-    pending: 0,
-    nextRunAt: null,
-    provider: null,
-  });
-  const [bulkRefreshState, setBulkRefreshState] = useState<BulkRefreshRunState>(EMPTY_BULK_REFRESH_STATE);
   const [isPortfolioLoading, setIsPortfolioLoading] = useState(true);
   const [hasAccess, setHasAccess] = useState(false);
   const [accessError, setAccessError] = useState<string | null>(null);
@@ -285,6 +204,42 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     () => mergePriceProviderSettings(portfolio.priceProviderSettings, userProviderOverrides),
     [portfolio.priceProviderSettings, userProviderOverrides],
   );
+  const loadRates = React.useCallback(async () => {
+    const fetchedRates = await fetchExchangeRates('USD');
+    if (fetchedRates) {
+      setBaseRates(fetchedRates);
+      saveRates(fetchedRates);
+    }
+    return fetchedRates;
+  }, []);
+  /**
+   * Prices are saved by themselves, so they go through a transaction: it works on the rows as they are
+   * on the server, and fails offline instead of overwriting newer edits later.
+   */
+  const savePrices = React.useCallback(async (refreshed: Asset[]) => {
+    if (!activePortfolioId) return;
+    const portfolioDoc = doc(db, 'portfolios', activePortfolioId);
+    await runTransaction(db, async (transaction) => {
+      const snapshot = await transaction.get(portfolioDoc);
+      const savedAssets = snapshot.data()?.assets;
+      if (!Array.isArray(savedAssets)) return;
+      transaction.set(portfolioDoc, {
+        assets: stripUndefinedDeep(mergeRefreshedPrices(savedAssets as Asset[], refreshed)),
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+    });
+  }, [activePortfolioId, db]);
+  const {
+    shownAssets, rates, isRefreshing, priceNote, refreshPrices, refreshRow, retrySoon, priceSheet,
+  } = usePriceRefresh({
+    uid: user?.uid,
+    assets: portfolio.assets,
+    baseRates,
+    loadRates,
+    settings: effectivePriceProviderSettings,
+    savePrices,
+    ready: hasAccess && !isPortfolioLoading,
+  });
   const connectedAssets = useMemo(
     () => sharedIntegrationMembers.flatMap((member) => mapConnectedHoldingsToAssets(member.upstox.holdings, member.member.label)),
     [sharedIntegrationMembers],
@@ -301,8 +256,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     [sharedIntegrationMembers, portfolio.primaryCurrency, rates],
   );
   const mergedAssets = useMemo(
-    () => [...portfolio.assets, ...connectedAssets, ...splitwiseAssets],
-    [connectedAssets, portfolio.assets, splitwiseAssets],
+    () => [...shownAssets, ...connectedAssets, ...splitwiseAssets],
+    [connectedAssets, shownAssets, splitwiseAssets],
   );
   const currentUserRole = useMemo(() => {
     if (!user?.email) return null;
@@ -311,15 +266,11 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     void loadRates();
-  }, []);
+  }, [loadRates]);
 
   const portfolioRef = React.useRef(portfolio);
-  const ratesRef = React.useRef(rates);
-  const settingsRef = React.useRef(DEFAULT_PRICE_PROVIDER_SETTINGS);
   const activePortfolioIdRef = React.useRef<string | null>(null);
   const userRef = React.useRef(user);
-  const massiveQueueTimeoutRef = React.useRef<number | null>(null);
-  const alphaVantageQueueTimeoutRef = React.useRef<number | null>(null);
   const migrationInFlightRef = React.useRef(new Set<string>());
   const memberUidBindingRef = React.useRef(new Set<string>());
 
@@ -336,39 +287,6 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   }, [user]);
 
   useEffect(() => {
-    ratesRef.current = rates;
-  }, [rates]);
-
-  useEffect(() => {
-    settingsRef.current = effectivePriceProviderSettings;
-  }, [effectivePriceProviderSettings]);
-
-  useEffect(() => {
-    setBulkRefreshState((current) => {
-      if (current.status === 'running') {
-        return current;
-      }
-      return summarizeBulkRefreshRun(portfolio.assets, {
-        startedAt: current.startedAt,
-        completedAt: current.completedAt,
-        queues: current.queues,
-        note: current.note,
-      });
-    });
-  }, [portfolio.assets]);
-
-  useEffect(() => {
-    return () => {
-      if (massiveQueueTimeoutRef.current != null) {
-        window.clearTimeout(massiveQueueTimeoutRef.current);
-      }
-      if (alphaVantageQueueTimeoutRef.current != null) {
-        window.clearTimeout(alphaVantageQueueTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  useEffect(() => {
     if (!user?.email) {
       setPortfolio(EMPTY_PORTFOLIO);
       setPortfolios([]);
@@ -378,8 +296,6 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       setUserProviderOverrides(DEFAULT_USER_PROVIDER_OVERRIDES);
       setUserBrokerConnections(DEFAULT_BROKER_CONNECTIONS);
       setWorkspacePreferences(DEFAULT_WORKSPACE_PREFERENCES);
-      setBulkRefreshState(EMPTY_BULK_REFRESH_STATE);
-      setRefreshQueue({ pending: 0, nextRunAt: null, provider: null });
       setHasAccess(false);
       setAccessError(null);
       setIsPortfolioLoading(false);
@@ -606,22 +522,13 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     await setDoc(portfolioDoc, {
       ...stripUndefinedDeep({
         ...next,
+        assets: withoutSheetPrices(next.assets, source.assets),
         memberEmails: next.members.map((member) => member.email.toLowerCase()),
         currencySettingsVersion: 1 as const,
       }),
       updatedAt: serverTimestamp(),
     }, { merge: true });
   }, []);
-
-  const loadRates = async () => {
-    const fetchedRates = await fetchExchangeRates('USD');
-    if (fetchedRates) {
-      setRates(fetchedRates);
-      saveRates(fetchedRates);
-      return fetchedRates;
-    }
-    return null;
-  };
 
   const updatePriceProviderSettings = async (settings: PriceProviderSettings) => {
     await mutatePortfolio((current) => ({
@@ -743,10 +650,12 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   };
 
   const addAsset = async (assetData: Omit<Asset, 'id'>) => {
+    const now = Date.now();
     const newAsset: Asset = {
       ...assetData,
       id: crypto.randomUUID(),
-      lastUpdated: Date.now(),
+      lastUpdated: now,
+      priceAsOf: assetData.priceAsOf ?? (assetData.currentPrice != null ? now : undefined),
     };
     await mutatePortfolio((current) => ({
       ...current,
@@ -790,9 +699,13 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    const shown = mergedAssets.find((candidate) => candidate.id === asset.id);
+    retrySoon(asset.id);
     await mutatePortfolio((current) => ({
       ...current,
-      assets: current.assets.map((existing) => existing.id === asset.id ? { ...asset, lastUpdated: Date.now() } : existing),
+      assets: current.assets.map((existing) => existing.id === asset.id
+        ? { ...settleEditedPrice(asset, shown, existing), lastUpdated: Date.now() }
+        : existing),
     }));
   };
 
@@ -820,56 +733,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    setIsRefreshing(true);
-    try {
-      const currentRates = await loadRates() || rates;
-      const assetToRefresh = portfolio.assets.find((asset) => asset.id === id);
-      if (!assetToRefresh) return;
-
-      const [refreshedAsset] = await refreshAssetPrices([assetToRefresh], currentRates, effectivePriceProviderSettings, false, true);
-      await mutatePortfolio((current) => ({
-        ...current,
-        assets: current.assets.map((asset) => asset.id === id ? refreshedAsset : asset),
-      }));
-    } finally {
-      setIsRefreshing(false);
-    }
+    await refreshRow(id);
   };
-
-  const applyBulkRefreshState = React.useCallback((
-    nextAssets: Asset[],
-    startedAt: number | null,
-    queues: BulkRefreshProviderQueue[],
-    note?: string,
-  ) => {
-    const nextState = summarizeBulkRefreshRun(nextAssets, {
-      startedAt,
-      completedAt: Date.now(),
-      queues,
-      note,
-    });
-    setBulkRefreshState(nextState);
-    const primaryQueue = queues
-      .filter((queue) => queue.pendingRows > 0 && queue.nextRunAt)
-      .sort((left, right) => {
-        if (!left.nextRunAt && !right.nextRunAt) return 0;
-        if (!left.nextRunAt) return 1;
-        if (!right.nextRunAt) return -1;
-        return left.nextRunAt - right.nextRunAt;
-      })[0];
-
-    setRefreshQueue(primaryQueue
-      ? {
-          pending: primaryQueue.pendingRows,
-          nextRunAt: primaryQueue.nextRunAt,
-          provider: primaryQueue.provider,
-        }
-      : {
-          pending: 0,
-          nextRunAt: null,
-          provider: null,
-        });
-  }, []);
 
   const importAssets = async (nextAssets: Asset[]) => {
     try {
@@ -1048,169 +913,6 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const refreshPrices = async () => {
-    setIsRefreshing(true);
-    const startedAt = Date.now();
-    setBulkRefreshState((current) => ({
-      ...current,
-      status: 'running',
-      startedAt,
-      completedAt: null,
-      note: 'Refreshing all market-linked rows across providers.',
-    }));
-    try {
-      clearScheduledRefreshQueues(massiveQueueTimeoutRef, alphaVantageQueueTimeoutRef);
-      const currentRates = await loadRates() || rates;
-      const plan = buildBulkRefreshPlan(portfolio.assets);
-      const immediateIds = new Set([
-        ...plan.instantAssetIds,
-        ...plan.massive.immediateAssetIds,
-        ...plan.alphaVantage.immediateAssetIds,
-      ]);
-      const queuedAssetUpdates = new Map<string, Asset>();
-      const cachedAssetUpdates = new Map<string, Asset>();
-      const blockedAssetUpdates = new Map<string, Asset>();
-
-      for (const asset of portfolio.assets) {
-        if (plan.cachedAssetIds.includes(asset.id)) {
-          cachedAssetUpdates.set(asset.id, buildCachedCloseAsset(asset, resolveBulkRefreshProvider(asset)));
-        }
-        if (plan.massive.queuedAssetIds.includes(asset.id)) {
-          queuedAssetUpdates.set(asset.id, buildQueuedRefreshAsset(asset, 'massive', plan.massive.nextRunAt));
-        }
-        if (plan.alphaVantage.queuedAssetIds.includes(asset.id)) {
-          queuedAssetUpdates.set(asset.id, buildQueuedRefreshAsset(asset, 'alphavantage', plan.alphaVantage.nextRunAt));
-        }
-        if (plan.blockedReasons[asset.id]) {
-          blockedAssetUpdates.set(asset.id, buildBlockedRefreshAsset(asset, plan.blockedReasons[asset.id]));
-        }
-      }
-
-      const updatedImmediateAssets = await refreshAssetPrices(
-        portfolio.assets.filter((asset) => immediateIds.has(asset.id)),
-        currentRates,
-        effectivePriceProviderSettings,
-        false,
-        true,
-      );
-      const refreshedById = new Map(updatedImmediateAssets.map((asset) => [asset.id, asset]));
-
-      const updatedAssets = portfolio.assets.map((asset) => {
-        const refreshed = refreshedById.get(asset.id);
-        if (refreshed) return refreshed;
-        const queued = queuedAssetUpdates.get(asset.id);
-        if (queued) return queued;
-        const cached = cachedAssetUpdates.get(asset.id);
-        if (cached) return cached;
-        const blocked = blockedAssetUpdates.get(asset.id);
-        if (blocked) return blocked;
-        return asset;
-      });
-
-      await mutatePortfolio((current) => ({
-        ...current,
-        assets: updatedAssets,
-      }));
-
-      const queues = buildBulkRefreshQueues(plan);
-      if (plan.massive.queuedAssetIds.length > 0 && plan.massive.nextRunAt) {
-        scheduleQueuedProviderProcessing('massive', plan.massive.queuedAssetIds, plan.massive.nextRunAt);
-      }
-      if (plan.alphaVantage.queuedAssetIds.length > 0 && plan.alphaVantage.nextRunAt) {
-        scheduleQueuedProviderProcessing('alphavantage', plan.alphaVantage.queuedAssetIds, plan.alphaVantage.nextRunAt);
-      }
-      applyBulkRefreshState(updatedAssets, startedAt, queues, 'Refresh all covers all market-linked rows, not just the filtered table view.');
-    } finally {
-      setIsRefreshing(false);
-    }
-  };
-
-  const refreshFailedPrices = async () => {
-    setIsRefreshing(true);
-    const startedAt = Date.now();
-    try {
-      const currentRates = await loadRates() || rates;
-      const failedAssets = portfolio.assets.filter((asset) => getBulkRefreshRowStatus(asset) === 'failed_actionable');
-      const refreshedFailedAssets = await refreshAssetPrices(failedAssets, currentRates, effectivePriceProviderSettings, true, true);
-      const refreshedById = new Map(refreshedFailedAssets.map((asset) => [asset.id, asset]));
-
-      const updatedAssets = portfolio.assets.map((asset) => refreshedById.get(asset.id) || asset);
-      await mutatePortfolio((current) => ({
-        ...current,
-        assets: updatedAssets,
-      }));
-      applyBulkRefreshState(updatedAssets, startedAt, bulkRefreshState.queues, 'Retried actionable price rows only.');
-    } finally {
-      setIsRefreshing(false);
-    }
-  };
-
-  const scheduleQueuedProviderProcessing = React.useCallback((provider: BulkRefreshQueueProvider, queuedIds: string[], nextRunAt: number) => {
-    const delayMs = Math.max(nextRunAt - Date.now(), 0);
-    const timeoutRef = provider === 'massive' ? massiveQueueTimeoutRef : alphaVantageQueueTimeoutRef;
-    timeoutRef.current = window.setTimeout(async () => {
-      const currentPortfolio = portfolioRef.current;
-      const queuedAssets = currentPortfolio.assets.filter((asset) => queuedIds.includes(asset.id));
-      const queuePlan = buildQueuedProviderPlan(provider, queuedAssets, true);
-
-      if (queuePlan.immediateAssetIds.length === 0) {
-        timeoutRef.current = null;
-        applyBulkRefreshState(currentPortfolio.assets, bulkRefreshState.startedAt, bulkRefreshState.queues.filter((queue) => queue.provider !== provider));
-        return;
-      }
-
-      const currentRates = await loadRates() || ratesRef.current;
-      const refreshedBatch = await refreshAssetPrices(
-        queuedAssets.filter((asset) => queuePlan.immediateAssetIds.includes(asset.id)),
-        currentRates,
-        settingsRef.current,
-        false,
-        true,
-      );
-      const refreshedById = new Map(refreshedBatch.map((asset) => [asset.id, asset]));
-      const remainingQueuedIds = queuePlan.queuedAssetIds;
-      const followingRunAt = queuePlan.nextRunAt;
-      const queuedUpdates = new Map<string, Asset>(
-        queuedAssets
-          .filter((asset) => remainingQueuedIds.includes(asset.id))
-          .map((asset) => [asset.id, buildQueuedRefreshAsset(asset, provider, followingRunAt)]),
-      );
-
-      const updatedAssets = currentPortfolio.assets.map((asset) => {
-        const refreshed = refreshedById.get(asset.id);
-        if (refreshed) return refreshed;
-        const queued = queuedUpdates.get(asset.id);
-        if (queued) return queued;
-        return asset;
-      });
-
-      await mutatePortfolio((current) => ({
-        ...current,
-        assets: updatedAssets,
-      }));
-
-      const existingQueues = bulkRefreshState.queues.filter((queue) => queue.provider !== provider);
-      const nextQueues = remainingQueuedIds.length > 0 && followingRunAt
-        ? [
-            ...existingQueues,
-            {
-              provider,
-              pendingRequests: queuePlan.queuedRequestCount,
-              pendingRows: remainingQueuedIds.length,
-              nextRunAt: followingRunAt,
-            } satisfies BulkRefreshProviderQueue,
-          ]
-        : existingQueues;
-
-      if (remainingQueuedIds.length > 0 && followingRunAt) {
-        scheduleQueuedProviderProcessing(provider, remainingQueuedIds, followingRunAt);
-      } else {
-        timeoutRef.current = null;
-      }
-      applyBulkRefreshState(updatedAssets, bulkRefreshState.startedAt, nextQueues);
-    }, delayMs);
-  }, [bulkRefreshState.queues, bulkRefreshState.startedAt, mutatePortfolio]);
-
   return (
     <PortfolioContext.Provider value={{
       assets: mergedAssets,
@@ -1259,7 +961,6 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       removeAsset,
       refreshAsset,
       refreshPrices,
-      refreshFailedPrices,
       importAssets,
       importAssetClasses,
       replaceCloudPortfolio,
@@ -1271,8 +972,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       inviteMember,
       removeMember,
       isRefreshing,
-      refreshQueue,
-      bulkRefreshState,
+      priceNote,
+      priceSheet,
       isPortfolioLoading,
       hasAccess,
       accessError,
@@ -1405,602 +1106,6 @@ function normalizeAssetCurrency(value?: string): 'CAD' | 'INR' | 'USD' {
   if (upper === 'CAD') return 'CAD';
   if (upper === 'USD') return 'USD';
   return 'INR';
-}
-
-function isTemporaryPriceProviderIssue(message: string) {
-  const normalized = message.toLowerCase();
-  return (
-    normalized.includes('temporarily') ||
-    normalized.includes('rate-limit') ||
-    normalized.includes('rate limit') ||
-    normalized.includes('cooldown') ||
-    normalized.includes('try again') ||
-    normalized.includes('unavailable')
-  );
-}
-
-export async function refreshAssetPrices(
-  sourceAssets: Asset[],
-  currentRates: Record<string, number> | null,
-  priceProviderSettings: PriceProviderSettings,
-  onlyFailedRows: boolean,
-  forceTickerRefresh: boolean = false,
-) {
-  const inFlightRefreshes = new Map<string, ReturnType<typeof fetchAutoMatchedPriceForAsset>>();
-
-  return mapWithConcurrency(sourceAssets, 3, async (asset) => {
-    if (!asset.autoUpdate && !(forceTickerRefresh && asset.ticker)) return asset;
-    if (onlyFailedRows && asset.priceFetchStatus !== 'failed') return asset;
-
-    let newPrice = asset.currentPrice;
-    let newPreviousClose = asset.previousClose;
-    let priceFetchStatus: Asset['priceFetchStatus'] = asset.priceFetchStatus || 'idle';
-    let priceFetchMessage = asset.priceFetchMessage;
-    let priceProvider = asset.priceProvider;
-
-    if (asset.ticker) {
-      try {
-        const refreshKey = [
-          asset.ticker.trim().toUpperCase(),
-          asset.name.trim().toUpperCase(),
-          asset.assetClass.trim().toUpperCase(),
-          asset.country.trim().toUpperCase(),
-          asset.preferredPriceProvider || '',
-        ].join('::');
-        let resultPromise = inFlightRefreshes.get(refreshKey);
-        if (!resultPromise) {
-          resultPromise = fetchAutoMatchedPriceForAsset(asset, priceProviderSettings);
-          inFlightRefreshes.set(refreshKey, resultPromise);
-        }
-        const result = await resultPromise;
-        if (result.price != null) {
-          const unitFactor = asset.priceUnitConversionFactor && asset.priceUnitConversionFactor > 0
-            ? asset.priceUnitConversionFactor
-            : 1;
-          const sourceCurrency = asset.priceSourceCurrency || normalizeCurrency(result.currency) || normalizeCurrency(asset.originalCurrency) || normalizeCurrency(asset.currency);
-          const targetCurrency = asset.priceTargetCurrency || normalizeCurrency(asset.currency) || sourceCurrency;
-          const hasLegacyFactor = Boolean(asset.priceConversionFactor && asset.priceConversionFactor > 0);
-          const usesLegacyFactor = hasLegacyFactor
-            && !(asset.priceSourceCurrency || asset.priceTargetCurrency || asset.priceUnitConversionFactor);
-          // The quote's own currency wins over the saved one, which may come from an earlier wrong listing.
-          const quotedCurrency = result.currency || sourceCurrency;
-          const fxRate = getFxRate(quotedCurrency, targetCurrency, currentRates);
-          if (fxRate == null && (!usesLegacyFactor || asset.priceFormula)) {
-            throw new Error(`Exchange rate ${quotedCurrency}/${targetCurrency} is temporarily unavailable.`);
-          }
-          const liveFxFactor = fxRate ?? 1;
-          const effectiveFactor = usesLegacyFactor ? asset.priceConversionFactor! : liveFxFactor / unitFactor;
-          const formulaResult = asset.priceFormula
-            ? applyPriceFormula(asset.priceFormula, {
-                price: result.price,
-                fx: liveFxFactor,
-                unit: unitFactor,
-              })
-            : null;
-          const previousCloseFormulaResult = asset.priceFormula && result.previousClose != null
-            ? applyPriceFormula(asset.priceFormula, {
-                price: result.previousClose,
-                fx: liveFxFactor,
-                unit: unitFactor,
-              })
-            : null;
-
-          newPrice = formulaResult?.value != null ? formulaResult.value : result.price * effectiveFactor;
-          newPreviousClose = result.previousClose != null
-            ? previousCloseFormulaResult?.value != null
-              ? previousCloseFormulaResult.value
-              : result.previousClose * effectiveFactor
-            : asset.previousClose;
-          priceFetchStatus = 'success';
-          priceFetchMessage = formulaResult?.error || buildSuccessfulRefreshMessage(result.provider);
-          priceProvider = result.provider;
-        } else {
-          const shouldKeepSavedPrice =
-            newPrice != null &&
-            isTemporaryPriceProviderIssue(result.error);
-
-          priceFetchStatus = shouldKeepSavedPrice ? 'success' : 'failed';
-          priceFetchMessage = shouldKeepSavedPrice
-            ? `Live refresh is temporarily unavailable for ${asset.ticker}. Using the last saved price for now.`
-            : result.error;
-          priceProvider = result.provider;
-        }
-      } catch (error) {
-        const message = error instanceof Error ? error.message : `Price refresh failed for ${asset.ticker}.`;
-        const shouldKeepSavedPrice =
-          newPrice != null &&
-          isTemporaryPriceProviderIssue(message);
-
-        priceFetchStatus = shouldKeepSavedPrice ? 'success' : 'failed';
-        priceFetchMessage = shouldKeepSavedPrice
-          ? `Live refresh is temporarily unavailable for ${asset.ticker}. Using the last saved price for now.`
-          : message;
-      }
-    } else if (asset.assetClass === 'Gold') {
-      const quote = await fetchGoldSystemQuote();
-      if (quote.price != null) {
-        const unitFactor = asset.priceUnitConversionFactor && asset.priceUnitConversionFactor > 0
-          ? asset.priceUnitConversionFactor
-          : 31.1035;
-        const sourceCurrency = asset.priceSourceCurrency || normalizeCurrency(quote.currency) || 'USD';
-        const targetCurrency = asset.priceTargetCurrency || normalizeCurrency(asset.currency) || sourceCurrency;
-        const liveFxFactor = getFxRate(sourceCurrency, targetCurrency, currentRates);
-        if (liveFxFactor == null) {
-          return {
-            ...asset,
-            priceFetchStatus: asset.currentPrice != null ? 'success' : 'failed',
-            priceFetchMessage: `Exchange rate ${sourceCurrency}/${targetCurrency} is temporarily unavailable. Using the last saved price for now.`,
-          };
-        }
-        const formulaResult = asset.priceFormula
-          ? applyPriceFormula(asset.priceFormula, {
-              price: quote.price,
-              fx: liveFxFactor,
-              unit: unitFactor,
-            })
-          : null;
-
-        newPrice = formulaResult?.value != null ? formulaResult.value : (quote.price / unitFactor) * liveFxFactor;
-        priceFetchStatus = 'success';
-        priceFetchMessage = formulaResult?.error || buildSuccessfulRefreshMessage('gold');
-        priceProvider = 'gold';
-      } else {
-        priceFetchStatus = 'failed';
-        priceFetchMessage = quote.error || 'Gold price lookup failed.';
-        priceProvider = 'gold';
-      }
-    }
-
-    return {
-      ...asset,
-      currentPrice: newPrice,
-      previousClose: newPreviousClose,
-      lastUpdated: Date.now(),
-      priceFetchStatus,
-      priceFetchMessage,
-      priceProvider,
-    };
-  });
-}
-
-function buildBulkRefreshPlan(sourceAssets: Asset[]) {
-  const instantAssetIds: string[] = [];
-  const cachedAssetIds: string[] = [];
-  const blockedReasons: Record<string, string> = {};
-  const massiveCandidates: Asset[] = [];
-  const alphaVantageCandidates: Asset[] = [];
-
-  for (const asset of sourceAssets) {
-    if (!asset.autoUpdate) continue;
-
-    const provider = resolveBulkRefreshProvider(asset);
-
-    if (!provider) {
-      blockedReasons[asset.id] = 'Live pricing is enabled, but this row does not have a supported market-linked route yet.';
-      continue;
-    }
-
-    if (!asset.ticker && provider !== 'gold') {
-      blockedReasons[asset.id] = 'This row needs a valid ticker before it can refresh automatically.';
-      continue;
-    }
-
-    if (provider === 'massive') {
-      if (asset.currentPrice != null && isSameLocalDay(asset.lastUpdated)) {
-        cachedAssetIds.push(asset.id);
-      } else {
-        massiveCandidates.push(asset);
-      }
-      continue;
-    }
-
-    if (provider === 'alphavantage') {
-      if (asset.currentPrice != null && isSameLocalDay(asset.lastUpdated)) {
-        cachedAssetIds.push(asset.id);
-      } else {
-        alphaVantageCandidates.push(asset);
-      }
-      continue;
-    }
-
-    instantAssetIds.push(asset.id);
-  }
-
-  return {
-    instantAssetIds,
-    cachedAssetIds,
-    blockedReasons,
-    massive: buildQueuedProviderPlan('massive', massiveCandidates),
-    alphaVantage: buildQueuedProviderPlan('alphavantage', alphaVantageCandidates),
-  };
-}
-
-function buildQueuedProviderPlan(
-  provider: BulkRefreshQueueProvider,
-  sourceAssets: Asset[],
-  forceQueueCandidates: boolean = false,
-) {
-  const batchSize = provider === 'massive' ? MASSIVE_REFRESH_BATCH_SIZE : ALPHAVANTAGE_REFRESH_BATCH_SIZE;
-  const immediateAssetIds: string[] = [];
-  const queuedAssetIds: string[] = [];
-  const queuedGroupKeys = new Set<string>();
-  const activeGroupKeys = new Set<string>();
-
-  for (const asset of sourceAssets) {
-    if (!isQueuedProviderCandidate(provider, asset, forceQueueCandidates)) {
-      immediateAssetIds.push(asset.id);
-      continue;
-    }
-
-    const queueKey = getQueuedProviderKey(provider, asset);
-    if (!queueKey) {
-      immediateAssetIds.push(asset.id);
-      continue;
-    }
-
-    if (activeGroupKeys.has(queueKey)) {
-      immediateAssetIds.push(asset.id);
-      continue;
-    }
-
-    if (activeGroupKeys.size < batchSize) {
-      activeGroupKeys.add(queueKey);
-      immediateAssetIds.push(asset.id);
-      continue;
-    }
-
-    queuedGroupKeys.add(queueKey);
-    queuedAssetIds.push(asset.id);
-  }
-
-  if (queuedGroupKeys.size > 0) {
-    for (const asset of sourceAssets) {
-      const queueKey = getQueuedProviderKey(provider, asset);
-      if (queueKey && queuedGroupKeys.has(queueKey) && !queuedAssetIds.includes(asset.id)) {
-        queuedAssetIds.push(asset.id);
-      }
-    }
-  }
-
-  const nextRunAt = queuedAssetIds.length > 0
-    ? provider === 'massive'
-      ? Date.now() + MASSIVE_REFRESH_WINDOW_MS
-      : getNextAlphaVantageRunAt()
-    : null;
-
-  return {
-    immediateAssetIds,
-    queuedAssetIds,
-    queuedRequestCount: queuedGroupKeys.size,
-    nextRunAt,
-  };
-}
-
-function isQueuedProviderCandidate(provider: BulkRefreshQueueProvider, asset: Asset, forceQueueCandidates: boolean = false) {
-  if (!asset.autoUpdate || !asset.ticker) return false;
-
-  if (provider === 'massive') {
-    if (!isMassiveCandidateTicker(asset.ticker)) return false;
-    if (asset.country === 'India' || asset.country === 'Canada') return false;
-  }
-
-  if (provider === 'alphavantage') {
-    if (!isCanadianAutoMatchTicker(asset.ticker, asset.country)) return false;
-  }
-
-  if (forceQueueCandidates) return true;
-  return true;
-}
-
-function getQueuedProviderKey(provider: BulkRefreshQueueProvider, asset: Asset) {
-  const providerKey = provider === 'alphavantage'
-    ? normalizeAlphaVantageQueueTicker(asset.ticker || '')
-    : asset.ticker?.trim().toUpperCase() || '';
-  if (!providerKey) return '';
-
-  return [
-    provider,
-    providerKey,
-    asset.assetClass.trim().toUpperCase(),
-    asset.country.trim().toUpperCase(),
-  ].join('::');
-}
-
-function normalizeAlphaVantageQueueTicker(ticker: string) {
-  const trimmed = ticker.trim().toUpperCase();
-  if (trimmed.startsWith('TSE:')) return `${trimmed.slice(4)}.TRT`;
-  if (trimmed.startsWith('CVE:')) return `${trimmed.slice(4)}.TRV`;
-  if (trimmed.endsWith('.TO')) return `${trimmed.slice(0, -3)}.TRT`;
-  if (trimmed.endsWith('.V')) return `${trimmed.slice(0, -2)}.TRV`;
-  return trimmed;
-}
-
-function resolveBulkRefreshProvider(asset: Asset): BulkRefreshProvider | null {
-  if (asset.assetClass === 'Gold') return 'gold';
-
-  const ticker = asset.ticker?.trim() || '';
-  if (isIndianMutualFundAsset(asset.assetClass, asset.country, ticker)) return 'amfi';
-  if (isIndianStockAsset(asset.assetClass, asset.country, ticker)) return 'upstox';
-  if (ticker && isMassiveCandidateTicker(ticker) && asset.country !== 'India' && asset.country !== 'Canada') return 'massive';
-  if (ticker && isCanadianAutoMatchTicker(ticker, asset.country)) return 'alphavantage';
-  if (ticker) return 'yahoo';
-  return null;
-}
-
-function buildBulkRefreshQueues(plan: ReturnType<typeof buildBulkRefreshPlan>) {
-  return [
-    plan.massive.queuedAssetIds.length > 0 && plan.massive.nextRunAt
-      ? {
-          provider: 'massive',
-          pendingRequests: plan.massive.queuedRequestCount,
-          pendingRows: plan.massive.queuedAssetIds.length,
-          nextRunAt: plan.massive.nextRunAt,
-        }
-      : null,
-    plan.alphaVantage.queuedAssetIds.length > 0 && plan.alphaVantage.nextRunAt
-      ? {
-          provider: 'alphavantage',
-          pendingRequests: plan.alphaVantage.queuedRequestCount,
-          pendingRows: plan.alphaVantage.queuedAssetIds.length,
-          nextRunAt: plan.alphaVantage.nextRunAt,
-        }
-      : null,
-  ].filter(Boolean) as BulkRefreshProviderQueue[];
-}
-
-function buildCachedCloseAsset(asset: Asset, provider: BulkRefreshProvider | null): Asset {
-  if (!provider) return asset;
-  return {
-    ...asset,
-    priceFetchStatus: 'success',
-    priceFetchMessage: buildCachedCloseMessage(provider),
-    priceProvider: provider,
-  };
-}
-
-function buildQueuedRefreshAsset(asset: Asset, provider: BulkRefreshQueueProvider, nextRunAt: number | null): Asset {
-  return {
-    ...asset,
-    priceFetchStatus: asset.currentPrice != null ? 'success' : asset.priceFetchStatus || 'idle',
-    priceFetchMessage: buildQueuedRefreshMessage(provider, nextRunAt),
-    priceProvider: provider,
-  };
-}
-
-function buildBlockedRefreshAsset(asset: Asset, message: string): Asset {
-  return {
-    ...asset,
-    priceFetchStatus: asset.currentPrice != null ? 'success' : 'failed',
-    priceFetchMessage: message,
-  };
-}
-
-function isSameLocalDay(timestamp?: number) {
-  if (!timestamp) return false;
-  const left = new Date(timestamp);
-  const right = new Date();
-  return (
-    left.getFullYear() === right.getFullYear() &&
-    left.getMonth() === right.getMonth() &&
-    left.getDate() === right.getDate()
-  );
-}
-
-function buildQueuedRefreshMessage(provider: BulkRefreshQueueProvider, nextRunAt: number | null) {
-  if (!nextRunAt) {
-    return provider === 'massive'
-      ? 'Queued for the next Massive refresh window. Showing the last saved price until then.'
-      : 'Deferred until the next Alpha Vantage close refresh window. Showing the last saved price until then.';
-  }
-
-  const formattedTime = new Date(nextRunAt).toLocaleTimeString([], {
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-
-  return provider === 'massive'
-    ? `Queued for the next Massive refresh window at ${formattedTime}. Showing the last saved price until then.`
-    : `Queued for the next Alpha Vantage daily close window at ${formattedTime}. Showing the last saved price until then.`;
-}
-
-function buildCachedCloseMessage(provider: BulkRefreshProvider) {
-  switch (provider) {
-    case 'massive':
-      return 'Using today\'s cached U.S. close. Refresh all will fetch a new Massive close on the next eligible window.';
-    case 'alphavantage':
-      return 'Using today\'s cached Canada close. Refresh all will fetch a new Alpha Vantage close on the next eligible window.';
-    default:
-      return 'Using the most recent saved market price.';
-  }
-}
-
-function buildSuccessfulRefreshMessage(provider: string) {
-  switch (provider) {
-    case 'massive':
-      return 'Fetched today\'s U.S. close from Massive.';
-    case 'alphavantage':
-      return 'Fetched today\'s Canada close from Alpha Vantage.';
-    case 'amfi':
-      return 'Updated from the AMFI public feed.';
-    case 'upstox':
-      return 'Updated from the Upstox market route.';
-    case 'gold':
-      return 'Updated from the system gold feed.';
-    case 'yahoo':
-      return 'Updated from Yahoo Finance.';
-    default:
-      return 'Live price updated successfully.';
-  }
-}
-
-function getNextAlphaVantageRunAt(reference: Date = new Date()) {
-  const next = new Date(reference);
-  next.setDate(next.getDate() + 1);
-  next.setHours(9, 5, 0, 0);
-  return next.getTime();
-}
-
-function clearScheduledRefreshQueues(
-  massiveQueueTimeoutRef: React.MutableRefObject<number | null>,
-  alphaVantageQueueTimeoutRef: React.MutableRefObject<number | null>,
-) {
-  if (massiveQueueTimeoutRef.current != null) {
-    window.clearTimeout(massiveQueueTimeoutRef.current);
-    massiveQueueTimeoutRef.current = null;
-  }
-  if (alphaVantageQueueTimeoutRef.current != null) {
-    window.clearTimeout(alphaVantageQueueTimeoutRef.current);
-    alphaVantageQueueTimeoutRef.current = null;
-  }
-}
-
-function summarizeBulkRefreshRun(
-  assets: Asset[],
-  meta: {
-    startedAt: number | null;
-    completedAt?: number | null;
-    queues: BulkRefreshProviderQueue[];
-    note?: string;
-  },
-): BulkRefreshRunState {
-  const counts = {
-    eligibleMarketLinked: 0,
-    updatedNow: 0,
-    usingCachedClose: 0,
-    queued: 0,
-    skippedManual: 0,
-    blockedBySetup: 0,
-    needsAttention: 0,
-  };
-  const issuesMap = new Map<string, BulkRefreshIssueSummary>();
-
-  for (const asset of assets) {
-    const status = getBulkRefreshRowStatus(asset);
-    if (!asset.autoUpdate) {
-      counts.skippedManual += 1;
-      continue;
-    }
-
-    counts.eligibleMarketLinked += 1;
-    if (status === 'updated_live' || status === 'updated_close_today') counts.updatedNow += 1;
-    if (status === 'using_cached_close_today' || status === 'using_last_saved_price') counts.usingCachedClose += 1;
-    if (status === 'queued_next_window') counts.queued += 1;
-    if (status === 'blocked_missing_credentials' || status === 'blocked_provider_limit') counts.blockedBySetup += 1;
-    if (status === 'failed_actionable') counts.needsAttention += 1;
-
-    const issue = getBulkRefreshIssue(asset, status);
-    if (!issue) continue;
-    const existing = issuesMap.get(issue.key);
-    if (existing) {
-      existing.count += 1;
-    } else {
-      issuesMap.set(issue.key, { ...issue, count: 1 });
-    }
-  }
-
-  const issues = Array.from(issuesMap.values())
-    .sort((left, right) => right.count - left.count)
-    .slice(0, 4);
-  const status = counts.needsAttention > 0
-    ? 'partial'
-    : meta.queues.length > 0
-      ? 'queued'
-      : meta.startedAt
-        ? 'completed'
-        : 'idle';
-
-  return {
-    status,
-    startedAt: meta.startedAt,
-    completedAt: meta.completedAt ?? null,
-    counts,
-    queues: meta.queues,
-    issues,
-    note: meta.note,
-  };
-}
-
-function getBulkRefreshIssue(asset: Asset, status: BulkRefreshRowStatus): Omit<BulkRefreshIssueSummary, 'count'> | null {
-  if (status === 'queued_next_window') {
-    return asset.priceProvider === 'alphavantage'
-      ? { key: 'alphavantage-queued', label: 'Rows waiting for the next Alpha Vantage close window', tone: 'sky' }
-      : { key: 'massive-queued', label: 'Rows waiting for the next Massive window', tone: 'sky' };
-  }
-
-  if (status === 'blocked_missing_credentials') {
-    if ((asset.priceFetchMessage || '').toLowerCase().includes('upstox')) {
-      return { key: 'upstox-missing', label: 'Rows missing Upstox system access', tone: 'amber' };
-    }
-    if ((asset.priceFetchMessage || '').toLowerCase().includes('alpha vantage')) {
-      return { key: 'alphavantage-missing', label: 'Rows missing Alpha Vantage access', tone: 'amber' };
-    }
-    return { key: 'config-missing', label: 'Rows blocked by missing provider setup', tone: 'amber' };
-  }
-
-  if (status === 'using_last_saved_price' && (asset.priceProvider || '').toLowerCase() === 'yahoo') {
-    return { key: 'yahoo-fallback', label: 'Yahoo fallback rows using the last saved price', tone: 'slate' };
-  }
-
-  if (status === 'failed_actionable') {
-    return { key: 'ticker-attention', label: 'Rows that still need ticker or provider repair', tone: 'rose' };
-  }
-
-  return null;
-}
-
-export function getBulkRefreshRowStatus(asset: Asset): BulkRefreshRowStatus {
-  const message = (asset.priceFetchMessage || '').toLowerCase();
-
-  if (!asset.autoUpdate) return 'manual';
-  if (asset.priceFetchStatus === 'failed') {
-    return 'failed_actionable';
-  }
-  if (message.includes('queued for the next massive refresh window') || message.includes('queued for the next alpha vantage daily close window')) {
-    return 'queued_next_window';
-  }
-  if (message.includes('using today\'s cached') || message.includes('using today’s cached')) {
-    return 'using_cached_close_today';
-  }
-  if (message.includes('using the last saved price') || message.includes('using the last known server-side yahoo price')) {
-    return 'using_last_saved_price';
-  }
-  if (message.includes('api key is missing') || message.includes('access token') || message.includes('not configured') || message.includes('needs a valid ticker')) {
-    return 'blocked_missing_credentials';
-  }
-  if (message.includes('daily close window') || message.includes('rate-limiting') || message.includes('temporarily unavailable')) {
-    return asset.currentPrice != null ? 'blocked_provider_limit' : 'failed_actionable';
-  }
-  if (asset.priceFetchStatus === 'success') {
-    if (asset.priceProvider === 'massive' || asset.priceProvider === 'alphavantage') return 'updated_close_today';
-    return 'updated_live';
-  }
-  return 'idle';
-}
-
-function normalizeCurrency(currency?: string | null): Asset['currency'] | null {
-  if (currency === 'USD' || currency === 'CAD' || currency === 'INR') return currency;
-  return null;
-}
-
-async function mapWithConcurrency<T, R>(
-  items: T[],
-  concurrency: number,
-  mapper: (item: T, index: number) => Promise<R>,
-) {
-  const results = new Array<R>(items.length);
-  let currentIndex = 0;
-
-  async function worker() {
-    while (currentIndex < items.length) {
-      const itemIndex = currentIndex;
-      currentIndex += 1;
-      results[itemIndex] = await mapper(items[itemIndex], itemIndex);
-    }
-  }
-
-  const workerCount = Math.min(concurrency, Math.max(items.length, 1));
-  await Promise.all(Array.from({ length: workerCount }, () => worker()));
-  return results;
 }
 
 function getFirestoreErrorMessage(error: unknown) {
