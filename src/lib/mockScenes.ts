@@ -1,5 +1,5 @@
 import type { Asset, AssetClassDef } from '../store/db';
-import { dayOf } from './dailyTotals';
+import { dayOf, readDays } from './dailyTotals';
 import type { DailyTotal } from './dailyTotals';
 import { convertAmount, getCurrentTotal } from './portfolioMetrics';
 import type { SourceRecord } from './sources';
@@ -106,7 +106,8 @@ function withHistory(scene: Scene, days = 400): Scene {
     const then = owners.map((entry) => ({ ...entry, net: Math.round(entry.net * part * 100) / 100 }));
     return { day: dayOf(now - ago * DAY, 'CAD'), currency: 'CAD', net: then.reduce((sum, { net }) => sum + net, 0), owed: 0, owners: then, rates, oldShare: 0 };
   });
-  return { ...scene, dailyTotals };
+  // Thinned out the way Nexus keeps them.
+  return { ...scene, dailyTotals: readDays(dailyTotals) };
 }
 
 export function getScene(): Scene | null {

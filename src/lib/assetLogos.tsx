@@ -22,6 +22,12 @@ type AssetLogoResolution =
 const LOGO_DEV_TOKEN = import.meta.env.VITE_LOGO_DEV_PUBLISHABLE_KEY?.trim() || '';
 const failedLogoKeys = new Set<string>();
 
+/**
+ * Off: asking Logo.dev for the logo of a bank or broker tells it which ones this household uses.
+ * Pictures a person uploaded and logos by ticker do not depend on this.
+ */
+export const ASK_FOR_PLACE_LOGOS: boolean = false;
+
 const INSTITUTION_DOMAIN_RULES: Array<{ matchers: string[]; domain: string }> = [
   { matchers: ['wealthsimple'], domain: 'wealthsimple.com' },
   { matchers: ['questrade'], domain: 'questrade.com' },
@@ -105,10 +111,10 @@ const getInstitutionDomain = (name: string) => {
 const HAS_NO_INSTITUTION = ['gold', 'silver', 'commodity', 'real-estate'];
 
 /** Best first: its own logo, the picture chosen for its type, then the bank or broker that holds a balance. */
-export function listLogos(asset: Asset, chosen?: string): string[] {
+export function listLogos(asset: Asset, chosen?: string, withPlaces = ASK_FOR_PLACE_LOGOS): string[] {
   const own = resolveAssetLogo(asset);
   const isBalance = !asset.ticker?.trim() && !HAS_NO_INSTITUTION.includes(resolveAssetClassBranding(asset.assetClass));
-  const domain = LOGO_DEV_TOKEN && isBalance ? getInstitutionDomain(asset.holdingPlatform ?? '') : undefined;
+  const domain = LOGO_DEV_TOKEN && withPlaces && isBalance ? getInstitutionDomain(asset.holdingPlatform ?? '') : undefined;
   return [own.kind === 'fallback' ? undefined : own.src, chosen, domain && buildDomainLogoUrl(domain)].filter((url): url is string => Boolean(url));
 }
 
@@ -163,7 +169,7 @@ export function InstitutionLogo({
 }) {
   const normalized = institutionName.trim().toLowerCase();
   const domain = getInstitutionDomain(institutionName);
-  const resolution = LOGO_DEV_TOKEN && normalized && normalized !== 'unspecified'
+  const resolution = LOGO_DEV_TOKEN && ASK_FOR_PLACE_LOGOS && normalized && normalized !== 'unspecified'
     ? {
         src: domain ? buildDomainLogoUrl(domain) : buildNameLogoUrl(institutionName),
         cacheKey: domain ? `domain:${domain}` : `name:${normalized}`,

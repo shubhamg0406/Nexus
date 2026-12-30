@@ -69,29 +69,57 @@ describe('history', () => {
     expect(addDay(history, day('2026-12-16', { net: 5 }))).toEqual([day('2026-12-16', { net: 5 })]);
   });
 
-  it('keeps every recent day, then the last of each month, within its limit', () => {
-    const nameOf = (index: number) => new Date(Date.UTC(2015, 0, 1 + index, 12)).toISOString().slice(0, 10);
-    const names = (days: DailyTotal[]) => days.map(({ day: name }) => name);
-    const daily = Array.from({ length: 460 }, (_, index) => day(nameOf(index)));
+  const nameOf = (index: number) => new Date(Date.UTC(2015, 0, 1 + index)).toISOString().slice(0, 10);
+  const names = (days: DailyTotal[]) => days.map(({ day: name }) => name);
+  /** Opened every day, with each visit saved on top of the one before. */
+  const live = (count: number) => {
+    let days: DailyTotal[] = [];
+    for (let index = 0; index < count; index += 1) days = addDay(days, day(nameOf(index)));
+    return days;
+  };
 
-    // Day 400 is the last one that takes nothing away.
-    expect(addDay(daily.slice(0, 399), daily[399])).toHaveLength(400);
-    expect(names(addDay(daily.slice(0, 400), daily[400]))).toEqual(names(daily.slice(1, 401)));
+  it('keeps every day already saved, as long as the oldest is less than 100 days old', () => {
+    const saved = Array.from({ length: 100 }, (_, index) => day(nameOf(index), { net: index }));
+    expect(readDays(saved)).toEqual(saved);
+    expect(addDay(saved.slice(0, 99), saved[99])).toEqual(saved);
+  });
 
-    // The last day of a month stays when it leaves the recent days; the first of the next month goes.
-    const january = addDay(daily.slice(0, 430), daily[430]);
-    expect(names(january).slice(0, 2)).toEqual(['2015-01-31', '2015-02-01']);
-    const february = addDay(january, daily[431]);
-    expect(names(february).slice(0, 2)).toEqual(['2015-01-31', '2015-02-02']);
-    expect(february).toHaveLength(401);
+  it('thins out to one a week after 100 days, and to one a month after two more years', () => {
+    const count = 1000;
+    const days = names(live(count));
+    const age = (name: string) => (Date.parse(nameOf(count - 1)) - Date.parse(name)) / 86_400_000;
+    const [recent, weekly, monthly] = [days.filter((name) => age(name) < 100), days.filter((name) => age(name) >= 100 && age(name) < 830), days.filter((name) => age(name) >= 830)];
+    expect(recent).toHaveLength(100);
+    // Every one a Sunday, and no week without one.
+    expect(weekly.every((name) => new Date(name).getUTCDay() === 0)).toBe(true);
+    expect(weekly.length).toBeGreaterThanOrEqual(104);
+    expect(weekly.length).toBeLessThanOrEqual(105);
+    // One for each month since the start, from its last week.
+    expect(new Set(monthly.map((name) => name.slice(0, 7))).size).toBe(monthly.length);
+    expect(monthly[0].slice(0, 7)).toBe('2015-01');
+    expect(monthly.every((name) => Number(name.slice(8)) >= 22)).toBe(true);
+  });
 
-    // The oldest go first when it would grow too large.
-    const owners = ['Asha', 'Ravi', 'Sample Holdings Limited'].map((owner) => ({ owner, net: 1234567.89, owed: 0 }));
-    const years = Array.from({ length: 30 * 12 }, (_, index) => day(new Date(Date.UTC(1985, index + 1, 0, 12)).toISOString().slice(0, 10), { owners }));
-    const full = addDay([...years, ...daily.slice(0, 399).map((one) => ({ ...one, owners }))], { ...daily[399], owners });
+  it('keeps the last of each month from before a long break', () => {
+    const later = addDay(live(50), day(nameOf(900)));
+    expect(names(later)).toEqual(['2015-01-31', '2015-02-19', nameOf(900)]);
+  });
+
+  // 100 KB is reached only after this many years of opening Nexus every day.
+  it.each([[3, 18], [6, 6]])('holds enough years for %i owners', (people, years) => {
+    const owners = Array.from({ length: people }, (_, index) => ({ owner: `Sample Holder ${index + 1}`, net: 1234567.89, owed: 12345.67 }));
+    const recent = readDays(Array.from({ length: 830 }, (_, index) => day(nameOf(index), { owners })));
+    const [size, count] = [savedSize(recent), recent.length];
+    const months = Math.floor((MAX_HISTORY_BYTES - size) / (size / count));
+    expect(Math.floor((830 + months * 30.44) / 365)).toBe(years);
+  });
+
+  it('drops the oldest only when it would grow past its limit', () => {
+    const owners = Array.from({ length: 6 }, (_, index) => ({ owner: `Sample Holder ${index + 1}`, net: 1234567.89, owed: 0 }));
+    const years = Array.from({ length: 60 * 12 }, (_, index) => day(new Date(Date.UTC(1950, index + 1, 0)).toISOString().slice(0, 10), { owners }));
+    const full = addDay(years, day(nameOf(0), { owners }));
     expect(savedSize(full)).toBeLessThanOrEqual(MAX_HISTORY_BYTES);
     expect(savedSize(full) + savedSize(full[0])).toBeGreaterThan(MAX_HISTORY_BYTES);
-    expect(full.at(-1)!.day).toBe(nameOf(399));
-    expect(full.length).toBeGreaterThan(400);
+    expect(full.at(-1)!.day).toBe(nameOf(0));
   });
 });
