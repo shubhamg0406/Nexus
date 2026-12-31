@@ -43,9 +43,10 @@ import { useSetupTabVisibility } from './lib/useSetupTabVisibility';
 
 const DividendsPage = React.lazy(() => import('./components/dividends/DividendsPage').then((page) => ({ default: page.DividendsPage })));
 const AverageCostPage = React.lazy(() => import('./components/tax/AverageCostPage').then((page) => ({ default: page.AverageCostPage })));
+const NumbersPage = React.lazy(() => import('./components/checks/NumbersPage').then((page) => ({ default: page.NumbersPage })));
 const SourcesPage = React.lazy(() => import('./components/sources/SourcesPage').then((page) => ({ default: page.SourcesPage })));
 
-type AppView = 'dashboard' | 'dividends' | 'average-cost' | 'assets' | 'sources' | 'settings' | 'docs' | 'setup';
+type AppView = 'dashboard' | 'dividends' | 'average-cost' | 'numbers' | 'assets' | 'sources' | 'settings' | 'docs' | 'setup';
 
 export function MainApp() {
   const { user } = useAuth();
@@ -156,6 +157,7 @@ export function MainApp() {
   const openHoldings = (start?: HoldingsStart) => { setHoldingsVisit(({ count }) => ({ count: count + 1, start })); navigateToView('assets'); window.scrollTo(0, 0); };
   const openDividends = () => { navigateToView('dividends'); window.scrollTo(0, 0); };
   const openAverageCost = () => { navigateToView('average-cost'); window.scrollTo(0, 0); };
+  const openNumbers = () => { navigateToView('numbers'); window.scrollTo(0, 0); };
   const addHolding = () => { if (isSampleMode) disableSampleMode(); setIsAddModalOpen(true); };
 
   const handleEditAsset = useCallback((asset: Asset) => {
@@ -174,7 +176,7 @@ export function MainApp() {
 
   return (
     <div className="min-h-screen bg-page lg:pl-[214px] font-sans text-base text-ink tabular-nums">
-      <AppMenu current={currentView === 'dividends' ? 'dashboard' : currentView === 'average-cost' ? 'assets' : currentView} onOpen={openPage} />
+      <AppMenu current={currentView === 'dividends' || currentView === 'numbers' ? 'dashboard' : currentView === 'average-cost' ? 'assets' : currentView} onOpen={openPage} />
       {isTestPortfolio && (
         <div role="status" className="border-b border-warn/30 bg-warn-soft text-sm text-warn">
           <div className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-x-4 px-4 py-1 sm:px-6">
@@ -189,12 +191,17 @@ export function MainApp() {
         {currentView === 'dashboard' && (
           <Home
             {...choices} onEditAsset={handleEditAsset} onOpenUpdate={openUpdate} onOpenHoldings={openHoldings}
-            onManageLimits={() => openSettings('contribution-room')} onOpenDividends={openDividends} onOpenAverageCost={openAverageCost}
+            onManageLimits={() => openSettings('contribution-room')} onOpenDividends={openDividends} onOpenAverageCost={openAverageCost} onOpenNumbers={openNumbers}
           />
         )}
         {currentView === 'dividends' && (
           <React.Suspense fallback={<p role="status" className="text-mute">Loading…</p>}>
             <DividendsPage {...choices} onBack={() => openPage('dashboard')} onOpenUpdate={openUpdate} />
+          </React.Suspense>
+        )}
+        {currentView === 'numbers' && (
+          <React.Suspense fallback={<p role="status" className="text-mute">Loading…</p>}>
+            <NumbersPage {...choices} onBack={() => openPage('dashboard')} onEditAsset={handleEditAsset} onOpenUpdate={openUpdate} />
           </React.Suspense>
         )}
         {currentView === 'average-cost' && (

@@ -13,7 +13,7 @@ const OLDER: Record<string, SettingsPage> = {
 export const settingsPageOf = (section: string | null | undefined): SettingsPage | undefined => SETTINGS_PAGES.find((page) => page === section) ?? (section ? OLDER[section] : undefined);
 
 export type ParsedInitialView = {
-  view: 'dashboard' | 'dividends' | 'average-cost' | 'assets' | 'sources' | 'settings' | 'setup';
+  view: 'dashboard' | 'dividends' | 'average-cost' | 'numbers' | 'assets' | 'sources' | 'settings' | 'setup';
   settingsPage?: SettingsPage;
 };
 
@@ -28,5 +28,5 @@ export function parseInitialViewFromQuery(href?: string): ParsedInitialView {
     // Connections were a part of Settings. Upstox and Splitwise still send people back to that address.
     return section === 'integrations' ? { view: 'sources' } : { view, settingsPage: settingsPageOf(section) };
   }
-  return { view: view === 'assets' || view === 'dividends' || view === 'average-cost' || view === 'sources' || view === 'setup' ? view : 'dashboard' };
+  return { view: view === 'assets' || view === 'dividends' || view === 'average-cost' || view === 'numbers' || view === 'sources' || view === 'setup' ? view : 'dashboard' };
 }

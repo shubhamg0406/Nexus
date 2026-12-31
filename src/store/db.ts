@@ -36,6 +36,10 @@ export interface Asset {
   priceFetchMessage?: string;
   /** When the shown price was the market's price, from the source itself. A failed lookup never moves it. */
   priceAsOf?: number;
+  /** The day of the first price since which every answer was the same. Missing when it moved. */
+  priceSince?: number;
+  /** Two prices within days that are as far apart as in a split, and the units then. */
+  priceJump?: { from: number; to: number; since: number; at: number; units: number };
   /** When a source last answered with a usable price. */
   priceCheckedAt?: number;
   /** Why the latest lookup failed; cleared by the next good one. */

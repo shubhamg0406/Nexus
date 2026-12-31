@@ -6,6 +6,7 @@ import { NEXUS_APP_ID, NEXUS_EXPORT_VERSION, computeImportResult, validateImport
 import type { ImportMode, NexusExportData } from './dataPortability';
 import { isSame } from './holdingsUpdate';
 import type { UpdateUndo } from './holdingsUpdate';
+import { missingMarks } from './numberChecks';
 import { applyDividends, hasDividendChange, missingDividends, readPeriods } from './dividends';
 import { applyTrades, hasTradeChange, keepYoungUndo, missingTrades } from './trades';
 import { normalizeHouseholdFinance } from './householdFinance';
@@ -132,7 +133,8 @@ export function restoreBackup(portfolio: PortfolioDocument, { data, mode, expect
     settings: { before, after }, ...(addedDays.length ? { addedDays: addedDays.map(({ day }) => day) } : {}), ...paid?.undo, ...traded?.undo,
   };
   const point: RestorePoint = { at: now, summary, undo };
-  const next: PortfolioDocument = { ...portfolio, ...(paid ? { dividends: paid.portfolio.dividends, dividendPeriods: paid.portfolio.dividendPeriods } : {}), ...(traded ? { trades: traded.portfolio.trades, tradePeriods: traded.portfolio.tradePeriods, taxPools: traded.portfolio.taxPools } : {}), ...after, assets, ...(addedDays.length ? { dailyTotals: [...addedDays, ...days] } : {}) };
+  const marks = missingMarks(portfolio.rightNumbers, data.portfolios[0].rightNumbers);
+  const next: PortfolioDocument = { ...portfolio, ...(marks.length ? { rightNumbers: [...(portfolio.rightNumbers ?? []), ...marks] } : {}), ...(paid ? { dividends: paid.portfolio.dividends, dividendPeriods: paid.portfolio.dividendPeriods } : {}), ...(traded ? { trades: traded.portfolio.trades, tradePeriods: traded.portfolio.tradePeriods, taxPools: traded.portfolio.taxPools } : {}), ...after, assets, ...(addedDays.length ? { dailyTotals: [...addedDays, ...days] } : {}) };
   const fitted = fitRestorePoints({ ...next, restorePoints: [...listRestorePoints(portfolio.restorePoints, now), point] });
   if (!fitted.restorePoints!.includes(point) && !withoutUndo) throw new UndoTooLargeError();
   if (traded?.added.length) keepYoungUndo(portfolio.restorePoints, fitted.restorePoints, now);

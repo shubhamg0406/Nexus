@@ -5,11 +5,11 @@ import type { Dividend, DividendPeriod } from './dividends';
 import { convertAmount, getCurrentTotal } from './portfolioMetrics';
 import { buildHouseholdFinanceBaseline } from './householdFinance';
 import type { HouseholdFinanceState } from './householdFinance';
-import type { SourceRecord } from './sources';
+import type { RestorePoint, SourceRecord } from './sources';
 import type { TaxPool, Trade, TradePeriod } from './trades';
 
-/** Invented households for trying the screens: `npm run dev:mock`, then `?scene=home`, `new` (no saved days), `empty`, `old`, `long` (long names), `loss`, `big` (eight digits), or a number of holdings. */
-export interface Scene { assets: Asset[]; sources: SourceRecord[]; assetClasses?: AssetClassDef[]; dailyTotals?: DailyTotal[]; householdFinance?: HouseholdFinanceState; dividends?: Dividend[]; dividendPeriods?: DividendPeriod[]; trades?: Trade[]; tradePeriods?: TradePeriod[]; taxPools?: TaxPool[] }
+/** Invented households for trying the screens: `npm run dev:mock`, then `?scene=home`, `new` (no saved days), `empty`, `old`, `long` (long names), `loss`, `big` (eight digits), `numbers` (one of each number to check), or a number of holdings. */
+export interface Scene { assets: Asset[]; sources: SourceRecord[]; assetClasses?: AssetClassDef[]; dailyTotals?: DailyTotal[]; householdFinance?: HouseholdFinanceState; dividends?: Dividend[]; dividendPeriods?: DividendPeriod[]; trades?: Trade[]; tradePeriods?: TradePeriod[]; taxPools?: TaxPool[]; restorePoints?: RestorePoint[] }
 
 const DAY = 86_400_000;
 const now = Date.now();
@@ -173,11 +173,33 @@ function withTrades(scene: Scene): Scene {
   };
 }
 
+/** One of each kind of number to check, among holdings that are fine. */
+function withWrongNumbers(): Scene {
+  const scene = home();
+  const changes: Record<string, Partial<Asset>> = {
+    'Example Software Inc': { currentPrice: 47.6, previousClose: 47.1, priceJump: { from: 189.2, to: 47.3, since: now - 3 * DAY, at: now - 2 * DAY, units: 210 } },
+    'Global Equity ETF': { costBasis: 29.7 },
+    'Example Private Bank': { priceSince: now - 74 * DAY, previousClose: 1764 },
+    'Flexi Cap Fund, Direct Growth': { currentPrice: 1.14, previousClose: 1.14, priceJump: { from: 95.72, to: 1.14, since: now - 4 * DAY, at: now - 2 * DAY, units: 21500 } },
+    'Gold coins': { currentPrice: 0 },
+  };
+  const assets = scene.assets.map((asset) => ({ ...asset, ...changes[asset.name] }));
+  const twice = assets.find(({ name }) => name === 'Canadian Market ETF')!;
+  const typed = assets.find(({ name }) => name === 'Nifty 50 ETF')!;
+  const source = { platformId: 'zerodha', platformName: 'Zerodha', owner: 'Alex', method: 'file' as const, updatedAt: now - 9 * DAY };
+  return {
+    ...scene, assets: [...assets, { ...twice, id: 'scene-twice', name: 'Canadian Market ETF Copy' }],
+    sources: [...scene.sources, source],
+    restorePoints: [{ at: now - 9 * DAY, summary: '1 quantity changed', undo: { updateId: 'scene-update', previousSource: null, source, holdings: { appliedAt: now - 9 * DAY, steps: [{ before: { ...typed, quantity: 900 }, after: { ...typed, quantity: 920 } }] } } }],
+  };
+}
+
 export function getScene(): Scene | null {
   const name = new URL(window.location.href).searchParams.get('scene');
   if (!name) return null;
   if (name === 'empty') return { assets: [], sources: [] };
   if (name === 'old') return withHistory(withRoomLeft(withOldValues()));
+  if (name === 'numbers') return withHistory(withWrongNumbers());
   if (name === 'new') return home();
   if (name === 'long') return withLongNames();
   if (name === 'loss') return withHistory(timesPrice(home(), 0.55, 1.02), -0.2);

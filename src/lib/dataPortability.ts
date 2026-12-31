@@ -1,3 +1,4 @@
+import type { RightNumber } from './numberChecks';
 import type { Asset, AssetClassDef } from '../store/db';
 import type { PortfolioBaseCurrency, PortfolioCurrency } from '../store/portfolioHelpers';
 import { CHECKLIST_STORAGE_KEY } from './checklistTypes';
@@ -35,6 +36,7 @@ export interface ExportedPortfolio {
   trades?: Trade[];
   tradePeriods?: TradePeriod[];
   taxPools?: TaxPool[];
+  rightNumbers?: RightNumber[];
 }
 
 export interface NexusExportData {
@@ -240,6 +242,7 @@ export interface ExportDataParams {
   trades?: Trade[];
   tradePeriods?: TradePeriod[];
   taxPools?: TaxPool[];
+  rightNumbers?: RightNumber[];
   connectedAccounts?: {
     upstox?: {
       status: string;
@@ -288,6 +291,7 @@ export function buildExportPayload(params: ExportDataParams): NexusExportData {
         trades: params.trades?.length ? params.trades : undefined,
         tradePeriods: params.tradePeriods?.length ? params.tradePeriods : undefined,
         taxPools: params.taxPools?.length ? params.taxPools : undefined,
+        rightNumbers: params.rightNumbers?.length ? params.rightNumbers : undefined,
       },
     ],
     connectedAccounts: connectedAccounts.length > 0 ? connectedAccounts : undefined,

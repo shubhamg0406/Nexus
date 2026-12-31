@@ -11,8 +11,11 @@ import { HIDDEN_DIGITS, useHiddenAmounts } from '../../lib/hideAmounts';
 import { NOT_KNOWN, percent, share } from '../../lib/money';
 import { getAssetXirr } from '../../lib/portfolioMetrics';
 import type { DisplayCurrency } from '../../lib/portfolioMetrics';
+import { markOf } from '../../lib/numberChecks';
+import type { NumberCheck } from '../../lib/numberChecks';
 import { formatPriceDate } from '../../lib/priceStatus';
 import { Field, FIELD, MainButton, messageOf, PlainButton } from '../sources/parts';
+import { useNumberChecks } from '../checks/useNumberChecks';
 import { TaxLine } from '../tax/TaxLine';
 import { TickerRepairModal } from '../TickerRepairModal';
 import { Amount, Change, LINK, toneOf } from '../view/controls';
@@ -42,6 +45,8 @@ interface PanelProps {
   onOpenUpdate: () => void;
   onRepair: (asset: Asset) => void;
   onOpenAverageCost?: () => void;
+  /** Numbers that look wrong, and somebody said they are right. */
+  saidRight: NumberCheck[];
 }
 
 interface DetailsProps {
@@ -62,6 +67,7 @@ interface DetailsProps {
 export function HoldingDetails({ openKey, onKey, household, holdings, total, currency, onEdit, onOpenUpdate, onOpenAverageCost }: DetailsProps) {
   const { assets } = usePortfolio();
   const [repairId, setRepairId] = useState<string | null>(null);
+  const { right } = useNumberChecks(household);
   // Looked up again each time, so it follows a price check or an edit.
   const row = useMemo(() => {
     if (!openKey) return null;
@@ -73,7 +79,7 @@ export function HoldingDetails({ openKey, onKey, household, holdings, total, cur
       {row && (
         <HoldingPanel
           key={openKey} row={row} total={total} currency={currency} rates={household.rates} isSample={household.isSample} onClose={() => onKey(null)}
-          onOpen={(item) => onKey(item.main.asset.id)} onEdit={(asset) => { onKey(null); onEdit(asset); }} onOpenUpdate={onOpenUpdate} onRepair={(asset) => { onKey(null); setRepairId(asset.id); }} onOpenAverageCost={onOpenAverageCost}
+          onOpen={(item) => onKey(item.main.asset.id)} onEdit={(asset) => { onKey(null); onEdit(asset); }} onOpenUpdate={onOpenUpdate} onRepair={(asset) => { onKey(null); setRepairId(asset.id); }} onOpenAverageCost={onOpenAverageCost} saidRight={right.filter(({ holding }) => row.items.length === 1 && holding.asset.id === row.main.asset.id)}
         />
       )}
       <TickerRepairModal asset={assets.find(({ id }) => id === repairId)} open={repairId !== null} onOpenChange={(open) => { if (!open) setRepairId(null); }} />
@@ -82,8 +88,8 @@ export function HoldingDetails({ openKey, onKey, household, holdings, total, cur
 }
 
 /** Everything about one holding, and what can be done with it. */
-function HoldingPanel({ row, total, currency, rates, isSample, onClose, onOpen, onEdit, onOpenUpdate, onRepair, onOpenAverageCost }: PanelProps) {
-  const { removeAsset, duplicateAsset, refreshAsset } = usePortfolio();
+function HoldingPanel({ row, total, currency, rates, isSample, onClose, onOpen, onEdit, onOpenUpdate, onRepair, onOpenAverageCost, saidRight }: PanelProps) {
+  const { removeAsset, duplicateAsset, refreshAsset, sayNumberIsRight } = usePortfolio();
   const { upstoxHoldings } = useConnectedAccounts();
   const [isDeleting, setIsDeleting] = useState(false);
   const [busy, setBusy] = useState('');
@@ -165,6 +171,12 @@ function HoldingPanel({ row, total, currency, rates, isSample, onClose, onOpen, 
         {facts.map(([name, value], index) => <div key={index} className="flex justify-between gap-6 py-2.5"><dt className="shrink-0 text-mute">{name}</dt><dd className="min-w-0 break-words text-right">{value}</dd></div>)}
       </dl>
       {isOne && !isSample && onOpenAverageCost && canHaveCost(asset) && <TaxLine asset={asset} onOpen={onOpenAverageCost} />}
+      {saidRight.map((check) => (
+        <p key={check.key} className="mt-3 flex flex-wrap items-center gap-x-3 text-mute">
+          {check.title}. You said this is right.
+          <button type="button" className={LINK} disabled={busy !== ''} onClick={() => void run('check', () => sayNumberIsRight(markOf(check), false), 'It is under “Numbers to check” on Home again.')}>Check again</button>
+        </p>
+      ))}
       {isOne && asset.comments?.trim() && <section className="mt-4"><h3 className="font-semibold">Notes</h3><p className="mt-1 whitespace-pre-wrap break-words">{asset.comments}</p></section>}
 
       {!isOne && (
