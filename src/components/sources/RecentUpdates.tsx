@@ -27,10 +27,10 @@ export function RecentUpdates({ people, onNote }: { people: Person[]; onNote: (n
       setBusyId('');
     }
   };
-  const nameOf = ({ undo: { source } }: RestorePoint) => (source.platformId === SPREADSHEET_ID
+  const nameOf = ({ undo: { source, otherSources = [] } }: RestorePoint) => (source.platformId === SPREADSHEET_ID
     ? 'My spreadsheet'
     : source.platformId === BACKUP_ID ? 'Backup'
-    : `${source.platformName || 'Other holdings'}, ${findPerson(people, source.owner)?.name ?? source.owner}`);
+    : `${source.platformName || 'Other holdings'}, ${[source, ...otherSources.map((other) => other.source)].map(({ owner }) => findPerson(people, owner)?.name ?? owner).join(' and ')}`);
 
   return (
     <Panel title="Recent updates">

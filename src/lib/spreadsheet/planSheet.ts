@@ -1,5 +1,6 @@
 import type { Asset } from '../../store/db';
 import { isBareIndianSymbol, isIndianFundTicker, parseListing } from '../exchanges';
+import { markEstimate } from '../holdingsUpdate';
 import type { HoldingChange } from '../holdingsUpdate';
 import { getPlatform } from '../platforms';
 import { convertAmount, getCurrentTotal, isDebtAssetClass } from '../portfolioMetrics';
@@ -367,7 +368,8 @@ function compare(group: Group, found: Asset[], now: number, isAnswered: boolean)
     if (quantity > 0) {
       const costs = lots.every((lot) => lot.cost !== null) ? sum(lots, (lot) => costIn(largest, lot) ?? Number.NaN) - sum(rows.filter((asset) => asset !== largest), (asset) => asset.costBasis) : Number.NaN;
       const isKnown = Number.isFinite(costs) && costs >= 0;
-      changes.push(toChange(largest, { ...largest, quantity, costBasis: isKnown ? costs : (largest.costBasis / (largest.quantity || 1)) * quantity, lastUpdated: now }, group, 'quantity', '', !isKnown));
+      const isEstimate = Boolean(largest.costIsEstimate) && (!isKnown || rows.some((asset) => asset !== largest && asset.costIsEstimate));
+      changes.push(toChange(largest, markEstimate({ ...largest, quantity, costBasis: isKnown ? costs : (largest.costBasis / (largest.quantity || 1)) * quantity, lastUpdated: now }, isEstimate), group, 'quantity', '', !isKnown));
       lots.length = 0;
       rows.length = 0;
     }
@@ -405,10 +407,10 @@ function update(asset: Asset, lot: Lot, group: Group, now: number, isAnswered: b
   const isSameAmount = !isPriced && !lot.ticker && sameCurrency && Math.abs(value - valueOf(asset)) < 0.01;
   const isMoved = !near(asset.quantity, lot.quantity) && !isSameAmount;
   const cost = costIn(asset, lot);
-  const after: Asset = { ...asset };
+  const after: Asset = markEstimate(asset, Boolean(asset.costIsEstimate) && cost === null);
   const details: string[] = [];
   if (isMoved) after.quantity = lot.quantity;
-  if (cost !== null && !isSameAmount && !near(cost, asset.costBasis, 0.005)) {
+  if (cost !== null && (asset.costIsEstimate || (!isSameAmount && !near(cost, asset.costBasis, 0.005)))) {
     after.costBasis = cost;
     details.push('cost');
   } else if (isMoved && cost === null) after.costBasis = (asset.costBasis / (asset.quantity || 1)) * lot.quantity;

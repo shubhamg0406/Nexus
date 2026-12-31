@@ -5,8 +5,8 @@ import { PasswordError, readIndianStatement } from '../../lib/indianStatement';
 import type { CasStatement } from '../../lib/indianStatement';
 import { findNewerUpdate, LEAVE_OUT, planIndianStatement, suggestPerson } from '../../lib/indianStatement/plan';
 import type { CasQuestion } from '../../lib/indianStatement/plan';
-import { INDIAN_STATEMENT, INDIAN_STATEMENT_ID } from '../../lib/platforms';
-import { SPREADSHEET_ID } from '../../lib/sources';
+import { INDIAN_STATEMENT, INDIAN_STATEMENT_DAYS, INDIAN_STATEMENT_ID } from '../../lib/platforms';
+import { findPerson, SPREADSHEET_ID } from '../../lib/sources';
 import type { HoldingsUndo, Person } from '../../lib/sources';
 import { cn } from '../../lib/utils';
 import { Answers, Field, FIELD, formatMoney, formatQuantity, MainButton, messageOf, Notice, Panel, PlainButton, Step, Steps } from './parts';
@@ -17,8 +17,6 @@ const GUIDE = [
   'For funds only, you can ask **CAMS** or **KFintech** for a statement. Choose **Detailed**, and a period from before your first purchase.',
   'Choose the PDF below and type its password. For CDSL and NSDL it is usually your **PAN in capital letters**.',
 ];
-/** They come once a month, so by then there is a newer one. */
-const OLD_DAYS = 62;
 const dayOf = (at: number) => new Date(at).toLocaleDateString('en-CA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
 /** Reads a Consolidated Account Statement on this device, asks who is who, and shows every change before saving. */
@@ -129,10 +127,15 @@ function IndianStatementPreview({ statement, people, onBack, onCancel, onSaved }
   const newer = findNewerUpdate(statement, sources, covered);
   const reasons = [
     ...(newer ? [`This statement is from ${dayOf(statement.asOf)}. ${newer.platformId === SPREADSHEET_ID ? 'Your spreadsheet' : newer.platformName} was updated later, on ${dayOf(newer.asOf ?? newer.updatedAt!)}. Saving can bring back older numbers.`]
-      : Date.now() - statement.asOf > OLD_DAYS * 86_400_000 ? [`This statement is from ${dayOf(statement.asOf)}. A newer one may be in your e-mail.`] : []),
+      : Date.now() - statement.asOf > INDIAN_STATEMENT_DAYS * 86_400_000 ? [`This statement is from ${dayOf(statement.asOf)}. A newer one may be in your e-mail.`] : []),
     ...statement.problems,
   ];
-  const source = { platformId: INDIAN_STATEMENT_ID, platformName: INDIAN_STATEMENT, owner: covered[0].label, method: 'file' as const, asOf: statement.asOf };
+  // Somebody whose holdings were not compared keeps the old date.
+  const updated = covered.filter(({ label }) => plan.updated.includes(label));
+  const [source, ...otherSources] = (updated.length > 0 ? updated : covered.slice(0, 1)).map(({ label }) => ({
+    platformId: INDIAN_STATEMENT_ID, platformName: INDIAN_STATEMENT, method: 'file' as const, asOf: statement.asOf,
+    owner: sources.find((record) => record.platformId === INDIAN_STATEMENT_ID && findPerson(people, record.owner)?.label === label)?.owner ?? label,
+  }));
   return (
     <Step back="Who is who?" onBack={() => { setIsKnown(false); setAnswers({}); setUseCosts({}); setChoices({}); }} title={INDIAN_STATEMENT} detail={`${detail} ${covered.map(({ name }) => name).join(' and ')}.`}>
       {plan.questions.length > 0 && (
@@ -148,7 +151,7 @@ function IndianStatementPreview({ statement, people, onBack, onCancel, onSaved }
       )}
       {Object.keys(answers).length > 0 && <button type="button" className="min-h-11 text-sm font-medium underline" onClick={() => setAnswers({})}>Change my answers</button>}
       <ReviewChanges
-        changes={plan.changes} choices={choices} onChoose={(id, remove) => setChoices((given) => ({ ...given, [id]: remove }))} source={source} notes={plan.notes}
+        changes={plan.changes} choices={choices} onChoose={(id, remove) => setChoices((given) => ({ ...given, [id]: remove }))} source={source} otherSources={otherSources} isSorting={updated.length === 0} notes={plan.notes}
         {...(reasons.length > 0 ? { warning: { title: 'Check this before you save', reasons, accept: 'I have checked it, save anyway' } } : {})}
         onSaved={onSaved} onCancel={onCancel}
       >
@@ -159,7 +162,7 @@ function IndianStatementPreview({ statement, people, onBack, onCancel, onSaved }
             {plan.costs.map((cost) => (
               <label key={cost.id} className="flex min-h-11 items-center gap-3 px-4 py-3">
                 <input type="checkbox" className="h-5 w-5 shrink-0 accent-action" checked={useCosts[cost.id] ?? false} onChange={(event) => setUseCosts((given) => ({ ...given, [cost.id]: event.target.checked }))} />
-                <span className="min-w-0 flex-1"><span className="block font-semibold">{cost.name}</span><span className="block text-sm text-mute">{cost.isAfterChange ? 'The units changed. Without this, the cost is not known.' : `Yours: ${formatMoney(cost.saved, 'INR')}`}</span></span>
+                <span className="min-w-0 flex-1"><span className="block font-semibold">{cost.name}</span><span className="block text-sm text-mute">{cost.isAfterChange ? `The units changed. Without this, your cost is an estimate: ${formatMoney(cost.saved, 'INR')}` : `Yours: ${formatMoney(cost.saved, 'INR')}`}</span></span>
                 <span className="shrink-0 text-right tabular-nums"><span className="block text-sm text-mute">Statement</span>{formatMoney(cost.stated, 'INR')}</span>
               </label>
             ))}

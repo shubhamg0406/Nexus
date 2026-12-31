@@ -2,7 +2,7 @@ import type { Asset } from '../store/db';
 import { resolveAssetClassBranding } from './assetClassBranding';
 import { parseListing } from './exchanges';
 import { getMarket, getMarketDate, getSessionsBehind } from './marketCalendar';
-import { getPlatform } from './platforms';
+import { getPlatform, INDIAN_STATEMENT_DAYS, INDIAN_STATEMENT_ID } from './platforms';
 import { convertAmount, getCurrentTotal, getDailyTotalChange, getInvestmentTotal, isDebtAssetClass } from './portfolioMetrics';
 import type { DisplayCurrency } from './portfolioMetrics';
 import { getPriceStatus } from './priceStatus';
@@ -51,13 +51,16 @@ const isValuable = (assetClass: string) => ['gold', 'silver', 'commodity', 'real
 export const isUnnamed = (label: string) => /^(No (class|account type|country|place named)|Nobody named)$/.test(label);
 
 /** The platform's own date counts, unless somebody changed the holding here after that update. */
-function confirmedAt(asset: Asset, record: SourceRecord | undefined): number | null {
+function confirmedAt(asset: Asset, record: SourceRecord | undefined, statement: SourceRecord | undefined): number | null {
   if (asset.sourceManaged) return asset.lastUpdated ?? null;
-  const reported = record?.updatedAt ? Math.min(record.asOf ?? record.updatedAt, record.updatedAt) : null;
   // A price check moves `lastUpdated` of a priced holding, so it says nothing about the quantity.
-  if (asset.autoUpdate) return reported;
-  const edited = asset.lastUpdated ?? null;
-  return reported !== null && (edited === null || edited <= record!.updatedAt! + 60_000) ? reported : edited;
+  const edited = asset.autoUpdate ? null : asset.lastUpdated ?? null;
+  const isAfterEdit = (update: SourceRecord | undefined) => Boolean(update?.updatedAt) && (edited === null || edited <= update!.updatedAt! + 60_000);
+  const reported = isAfterEdit(record) ? Math.min(record!.asOf ?? record!.updatedAt!, record!.updatedAt!) : null;
+  // A statement over several places is not the record of this place, but it says on which day the units were true.
+  const stated = asset.unitsAsOf != null && isAfterEdit(statement) ? asset.unitsAsOf : null;
+  if (stated !== null && statement!.asOf === stated && statement!.updatedAt! >= (record?.updatedAt ?? 0)) return stated;
+  return reported !== null || stated !== null ? Math.max(reported ?? 0, stated ?? 0) : edited;
 }
 
 const isLatest = (asset: Asset, price: PriceStatus, now: number) => {
@@ -81,8 +84,8 @@ export function valueHoldings(assets: Asset[], { currency, rates, people, record
     const person = findPerson(people, owner);
     const platform = getPlatform(asset.holdingPlatform ?? '');
     const record = recordOf.get(sourceKey(platform.id, person?.label ?? owner));
-    const updatedAt = confirmedAt(asset, record);
-    const limit = asset.autoUpdate || asset.sourceManaged || (record?.updatedAt && updatedAt !== asset.lastUpdated)
+    const updatedAt = confirmedAt(asset, record, recordOf.get(sourceKey(INDIAN_STATEMENT_ID, person?.label ?? owner)));
+    const limit = updatedAt !== null && updatedAt === asset.unitsAsOf ? INDIAN_STATEMENT_DAYS : asset.autoUpdate || asset.sourceManaged || (record?.updatedAt && updatedAt !== asset.lastUpdated)
       ? daysUntilOld(asset.sourceManaged ? 'direct' : record?.method ?? platform.method, platform) : daysUntilTypedIsOld(asset);
     return {
       asset, native, value, cost, price, updatedAt,
@@ -196,6 +199,8 @@ export interface Row {
   value: number;
   cost: number | null;
   gain: number | null;
+  /** Part of the cost is an estimate, so the gain is one too. */
+  isEstimate: boolean;
   dayShare: number | null;
   /** The oldest of its accounts; null when nobody knows for one of them. */
   updatedAt: number | null;
@@ -219,6 +224,7 @@ function toRow(key: string, items: Valued[]): Row {
     native: items.reduce((total, { native }) => total + native, 0),
     value: items.reduce((total, { value }) => total + value, 0),
     cost: sum(({ cost }) => cost), gain: sum(({ gain }) => gain),
+    isEstimate: items.some(({ asset, cost }) => cost !== null && asset.costIsEstimate),
     updatedAt: items.some(({ updatedAt }) => updatedAt === null) ? null : Math.min(...items.map(({ updatedAt }) => updatedAt!)),
     isOld: items.some(({ isOld }) => isOld),
     dayShare: priced.day !== null && previousClose ? (currentPrice! - previousClose) / previousClose : null,

@@ -3,7 +3,7 @@ import type { PortfolioDocument } from '../store/portfolioHelpers';
 import type { PersonProfile } from './householdFinance';
 import { applyUpdate, describePlan, isSame, netBought, trimUndo, undoUpdate } from './holdingsUpdate';
 import type { HoldingChange, UpdateUndo } from './holdingsUpdate';
-import { getPlatform } from './platforms';
+import { getPlatform, INDIAN_STATEMENT_DAYS, INDIAN_STATEMENT_ID } from './platforms';
 import type { Platform, SourceMethod } from './platforms';
 
 /** One platform of one person, and when it was last brought up to date. Saved with the portfolio. */
@@ -172,7 +172,9 @@ export function listSources({ assets, records, live = [], people = [], now = Dat
   return [...rows].map(([key, row]): SourceRow => {
     const { platform, record } = row;
     const method = row.live ? 'direct' : record?.method ?? platform.method;
-    const updatedAt = row.live?.updatedAt ?? record?.updatedAt;
+    // A statement can be weeks old on the day it is loaded, so its own day counts.
+    const isIndian = platform.id === INDIAN_STATEMENT_ID;
+    const updatedAt = row.live?.updatedAt ?? (isIndian && record?.asOf && record.updatedAt ? Math.min(record.asOf, record.updatedAt) : record?.updatedAt);
     const every = describeInterval(platform.everyDays);
     const detail = method === 'direct' ? (platform.directId === 'upstox' ? 'Direct, asks you to sign in' : 'Direct') : `${method === 'file' ? 'File' : 'By hand'}, ${every}`;
     const base = { key, platform, owner: row.owner, method, record, holdings: row.holdings, detail };
@@ -186,13 +188,14 @@ export function listSources({ assets, records, live = [], people = [], now = Dat
       if (Number.isFinite(oldest)) return { ...base, state: 'due', headline: `Last updated ${daysBetween(oldest, now)} days ago`, sortBy: oldest - now };
     }
     if (!updatedAt && !record?.remindAt && !row.live?.needsSignIn) return { ...base, state: 'new', headline: row.holdings.length === 1 ? '1 holding' : `${row.holdings.length} holdings`, sortBy: -row.holdings.length };
-    const dueAt = record?.remindAt ?? (updatedAt ? updatedAt + daysUntilOld(method, platform) * DAY : now);
+    const dueAt = record?.remindAt ?? (updatedAt ? updatedAt + (isIndian ? INDIAN_STATEMENT_DAYS : daysUntilOld(method, platform)) * DAY : now);
     const isDue = Boolean(row.live?.needsSignIn) || startOfDay(now) >= startOfDay(dueAt);
     const headline = !updatedAt ? 'Not updated yet' : isDue ? `Last updated ${daysBetween(updatedAt, now) === 0 ? 'today' : `${daysBetween(updatedAt, now)} ${daysBetween(updatedAt, now) === 1 ? 'day' : 'days'} ago`}` : describeDay(updatedAt, now);
     return { ...base, state: isDue ? 'due' : 'fine', headline, sortBy: isDue ? dueAt - now : -(updatedAt ?? 0) };
   }).sort((left, right) => left.sortBy - right.sortBy || left.platform.name.localeCompare(right.platform.name) || left.owner.localeCompare(right.owner));
 }
 
+const keyOf = ({ platformId, owner }: SourceRecord) => sourceKey(platformId, owner);
 const withRecord = (records: SourceRecord[], record: SourceRecord) => [
   ...records.filter((other) => sourceKey(other.platformId, other.owner) !== sourceKey(record.platformId, record.owner)), record,
 ];
@@ -204,6 +207,8 @@ export function saveSource(portfolio: PortfolioDocument, record: SourceRecord): 
 export interface HoldingsUpdateInput {
   changes: HoldingChange[];
   source: SourceRecord;
+  /** The other people the same statement brought up to date. */
+  otherSources?: SourceRecord[];
   newMoney?: NewMoney;
   summary?: string;
   /** The holdings were only sorted here, not compared with the platform, so its date stays. */
@@ -228,13 +233,15 @@ export interface HoldingsUndo {
   updateId: string;
   previousSource: SourceRecord | null;
   source: SourceRecord;
+  /** The dates of the other people in the same update. Missing when there was one person. */
+  otherSources?: Array<{ previousSource: SourceRecord | null; source: SourceRecord }>;
   /** Only for a backup. */
   settings?: { before: RestoredSettings; after: RestoredSettings };
   addedDays?: string[];
 }
 
 /** Applies an update and notes when it happened, as one change to the saved portfolio. */
-export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, source, newMoney, summary = describePlan(changes), isSorting, withoutUndo }: HoldingsUpdateInput, now = Date.now()): { portfolio: PortfolioDocument; undo: HoldingsUndo } {
+export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, source, otherSources = [], newMoney, summary = describePlan(changes), isSorting, withoutUndo }: HoldingsUpdateInput, now = Date.now()): { portfolio: PortfolioDocument; undo: HoldingsUndo } {
   const { assets, undo } = applyUpdate(portfolio.assets, changes, now);
   // Bringing holdings over from a spreadsheet is not new money.
   const isSheet = source.platformId === SPREADSHEET_ID;
@@ -243,10 +250,13 @@ export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, sou
     id: crypto.randomUUID(), at: now, platformId: source.platformId, owner: source.owner, summary,
     ...(newMoney ? { newMoney } : {}), ...(Object.keys(net).length > 0 ? { net } : {}),
   };
-  const { remindAt: _done, ...checked } = { ...source, updatedAt: now };
-  const previousSource = (portfolio.sources ?? []).find((other) => sourceKey(other.platformId, other.owner) === sourceKey(source.platformId, source.owner)) ?? null;
-  const taken: HoldingsUndo = { holdings: undo, updateId: record.id, previousSource, source: checked };
-  const next: PortfolioDocument = { ...(isSorting ? portfolio : saveSource(portfolio, checked)), assets, holdingsUpdates: [...(portfolio.holdingsUpdates ?? []), record].slice(-MAX_UPDATES) };
+  const [first, ...others] = [source, ...otherSources].map((given) => {
+    const { remindAt: _done, ...checked } = { ...given, updatedAt: now };
+    return { previousSource: (portfolio.sources ?? []).find((other) => keyOf(other) === keyOf(given)) ?? null, source: checked };
+  });
+  const taken: HoldingsUndo = { holdings: undo, updateId: record.id, ...first, ...(others.length > 0 ? { otherSources: others } : {}) };
+  const dated = isSorting ? portfolio : [first, ...others].reduce((saved, each) => saveSource(saved, each.source), portfolio);
+  const next: PortfolioDocument = { ...dated, assets, holdingsUpdates: [...(portfolio.holdingsUpdates ?? []), record].slice(-MAX_UPDATES) };
   // Remembering which holding is which changes nothing anyone would want back.
   if (changes.every((change) => change.kind === 'matched')) return { portfolio: next, undo: taken };
   const point: RestorePoint = { at: now, summary, undo: { ...taken, holdings: trimUndo(undo) } };
@@ -288,13 +298,15 @@ export function fitRestorePoints<T extends { restorePoints?: RestorePoint[] }>(p
 /** The updates that can still be taken back. */
 export const listRestorePoints = (points: RestorePoint[] = [], now = Date.now()) => points.filter((point) => now - point.at <= RESTORE_DAYS * DAY);
 
+const sourcesOf = ({ previousSource, source, otherSources = [] }: HoldingsUndo) => [{ previousSource, source }, ...otherSources];
+
 /** Whether a newer update builds on this one, so that taking this one back alone would leave a mix of both. */
 export function hasNewerUpdate(points: RestorePoint[] = [], undo: HoldingsUndo) {
   const idsOf = ({ holdings }: HoldingsUndo) => holdings.steps.map(({ before, after }) => (after ?? before)!.id);
   const ids = new Set(idsOf(undo));
-  const key = sourceKey(undo.source.platformId, undo.source.owner);
+  const keys = new Set(sourcesOf(undo).map(({ source }) => keyOf(source)));
   const own = points.findIndex((point) => point.undo.updateId === undo.updateId);
-  return own >= 0 && points.slice(own + 1).some(({ undo: newer }) => sourceKey(newer.source.platformId, newer.source.owner) === key || idsOf(newer).some((id) => ids.has(id)));
+  return own >= 0 && points.slice(own + 1).some(({ undo: newer }) => sourcesOf(newer).some(({ source }) => keys.has(keyOf(source))) || idsOf(newer).some((id) => ids.has(id)));
 }
 
 export function undoHoldingsUpdate(portfolio: PortfolioDocument, undo: HoldingsUndo): { portfolio: PortfolioDocument; kept: number } {
@@ -303,17 +315,19 @@ export function undoHoldingsUpdate(portfolio: PortfolioDocument, undo: HoldingsU
   // A setting that was changed again since stays.
   const settings = Object.keys(undo.settings?.after ?? {}) as Array<keyof RestoredSettings>;
   const unchanged = settings.filter((name) => isSame(portfolio[name], undo.settings!.after[name]));
-  const key = sourceKey(undo.source.platformId, undo.source.owner);
-  const others = (portfolio.sources ?? []).filter((record) => sourceKey(record.platformId, record.owner) !== key);
   // A later update of the same source keeps its own date.
-  const isLatest = portfolio.sources?.some((record) => sourceKey(record.platformId, record.owner) === key && record.updatedAt === undo.source.updatedAt);
+  const sources = sourcesOf(undo).reduce((records, { previousSource, source }) => {
+    if (!records.some((record) => keyOf(record) === keyOf(source) && record.updatedAt === source.updatedAt)) return records;
+    const others = records.filter((record) => keyOf(record) !== keyOf(source));
+    return previousSource ? [...others, previousSource] : others;
+  }, portfolio.sources ?? []);
   return {
     portfolio: {
       ...portfolio,
       ...Object.fromEntries(unchanged.map((name) => [name, undo.settings!.before[name]])),
       ...(undo.addedDays ? { dailyTotals: (portfolio.dailyTotals ?? []).filter(({ day }) => !undo.addedDays!.includes(day)) } : {}),
       assets,
-      sources: !isLatest ? portfolio.sources ?? [] : undo.previousSource ? [...others, undo.previousSource] : others,
+      sources,
       holdingsUpdates: (portfolio.holdingsUpdates ?? []).filter((record) => record.id !== undo.updateId),
       ...(portfolio.restorePoints ? { restorePoints: portfolio.restorePoints.filter((point) => point.undo.updateId !== undo.updateId) } : {}),
     },

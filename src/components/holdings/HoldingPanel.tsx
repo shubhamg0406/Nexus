@@ -115,11 +115,12 @@ function HoldingPanel({ row, total, currency, rates, isSample, onClose, onOpen, 
   if (row.dayShare !== null) facts.push(['Last change', <span className={toneOf(row.dayShare * 100)}>{percent(row.dayShare, 2)}</span>]);
   if (row.cost !== null) {
     const paid = items.reduce((sum, item) => sum + (item.cost === null ? 0 : item.asset.costBasis), 0);
-    facts.push(['Paid', <Amount value={paid} currency={native} digits={2} />]);
-    if (row.quantity) facts.push(['Average cost', <Amount value={items.reduce((sum, item) => sum + item.asset.costBasis, 0) / row.quantity} currency={native} digits={2} />]);
+    const estimate = row.isEstimate && <Small>Estimate, because the units changed</Small>;
+    facts.push(['Paid', <><Amount value={paid} currency={native} digits={2} />{estimate}</>]);
+    if (row.quantity) facts.push(['Average cost', <><Amount value={items.reduce((sum, item) => sum + item.asset.costBasis, 0) / row.quantity} currency={native} digits={2} />{row.isEstimate && <Small>Estimate</Small>}</>]);
   }
   else if (items.some(hasUnknownCost)) facts.push(['Paid', NOT_KNOWN]);
-  if (row.gain !== null) facts.push(['Since you bought', <><Change value={row.gain} currency={currency} digits={2} /><Small>{percent(row.gain / row.cost!)}</Small></>]);
+  if (row.gain !== null) facts.push(['Since you bought', <><Change value={row.gain} currency={currency} digits={2} /><Small>{percent(row.gain / row.cost!)}{row.isEstimate && ', estimate'}</Small></>]);
   if (yearly !== null) facts.push(['Gain per year', <>{percent(yearly)}<Small>Estimate from one purchase date</Small></>]);
   facts.push(['Share of the list', share(row.value / total)]);
   if (isOne) {

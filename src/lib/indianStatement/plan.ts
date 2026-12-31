@@ -1,6 +1,6 @@
 import type { Asset } from '../../store/db';
 import { isIndianFundTicker, parseListing } from '../exchanges';
-import { changeSecurity, compare, isCash, mostCommon } from '../holdingsUpdate';
+import { changeSecurity, compare, isCash, markEstimate, mostCommon } from '../holdingsUpdate';
 import type { HoldingChange } from '../holdingsUpdate';
 import { getPlatform, INDIAN_STATEMENT, INDIAN_STATEMENT_ID } from '../platforms';
 import { SPREADSHEET_ID } from '../sources';
@@ -35,6 +35,8 @@ export interface CasPlan {
   costs: CasCost[];
   unchanged: number;
   notes: string[];
+  /** The labels of those whose holdings were compared, so that only they count as up to date. */
+  updated: string[];
 }
 
 interface Line { isin: string; name: string; kind: CasHolding['kind']; units: number; price?: number; value: number; cost?: number; symbol?: string; label: string; place: string; placeName: string; isFolio: boolean }
@@ -122,7 +124,7 @@ export function planIndianStatement({ assets, statement, people, holders, answer
   useCosts?: Record<string, boolean>;
   now?: number;
 }): CasPlan {
-  const plan: CasPlan = { changes: [], questions: [], costs: [], unchanged: 0, notes: [...statement.notes] };
+  const plan: CasPlan = { changes: [], questions: [], costs: [], unchanged: 0, notes: [...statement.notes], updated: [] };
   const covered = [...new Set(Object.values(holders))].flatMap((label) => people.find((person) => person.label === label) ?? []);
   let withoutSymbol = 0;
   let notCompared = 0;
@@ -159,7 +161,9 @@ export function planIndianStatement({ assets, statement, people, holders, answer
       return [isin, rows] as const;
     }));
 
+    const isUpdated = () => { if (!plan.updated.includes(person.label)) plan.updated.push(person.label); };
     const add = (line: Line) => {
+      isUpdated();
       const siblings = own.filter((asset) => asset.country === 'India' && !isCash(asset) && (line.kind === 'fund' ? isFund(asset) : line.kind === 'stock' && isListed(asset) && !isFund(asset)));
       const ticker = line.kind === 'fund' ? `AMFI:${line.isin}` : line.symbol ? `NSE:${line.symbol}` : undefined;
       if (line.kind === 'stock' && !ticker) withoutSymbol += 1;
@@ -167,7 +171,7 @@ export function planIndianStatement({ assets, statement, people, holders, answer
         id: crypto.randomUUID(), name: line.name, currency: 'INR', owner: person.label, country: 'India', quantity: line.units,
         assetClass: mostCommon(siblings.map(({ assetClass }) => assetClass)) ?? { fund: 'Mutual Funds', stock: 'Equity', bond: 'Bonds' }[line.kind],
         // A cost of 0 is how Nexus keeps "not known".
-        costBasis: line.cost ?? 0, holdingPlatform: line.placeName, statementIds: [`isin:${line.isin}`], autoUpdate: Boolean(ticker), lastUpdated: now,
+        costBasis: line.cost ?? 0, holdingPlatform: line.placeName, statementIds: [`isin:${line.isin}`], autoUpdate: Boolean(ticker), lastUpdated: now, unitsAsOf: statement.asOf,
         ...(ticker ? { ticker } : {}), ...(line.price ? { currentPrice: line.price, priceAsOf: statement.asOf } : {}),
       };
       plan.changes.push({ id: `add:${person.label}|${line.isin}|${line.label}`, kind: 'added', accountLabel: line.label, name: line.name, before: null, after, costEstimated: false, selected: true, ...(line.cost ? { detail: `Cost ${rupees(line.cost)}` } : { detail: 'Cost not known' }) });
@@ -185,35 +189,43 @@ export function planIndianStatement({ assets, statement, people, holders, answer
         plan.notes.push(`${rows[0].name} is saved as one amount, but the statement has ${show(units)} units. It stays as it is. Change it in Holdings.`);
         return;
       }
+      isUpdated();
       // One row takes the difference in cost, as it takes the difference in units.
       const blank = rows.filter(({ costBasis }) => !costBasis);
-      const target = result?.before ?? (blank.length === 1 ? blank[0] : rows.reduce((left, right) => (right.quantity > left.quantity ? right : left)));
+      const marked = rows.filter(({ costIsEstimate }) => costIsEstimate);
+      const target = result?.before ?? (blank.length === 1 ? blank[0] : marked.length === 1 ? marked[0] : rows.reduce((left, right) => (right.quantity > left.quantity ? right : left)));
       const others = rows.reduce((sum, row) => sum + (row === target ? 0 : row.costBasis), 0);
-      const isOthersKnown = rows.every((row) => row === target || row.costBasis > 0);
+      const isOthersKnown = rows.every((row) => row === target || (row.costBasis > 0 && !row.costIsEstimate));
       const share = stated !== undefined && isOthersKnown && stated - others > 0 ? stated - others : undefined;
       const isUnknown = !target.costBasis;
       const kept = isUnknown ? 0 : result?.after.costBasis ?? target.costBasis;
       const isOther = share !== undefined && !isUnknown && Math.abs(share - kept) > 1;
-      if (isOther) plan.costs.push({ id, name: rows[0].name, where: accountLabel, saved: kept + others, stated: stated!, isAfterChange: !isSame });
-      const takesStated = share !== undefined && (isUnknown || (isOther && Boolean(useCosts[id])));
+      const wasEstimate = Boolean(target.costIsEstimate);
+      if (isOther && !wasEstimate) plan.costs.push({ id, name: rows[0].name, where: accountLabel, saved: kept + others, stated: stated!, isAfterChange: !isSame });
+      const takesStated = share !== undefined && (isUnknown || wasEstimate || !isOther || Boolean(useCosts[id]));
       // Units changed, and neither the user nor the statement says what the present ones cost.
-      const isEstimate = !isSame && !isUnknown && !takesStated && (share === undefined || isOther);
-      const costBasis = takesStated ? share : isEstimate ? 0 : kept;
+      const isEstimate = !takesStated && !isUnknown && (!isSame || wasEstimate);
+      // Rounding in the statement is no other cost.
+      const costBasis = takesStated && (isUnknown || isOther) ? share : kept;
       const detail = takesStated
-        ? isUnknown ? `Cost filled in: ${rupees(stated!)}` : `Cost ${rupees(kept + others)} becomes ${rupees(stated!)}`
-        : isEstimate ? 'Cost not known any more, because the units changed' : undefined;
+        ? isUnknown ? `Cost filled in: ${rupees(stated!)}` : wasEstimate ? `Real cost ${rupees(stated!)} replaces the estimate` : isOther ? `Cost ${rupees(kept + others)} becomes ${rupees(stated!)}` : undefined
+        : isEstimate && !isSame ? `Cost ${rupees(kept + others)}, an estimate because the units changed` : undefined;
       const code = `isin:${first.isin}`;
       const withCode = (row: Asset) => ({ ...row, statementIds: [...new Set([...(row.statementIds ?? []), code])] });
-      const hasNewCost = costBasis !== target.costBasis;
+      // An edit made here after the statement's day, or a newer statement, says more about the same units.
+      const knownOn = (row: Asset) => Math.max(row.unitsAsOf ?? 0, row.autoUpdate ? 0 : row.lastUpdated ?? 0);
+      const isNews = (row: Asset) => statement.asOf > knownOn(row);
+      const withDay = (row: Asset) => (isNews(row) ? { ...withCode(row), unitsAsOf: statement.asOf } : withCode(row));
+      const hasNewCost = costBasis !== target.costBasis || isEstimate !== wasEstimate;
       if (result || hasNewCost) {
         plan.changes.push({
-          id: `change:${target.id}`, kind: result?.kind ?? 'details', accountLabel, name: target.name, before: target, costEstimated: false, selected: true,
-          after: { ...withCode(result?.after ?? target), costBasis, lastUpdated: now }, ...(detail ? { detail } : {}),
+          id: `change:${target.id}`, kind: result?.kind ?? 'details', accountLabel, name: target.name, before: target, costEstimated: isEstimate && !isSame, selected: true,
+          after: markEstimate({ ...withCode(result?.after ?? target), costBasis, lastUpdated: now, unitsAsOf: isSame ? Math.max(statement.asOf, knownOn(target)) : statement.asOf }, isEstimate), ...(detail ? { detail } : {}),
         });
       } else plan.unchanged += 1;
       for (const row of rows) {
-        if ((row === target && (result || hasNewCost)) || row.statementIds?.includes(code)) continue;
-        plan.changes.push({ id: `matched:${row.id}`, kind: 'matched', accountLabel, name: row.name, before: row, after: withCode(row), costEstimated: false, selected: true });
+        if ((row === target && (result || hasNewCost)) || (row.statementIds?.includes(code) && !isNews(row))) continue;
+        plan.changes.push({ id: `matched:${row.id}`, kind: 'matched', accountLabel, name: row.name, before: row, after: withDay(row), costEstimated: false, selected: true });
       }
     };
 

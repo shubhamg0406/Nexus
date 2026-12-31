@@ -199,3 +199,14 @@ describe('Holdings', () => {
     expect(onOpenUpdate).toHaveBeenCalled();
   });
 });
+
+it('calls a cost and its gain an estimate, in the list and in the details', () => {
+  setPortfolio([asset('Guess', { quantity: 10, currentPrice: 12, costBasis: 100, costIsEstimate: true }), asset('Sure', { quantity: 10, currentPrice: 12, costBasis: 100 })]);
+  show();
+  expect(screen.getAllByText(/estimate/).length).toBeGreaterThan(0);
+  const guess = within(screen.getByRole('table')).getAllByRole('row').find((row) => row.textContent?.includes('Guess'))!;
+  const sure = within(screen.getByRole('table')).getAllByRole('row').find((row) => row.textContent?.includes('Sure'))!;
+  expect([guess.textContent?.includes('estimate'), sure.textContent?.includes('estimate')]).toEqual([true, false]);
+  fireEvent.click(within(guess).getAllByRole('button')[0]);
+  expect(screen.getByText('Estimate, because the units changed')).toBeInTheDocument();
+});

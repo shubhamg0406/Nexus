@@ -206,7 +206,7 @@ function RowButton({ row, currency, onOpen, className }: { row: Row; currency: D
         <span className="flex justify-between gap-3"><span className="min-w-0 truncate">{row.main.asset.name}</span><span className="shrink-0 font-semibold"><Amount value={row.value} currency={currency} /></span></span>
         <span className="flex justify-between gap-3 text-sm">
           <span className="min-w-0 truncate text-mute">{describePlace(row)}{needsUpdate(row)}</span>
-          <span className="shrink-0">{hasGain(row) ? <Change value={row.gain!} currency={currency} rate={row.gain! / row.cost!} /> : row.value < 0 && <span className="text-mute">owed</span>}</span>
+          <span className="shrink-0">{hasGain(row) ? <><Change value={row.gain!} currency={currency} rate={row.gain! / row.cost!} />{row.isEstimate && <span className="text-mute"> estimate</span>}</> : row.value < 0 && <span className="text-mute">owed</span>}</span>
         </span>
       </span>
     </button>
@@ -280,7 +280,7 @@ function HoldingsTable({ lines, currency, total, sort, onSort, onOpen, onFold }:
                 <td className={CELL}>{row.quantity !== null && <Units quantity={row.quantity} />}</td>
                 <td className={CELL}>{row.quantity !== null && asset.currentPrice != null && <Amount value={asset.currentPrice} currency={asset.currency} digits={2} />}</td>
                 <td className={cn(CELL, 'font-semibold')}><Amount value={row.value} currency={currency} /></td>
-                <td className={CELL}>{hasGain(row) ? <><Change value={row.gain!} currency={currency} /><span className="block text-sm text-mute">{percent(row.gain! / row.cost!)}</span></> : row.value < 0 && <span className="text-mute">owed</span>}</td>
+                <td className={CELL}>{hasGain(row) ? <><Change value={row.gain!} currency={currency} /><span className="block text-sm text-mute">{percent(row.gain! / row.cost!)}{row.isEstimate && ', estimate'}</span></> : row.value < 0 && <span className="text-mute">owed</span>}</td>
                 <td className={cn(CELL, 'pr-4')}>{share(row.value / total)}</td>
               </tr>
             );

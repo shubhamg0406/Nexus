@@ -97,6 +97,8 @@ export const PLATFORMS: Platform[] = [
 /** One statement from India's depositories or fund registrars can cover several people and every broker. */
 export const INDIAN_STATEMENT = 'Indian statement (CAS)';
 export const INDIAN_STATEMENT_ID = 'indianstatement';
+/** They come once a month, some weeks after its end. By then there is a newer one. */
+export const INDIAN_STATEMENT_DAYS = 62;
 
 const HALF_YEAR = 182;
 

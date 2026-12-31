@@ -45,7 +45,7 @@ class Sheet {
   }
 }
 
-export interface DepositoryOptions {
+export interface DepositoryOptions {moreUnits?: number; 
   /** Added to the total that the statement prints for the first account. */
   wrongBy?: number;
   /** Prints a line whose units, price and value do not fit. */
@@ -59,7 +59,7 @@ function investor(sheet: Sheet, id: string) {
 }
 
 /** Asha alone, Asha with Ravi, and Asha's fund folios. */
-export function cdslPages({ wrongBy = 0, hasBadLine, hasPension, day = '30-11-2026' }: DepositoryOptions = {}) {
+export function cdslPages({ wrongBy = 0, hasBadLine, hasPension, moreUnits = 0, day = '30-11-2026' }: DepositoryOptions = {}) {
   const sheet = new Sheet();
   sheet.row([[30, 'Central Depository Services (India) Limited']], 10).row([[30, 'Consolidated Account Statement']], 10).page();
   investor(sheet, 'CAS ID: SAMPLE01');
@@ -67,7 +67,7 @@ export function cdslPages({ wrongBy = 0, hasBadLine, hasPension, day = '30-11-20
   sheet.row([[30, 'Account Type'], [150, 'Account Details'], [400, 'No. of ISINs / Schemes'], [500, 'Value in INR']]);
   const alone = 250 * 1420.5 + 40 * 88.25 + 120 * 251.4;
   const joint = 75 * 640.1;
-  const folios = 1234.567 * 81.2345 + 310.25 * 150.1 + 42.5 * 1010.0;
+  const folios = (1234.567 + moreUnits) * 81.2345 + 310.25 * 150.1 + 42.5 * 1010.0;
   sheet.row([[30, 'In the single name of']]).row([[30, `ASHA SAMPLE (PAN:${SECRETS.pan})`]]);
   sheet.row([[30, 'CDSL Demat Account'], [150, ['ZERODHA BROKING LIMITED', `DP Id:${SECRETS.bo.slice(0, 8)} Client Id : ${SECRETS.bo.slice(8)}`]], [430, '3'], [500, money(alone + wrongBy)]]);
   sheet.row([[30, 'Mutual Fund Folios'], [150, '3 Folios'], [430, '3'], [500, money(folios)]]);
@@ -93,7 +93,7 @@ export function cdslPages({ wrongBy = 0, hasBadLine, hasPension, day = '30-11-20
   sheet.page().row([[30, `MUTUAL FUND UNITS HELD AS ON ${day}`]]);
   sheet.row([[30, 'Scheme Name'], [130, 'ISIN'], [195, 'Folio No.'], [245, 'ARN Code'], [290, 'Closing Units'], [340, 'NAV'], [385, 'Invested'], [440, 'Valuation'], [500, 'Profit']]);
   const fund = (name: string[], code: string, folio: string | [string, string], held: number, nav: number, cost: number | null) => sheet.row([[22, name], [125, code], [195, typeof folio === 'string' ? folio : folio[0]], ...(typeof folio === 'string' ? [] : [[232, folio[1]] as [number, string]]), [255, 'DIRECT'], [290, units(held)], [340, units(nav, 4)], [385, cost === null ? '--' : money(cost)], [440, money(held * nav)], [500, cost === null ? '--' : money(held * nav - cost)]]);
-  fund(['FX1 - Sample Flexi Fund -', 'Direct Plan - Growth'], ISINS.flexi, ['910121125', '82/0'], 1234.567, 81.2345, 75000);
+  fund(['FX1 - Sample Flexi Fund -', 'Direct Plan - Growth'], ISINS.flexi, ['910121125', '82/0'], 1234.567 + moreUnits, 81.2345, 75000 + moreUnits * 80);
   fund(['SM - Sample Small Cap Fund', '- Direct Plan - Growth'], ISINS.small, SECRETS.folio2, 310.25, 150.1, 40000);
   fund(['LQ - Sample Liquid Fund -', 'Direct Plan - Growth'], ISINS.liquid, SECRETS.folio3, 42.5, 1010, null);
   return sheet.pages;

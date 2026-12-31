@@ -895,6 +895,7 @@ npm run test:run # Run tests once`}</CodeBlock>
           <ul className="mt-3 list-disc list-inside space-y-1 text-sm text-mute">
             <li>A holding you already have, from Groww, Zerodha or your spreadsheet, is matched by its ISIN and not added again.</li>
             <li>A cost that the statement does not show stays &quot;not known&quot;. CDSL and NSDL show none for stocks.</li>
+            <li>If the units changed and you do not take the cost from the statement, Nexus estimates it and says &quot;estimate&quot; next to it.</li>
             <li>Nexus adds up what it read and compares it with the totals in the statement. If they differ, it says so before you save.</li>
             <li>It cannot read MFCentral statements, the &quot;Summary&quot; statement, or scans.</li>
             <li>The reader builds on work by others. <a href="/third-party-notices.txt" className="text-link hover:underline">See their licences</a>.</li>
