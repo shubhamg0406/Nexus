@@ -15,7 +15,8 @@ import {
   saveUpstoxHoldingOverride,
   verifySignedState,
 } from './upstoxService.js';
-import { updateExternalConnectionStatus } from '../../connections/connectionStore.js';
+import { getExternalConnection, updateExternalConnectionStatus } from '../../connections/connectionStore.js';
+import { findSymbols, isSymbolListOn } from './upstoxSymbols.js';
 
 function safeError(error: unknown) {
   if (error instanceof Error) {
@@ -127,6 +128,18 @@ export function createUpstoxRouter() {
       return res.json({ holdings });
     } catch (error) {
       return sendError(res, error);
+    }
+  });
+
+  router.post('/symbols', requireFirebaseUser, async (req: Request, res: Response) => {
+    try {
+      // Upstox gives its data to account holders for their own use, so nobody else gets an answer.
+      const connection = isSymbolListOn() ? await getExternalConnection(req.user!.uid, 'upstox') : null;
+      if (!connection?.connectedAt || ['disconnected', 'revoked'].includes(connection.status)) throw new UserFacingError('Symbols cannot be looked up here. Type them instead.', 403);
+      return res.json({ symbols: await findSymbols(req.body?.isins) });
+    } catch (error) {
+      if (!(error instanceof UserFacingError)) console.error('Symbol list failed:', safeError(error));
+      return error instanceof UserFacingError ? sendError(res, error) : res.status(502).json({ error: 'The list of symbols did not answer. Try again later, or type them.' });
     }
   });
 

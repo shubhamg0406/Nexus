@@ -45,6 +45,20 @@ One Consolidated Account Statement covers every broker and, for CDSL and NSDL, s
 - Everyone whose holdings were compared gets a date of their own, and Undo puts back all of them. The date shown is the day of the statement (`unitsAsOf` on a holding), not the day it was loaded.
 - An Upstox account that a connection brings in is left to the connection.
 
+### Symbols
+
+CDSL and NSDL give a stock's ISIN and no symbol, and a price needs the symbol. **Find symbols**, after saving and in Update, looks in this order:
+
+1. The household's own data: another holding, or a connected Upstox, with the same ISIN.
+2. Upstox's public lists of NSE and BSE shares, only for somebody who has connected their own Upstox account. The server reads both lists (about 3 MB) when that person presses the button, keeps them in memory for a day at most, and returns only the matches asked for. Nothing about the person or the holding is sent to Upstox. NSE comes before BSE.
+3. By hand, with the ISIN to copy.
+
+Nothing is saved before it is confirmed, and Undo takes the symbols away again. Funds need none of this: their ISIN is matched with AMFI's daily list.
+
+**A doubt about the lists.** Upstox names them on its [Instruments](https://upstox.com/developer/api-documentation/instruments/) page and sets no terms for them there. Its [API usage policy](https://upstox.com/developer/api-documentation/api-usage-policy/) asks for an Upstox account, allows storing market data for one's own private use and forbids showing it to other users. It does not say whether a list of symbols is market data. That is why only account holders get an answer. `INDIAN_SYMBOL_LIST=off` on the server switches the lists off; steps 1 and 3 still work.
+
+OpenFIGI is not used: it returns Bloomberg's symbols, which differ from those of NSE.
+
 `npm run samples:cas -- <folder>` writes invented statements to try it with.
 
 ## Interactive Brokers

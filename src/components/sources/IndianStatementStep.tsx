@@ -11,6 +11,7 @@ import type { HoldingsUndo, Person } from '../../lib/sources';
 import { cn } from '../../lib/utils';
 import { Answers, Field, FIELD, formatMoney, formatQuantity, MainButton, messageOf, Notice, Panel, PlainButton, Step, Steps } from './parts';
 import { ReviewChanges, Saved } from './Preview';
+import { MissingSymbols } from './SymbolsStep';
 
 const GUIDE = [
   'Find the monthly e-mail from **CDSL** or **NSDL** with your Consolidated Account Statement, and save its PDF.',
@@ -20,10 +21,10 @@ const GUIDE = [
 const dayOf = (at: number) => new Date(at).toLocaleDateString('en-CA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
 /** Reads a Consolidated Account Statement on this device, asks who is who, and shows every change before saving. */
-export function IndianStatementStep({ people, back, onBack, onDone }: { people: Person[]; back: string; onBack: () => void; onDone: () => void }) {
+export function IndianStatementStep({ people, back, onBack, onDone, onFindSymbols }: { people: Person[]; back: string; onBack: () => void; onDone: () => void; onFindSymbols: () => void }) {
   const [statement, setStatement] = useState<CasStatement | null>(null);
   const [saved, setSaved] = useState<{ undo: HoldingsUndo; applied: HoldingChange[] } | null>(null);
-  if (saved) return <Saved undo={saved.undo} applied={saved.applied} title={INDIAN_STATEMENT} onDone={onDone} />;
+  if (saved) return <Saved undo={saved.undo} applied={saved.applied} title={INDIAN_STATEMENT} onDone={onDone}><MissingSymbols onFind={onFindSymbols} /></Saved>;
   if (statement) return <IndianStatementPreview statement={statement} people={people} onBack={() => setStatement(null)} onCancel={onDone} onSaved={(undo, applied) => setSaved({ undo, applied })} />;
   return <ChooseStep back={back} onBack={onBack} onRead={setStatement} />;
 }

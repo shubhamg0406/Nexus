@@ -16,6 +16,8 @@ vi.mock('../../lib/indianStatement/pdf', async (original) => {
   return { ...real, readPdf: async (_data: Uint8Array, password: string) => { if (password !== state.password) throw new real.PasswordError(); return state.pages; } };
 });
 
+vi.mock('../../store/ConnectedAccountsContext', () => ({ useConnectedAccounts: () => ({ upstox: null }) }));
+
 import { IndianStatementStep } from './IndianStatementStep';
 
 const toPages = (pages: Text[][]) => pages.map((texts) => ({
@@ -24,7 +26,7 @@ const toPages = (pages: Text[][]) => pages.map((texts) => ({
 }));
 const people: Person[] = ['Asha', 'Ravi'].map((label) => ({ label, name: label, aliases: [label], hasHoldings: true }));
 const open = async (password = SECRETS.password) => {
-  render(<IndianStatementStep people={people} back="Update" onBack={vi.fn()} onDone={vi.fn()} />);
+  render(<IndianStatementStep people={people} back="Update" onBack={vi.fn()} onDone={vi.fn()} onFindSymbols={vi.fn()} />);
   fireEvent.change(screen.getByLabelText('Statement PDF'), { target: { files: [new File(['%PDF-'], `${SECRETS.pan}.pdf`, { type: 'application/pdf' })] } });
   await userEvent.type(screen.getByLabelText(/Password of the PDF/), password);
   fireEvent.submit(screen.getByLabelText(/Password of the PDF/).closest('form')!);

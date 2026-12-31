@@ -214,7 +214,7 @@ export function StatementPreview({ statement, person, platformName, source, back
 }
 
 /** What was saved, with Undo in the same place. */
-export function Saved({ undo, applied, title, onDone }: { undo: HoldingsUndo; applied: HoldingChange[]; title: string; onDone: () => void }) {
+export function Saved({ undo, applied, title, onDone, children }: { undo: HoldingsUndo; applied: HoldingChange[]; title: string; onDone: () => void; children?: React.ReactNode }) {
   const { undoHoldingsUpdate } = usePortfolio();
   const [state, setState] = useState<'saved' | 'undoing' | 'undone'>('saved');
   const [kept, setKept] = useState(0);
@@ -241,6 +241,7 @@ export function Saved({ undo, applied, title, onDone }: { undo: HoldingsUndo; ap
           : visible.length > 0 ? describePlan(visible) : 'Nothing had changed. Marked as up to date.'}
       </p>
       {state !== 'undone' && visible.length > 0 && <Panel>{visible.map((change) => <ChangeRow key={change.id} change={change} isDone />)}</Panel>}
+      {state === 'saved' && children}
       {error && <Notice tone="warn" role="alert">{error}</Notice>}
       <div className="flex flex-wrap gap-3">
         <MainButton onClick={onDone}>Done</MainButton>

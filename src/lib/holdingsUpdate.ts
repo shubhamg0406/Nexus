@@ -488,7 +488,7 @@ export function trimUndo({ appliedAt, steps }: UpdateUndo): UpdateUndo {
 
 /** The fields an update may write. Everything else on the saved row wins, so a price fetched meanwhile survives. */
 function changedFields(before: Asset, after: Asset): Partial<Asset> {
-  const fields = ['quantity', 'costBasis', 'costIsEstimate', 'unitsAsOf', 'currentPrice', 'previousClose', 'priceAsOf', 'lastUpdated', 'statementIds', 'purchaseDate', 'comments', 'accountType', 'holdingPlatform'] as const;
+  const fields = ['quantity', 'costBasis', 'costIsEstimate', 'unitsAsOf', 'currentPrice', 'previousClose', 'priceAsOf', 'lastUpdated', 'statementIds', 'purchaseDate', 'comments', 'accountType', 'holdingPlatform', 'ticker', 'autoUpdate'] as const;
   return Object.fromEntries(fields.filter((field) => before[field] !== after[field]).map((field) => [field, after[field]]));
 }
 
@@ -543,7 +543,12 @@ export function undoUpdate(saved: Asset[], undo: UpdateUndo): { assets: Asset[];
     if (!current) continue;
     if (!isUntouched(current, after)) kept += 1;
     else if (before && undo.isWhole) byId.set(before.id, takeBackFields(current, before, after));
-    else if (before) byId.set(before.id, withoutUndefined({ ...current, ...changedFields(after, before) }));
+    else if (before) {
+      const back = changedFields(after, before);
+      // A symbol that was corrected since stays.
+      if (current.ticker !== after.ticker) for (const field of ['ticker', 'autoUpdate'] as const) delete back[field];
+      byId.set(before.id, withoutUndefined({ ...current, ...back }));
+    }
     else byId.delete(after.id);
   }
   return { assets: [...byId.values()], kept };

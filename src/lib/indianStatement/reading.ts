@@ -41,12 +41,7 @@ export function readDay(text: string): number | null {
   return index >= 0 && index < 12 && new Date(at).getUTCDate() === Number(day) ? at : null;
 }
 
-/** An Indian ISIN says what it is: `INF` is a fund, `INE` a company, whose next number tells shares from debt. */
-export function kindOf(isin: string): CasHolding['kind'] {
-  if (isin.startsWith('INF')) return 'fund';
-  if (isin.startsWith('IN9')) return 'stock';
-  return isin.startsWith('INE') && ['01', '03', '04', '13', '20'].includes(isin.slice(7, 9)) ? 'stock' : 'bond';
-}
+export { kindOf } from '../isin';
 
 export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 export const lastFour = (text: string) => `ending ${text.replace(/[^A-Z0-9]/gi, '').slice(-4)}`;

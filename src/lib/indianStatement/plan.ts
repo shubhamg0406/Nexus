@@ -329,6 +329,6 @@ export function planIndianStatement({ assets, statement, people, holders, answer
   const missing = plan.changes.filter(({ kind }) => kind === 'missing').length;
   if (missing > 1 && missing > plan.unchanged + plan.changes.length - missing) plan.notes.push('Most of what you have is not in this statement. Check that it is the right one before you remove anything.');
   if (notCompared > 0) plan.notes.push(`${notCompared} of your holdings ${notCompared === 1 ? 'is' : 'are'} not in what Nexus read. ${notCompared === 1 ? 'It stays' : 'They stay'}, because the statement was not read completely.`);
-  if (withoutSymbol > 0) plan.notes.push(`${withoutSymbol} new ${withoutSymbol === 1 ? 'stock has' : 'stocks have'} no symbol in this statement, so ${withoutSymbol === 1 ? 'its price' : 'their prices'} will not refresh. Add the symbol in Holdings.`);
+  if (withoutSymbol > 0) plan.notes.push(`${withoutSymbol} new ${withoutSymbol === 1 ? 'stock has' : 'stocks have'} no symbol in this statement, so ${withoutSymbol === 1 ? 'its price' : 'their prices'} will not refresh. After saving, choose Find symbols.`);
   return plan;
 }

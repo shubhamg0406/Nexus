@@ -22,6 +22,7 @@ import { RecentUpdates } from './RecentUpdates';
 import { ScreenshotStep } from './ScreenshotStep';
 import { SheetSaved, SpreadsheetStep } from './SpreadsheetStep';
 import type { SheetResult } from './SpreadsheetStep';
+import { MissingSymbols, SymbolsStep } from './SymbolsStep';
 import { useSources } from './useSources';
 
 type Target = { platform: Platform; person: Person; method: SourceMethod; from: 'list' | 'add' };
@@ -29,6 +30,7 @@ type Screen =
   | { name: 'list' }
   | { name: 'add' }
   | { name: 'sheet' }
+  | { name: 'symbols' }
   | { name: 'indian'; from: Target['from'] }
   | { name: 'sheet-saved'; result: SheetResult }
   | { name: 'update'; target: Target }
@@ -182,7 +184,8 @@ export function SourcesPage({ prices, connection, onAddAsset, onOpenHoldings }: 
   if (screen.name === 'sheet') return <SpreadsheetStep people={people} onBack={() => toList()} onSaved={(result) => setScreen({ name: 'sheet-saved', result })} />;
   if (screen.name === 'sheet-saved') return <SheetSaved result={screen.result} onDone={() => toList()} onOpenHoldings={onOpenHoldings} />;
   if (screen.name === 'add') return <AddStep people={people} onBack={() => toList()} onChoose={(platform, person, method) => open(platform, person, method, 'add')} onScreenshot={(platform, person) => setScreen({ name: 'screenshot', target: { platform, person, method: 'hand', from: 'add' } })} onIndian={() => setScreen({ name: 'indian', from: 'add' })} />;
-  if (screen.name === 'indian') return <IndianStatementStep people={people} back={screen.from === 'add' ? 'Add a place' : 'Update'} onBack={() => (screen.from === 'add' ? setScreen({ name: 'add' }) : toList())} onDone={() => toList()} />;
+  if (screen.name === 'indian') return <IndianStatementStep people={people} back={screen.from === 'add' ? 'Add a place' : 'Update'} onBack={() => (screen.from === 'add' ? setScreen({ name: 'add' }) : toList())} onDone={() => toList()} onFindSymbols={() => setScreen({ name: 'symbols' })} />;
+  if (screen.name === 'symbols') return <SymbolsStep people={people} back="Update" onBack={() => toList()} onSaved={toList} />;
   if (screen.name === 'connection') return <ConnectionStep key={screen.connection} name={screen.connection} onBack={() => toList()} />;
 
   if (screen.name === 'saved') {
@@ -295,6 +298,7 @@ export function SourcesPage({ prices, connection, onAddAsset, onOpenHoldings }: 
       <div className="space-y-6">
         {note && <Notice role="status">{note}</Notice>}
         {upstoxError && upstox && upstox.status !== 'disconnected' && <Notice role="alert">{upstoxError}</Notice>}
+        <MissingSymbols onFind={() => { setNote(''); setScreen({ name: 'symbols' }); }} />
         <Panel title="My spreadsheet">
           <div className="flex items-center justify-between gap-4 px-4 py-3">
             <div>
