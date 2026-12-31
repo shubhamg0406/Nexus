@@ -20,6 +20,7 @@ import { copyForTest, TEST_PORTFOLIO_ID, TEST_SUMMARY } from '../store/testPortf
 import { getScene } from './mockScenes';
 import { SampleModeProvider } from './samplePortfolio';
 import { restoreBackup } from './backup';
+import { settleEditedCost } from './holdingsUpdate';
 import { applyHoldingsUpdate, saveSource, undoHoldingsUpdate } from './sources';
 
 const MOCK_USER = {
@@ -232,7 +233,7 @@ export function MockApp() {
     },
     duplicateAsset: noop,
     updateAsset: async (asset) => {
-      setPortfolio((prev) => ({ ...prev, assets: prev.assets.map((a) => a.id === asset.id ? asset : a) }));
+      setPortfolio((prev) => ({ ...prev, assets: prev.assets.map((a) => a.id === asset.id ? settleEditedCost(asset, a) : a) }));
     },
     removeAsset: async (id) => {
       setPortfolio((prev) => ({ ...prev, assets: prev.assets.filter((a) => a.id !== id) }));

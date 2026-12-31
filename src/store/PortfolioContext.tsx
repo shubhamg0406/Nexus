@@ -19,6 +19,7 @@ import { useAuth } from './AuthContext';
 import { WorkspaceContext } from '../lib/WorkspaceContext';
 import { readSavedRates, saveRates } from '../lib/fx';
 import { changeSavedPortfolio, savePortfolio, saveRefreshedPrices, stripUndefinedDeep } from './portfolioSaves';
+import { settleEditedCost } from '../lib/holdingsUpdate';
 import { mergeRefreshedPrices, settleEditedPrice, withoutSheetPrices } from './priceRefresh';
 import { usePriceRefresh, type PriceSheetState } from './usePriceRefresh';
 import { useDailyTotal } from './useDailyTotal';
@@ -775,7 +776,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     await mutatePortfolio((current) => ({
       ...current,
       assets: current.assets.map((existing) => existing.id === asset.id
-        ? { ...settleEditedPrice(asset, shown, existing), lastUpdated: Date.now() }
+        ? { ...settleEditedCost(settleEditedPrice(asset, shown, existing), existing), lastUpdated: Date.now() }
         : existing),
     }));
   };

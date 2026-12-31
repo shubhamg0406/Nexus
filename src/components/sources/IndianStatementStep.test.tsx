@@ -59,6 +59,7 @@ it('reads, asks who is who, shows the changes and saves them, and nothing privat
   seen.push(document.body.innerHTML);
 
   const [input] = state.apply.mock.calls[0] as [HoldingsUpdateInput];
+  expect([input.source, ...input.otherSources!].map(({ owner, asOf }) => [owner, asOf])).toEqual(['Asha', 'Ravi'].map((owner) => [owner, input.source.asOf]));
   expect(input.changes.map(({ after }) => [after!.owner, after!.holdingPlatform, after!.costBasis])).toEqual([
     ...Array(3).fill(['Asha', 'Zerodha', 0]), ['Asha', 'Indian statement (CAS)', 75000], ['Asha', 'Indian statement (CAS)', 40000], ['Asha', 'Indian statement (CAS)', 0], ['Ravi', 'Invented Securities', 0],
   ]);

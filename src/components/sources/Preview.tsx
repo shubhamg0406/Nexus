@@ -46,11 +46,15 @@ function ChangeRow({ change, isDone, children }: { key?: React.Key; change: Hold
 }
 
 /** The changes themselves, the question about new money, and Apply. Every method ends here. */
-export function ReviewChanges({ changes, choices, onChoose, source, notes = [], warning, children, onSaved, onCancel }: {
+export function ReviewChanges({ changes, choices, onChoose, source, otherSources, isSorting, notes = [], warning, children, onSaved, onCancel }: {
   changes: HoldingChange[];
   choices: Record<string, boolean>;
   onChoose: (id: string, remove: boolean) => void;
   source: SourceRecord;
+  /** The other people in the same statement. */
+  otherSources?: SourceRecord[];
+  /** Nobody's holdings were compared, so no date moves. */
+  isSorting?: boolean;
   notes?: string[];
   /** Something that speaks against saving. Apply then waits for a separate yes. */
   warning?: { title: string; reasons: string[]; accept: string };
@@ -77,7 +81,7 @@ export function ReviewChanges({ changes, choices, onChoose, source, notes = [], 
     setIsSaving(true);
     setError('');
     try {
-      onSaved(await applyHoldingsUpdate({ changes: chosen, source, ...(asksMoney ? { newMoney: newMoney ?? 'unsure' } : {}) }), chosen);
+      onSaved(await applyHoldingsUpdate({ changes: chosen, source, ...(otherSources?.length ? { otherSources } : {}), ...(isSorting ? { isSorting } : {}), ...(asksMoney ? { newMoney: newMoney ?? 'unsure' } : {}) }), chosen);
     } catch (failure) {
       setError(messageOf(failure));
       setIsSaving(false);
@@ -126,8 +130,8 @@ export function ReviewChanges({ changes, choices, onChoose, source, notes = [], 
       )}
       {error && <Notice tone="warn" role="alert">{error}</Notice>}
       <div className="flex flex-wrap items-center gap-3">
-        <MainButton onClick={() => void apply()} disabled={isSaving || (warning !== undefined && !isAccepted)}>
-          {isSaving ? 'Saving…' : count === 0 ? 'Mark as up to date' : `Apply ${count} ${count === 1 ? 'change' : 'changes'}`}
+        <MainButton onClick={() => void apply()} disabled={isSaving || (isSorting && count === 0) || (warning !== undefined && !isAccepted)}>
+          {isSaving ? 'Saving…' : isSorting && count === 0 ? 'Nothing to save' : count === 0 ? 'Mark as up to date' : `Apply ${count} ${count === 1 ? 'change' : 'changes'}`}
         </MainButton>
         <PlainButton onClick={onCancel} disabled={isSaving}>Cancel</PlainButton>
         <span className="text-sm text-mute">{undecided > 0 ? `${undecided} unanswered ${undecided === 1 ? 'holding stays' : 'holdings stay'}.` : count > 0 ? 'You can undo this for up to 30 days.' : ''}</span>

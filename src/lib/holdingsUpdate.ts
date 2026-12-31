@@ -178,15 +178,30 @@ export function mostCommon(values: string[]) {
   return [...counts].sort((left, right) => right[1] - left[1])[0]?.[0];
 }
 
+/** Marks a cost as an estimate, or takes the mark off. The field is missing, never undefined, when it does not apply. */
+export function markEstimate(asset: Asset, isEstimate: boolean): Asset {
+  const { costIsEstimate: _old, ...rest } = asset;
+  return isEstimate && asset.costBasis > 0 ? { ...rest, costIsEstimate: true } : rest;
+}
+
+/** A cost somebody typed is no estimate any more. Any other edit leaves the mark as it is saved. */
+export const settleEditedCost = (edited: Asset, saved: Asset | undefined): Asset =>
+  markEstimate(edited, Boolean(saved?.costIsEstimate) && same(edited.costBasis, saved!.costBasis));
+
+const withoutUndefined = <T extends object>(value: T) => Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T;
+
 /** The holding with the platform's figures. The name, ticker, purchase date, notes and class stay the user's. */
-function withQuantity(asset: Asset, holding: StatementHolding, quantity: number, otherCost: number, asOf: number | null, now: number) {
+function withQuantity(asset: Asset, holding: StatementHolding, quantity: number, others: Asset[], asOf: number | null, now: number) {
+  const otherCost = others.reduce((sum, { costBasis }) => sum + costBasis, 0);
   const reported = holding.cost != null && holding.currency === asset.currency ? holding.cost - otherCost : null;
   const added = quantity - asset.quantity;
   const addedCost = added > 0 && holding.price != null && holding.currency === asset.currency ? added * holding.price : null;
   const average = asset.quantity ? asset.costBasis / asset.quantity : 0;
   const costEstimated = reported == null || reported < 0;
   const costBasis = !costEstimated ? reported! : addedCost != null ? asset.costBasis + addedCost : average * quantity;
-  return { after: { ...asset, ...newPrice(asset, holding, asOf, now), quantity, costBasis, lastUpdated: now }, costEstimated };
+  // What is left of a real total is only as good as the costs taken off it.
+  const isEstimate = Boolean(asset.costIsEstimate) && (costEstimated || others.some(({ costIsEstimate }) => costIsEstimate));
+  return { after: markEstimate({ ...asset, ...newPrice(asset, holding, asOf, now), quantity, costBasis, lastUpdated: now }, isEstimate), costEstimated };
 }
 
 /** A price from the file, only for holdings no price source covers. */
@@ -341,13 +356,20 @@ function mergeRows(holdings: StatementHolding[]) {
   return [...merged.values()];
 }
 
-type Changed = Pick<HoldingChange, 'kind' | 'costEstimated'> & { before: Asset; after: Asset };
+type Changed = Pick<HoldingChange, 'kind' | 'costEstimated' | 'detail'> & { before: Asset; after: Asset };
 
 export function changeSecurity(rows: Asset[], holding: StatementHolding, asOf: number | null, now: number): Changed | 'single_amount' | null {
   const total = rows.reduce((sum, asset) => sum + asset.quantity, 0);
   if (same(total, holding.quantity)) {
     const [asset] = rows;
     const price = rows.length === 1 ? newPrice(asset, holding, asOf, now) : {};
+    const marked = rows.filter(({ costIsEstimate }) => costIsEstimate);
+    const real = marked.length === 1 && holding.cost != null && holding.currency === marked[0].currency
+      ? holding.cost - rows.reduce((sum, row) => sum + (row === marked[0] ? 0 : row.costBasis), 0) : 0;
+    if (real > 0) {
+      const after = markEstimate({ ...marked[0], ...price, costBasis: real, lastUpdated: now }, false);
+      return { kind: price.currentPrice == null ? 'details' : 'price', before: marked[0], after, costEstimated: false, detail: 'The real cost replaces the estimate' };
+    }
     if (price.currentPrice == null || same(price.currentPrice, asset.currentPrice ?? Number.NaN)) return null;
     return { kind: 'price', before: asset, after: { ...asset, ...price, lastUpdated: now }, costEstimated: false };
   }
@@ -357,8 +379,7 @@ export function changeSecurity(rows: Asset[], holding: StatementHolding, asOf: n
   const canPrice = largest.autoUpdate || (holding.price != null && holding.currency === largest.currency);
   // Entered as "1 × the whole amount": 145 units at that price would be 145 times too much.
   if (quantity <= 0 || (largest.quantity === 1 && !canPrice)) return 'single_amount';
-  const otherCost = rows.reduce((sum, asset) => sum + (asset === largest ? 0 : asset.costBasis), 0);
-  return { kind: 'quantity', before: largest, ...withQuantity(largest, holding, quantity, otherCost, asOf, now) };
+  return { kind: 'quantity', before: largest, ...withQuantity(largest, holding, quantity, rows.filter((asset) => asset !== largest), asOf, now) };
 }
 
 function changeCash(rows: Asset[], holding: StatementHolding, asOf: number | null, now: number): Changed | 'single_amount' | null {
@@ -457,7 +478,7 @@ const isUntouched = (saved: Asset | undefined, expected: Asset) =>
 
 /** Enough of an update to take it back later, without a second copy of every holding. */
 export function trimUndo({ appliedAt, steps }: UpdateUndo): UpdateUndo {
-  const trim = (asset: Asset, other: Asset | null) => ({
+  const trim = (asset: Asset, other: Asset | null) => withoutUndefined({
     id: asset.id, name: asset.name, assetClass: asset.assetClass, quantity: asset.quantity, costBasis: asset.costBasis,
     ...(asset.ticker ? { ticker: asset.ticker } : {}), ...(asset.currentPrice != null ? { currentPrice: asset.currentPrice } : {}),
     ...(other ? changedFields(other, asset) : {}),
@@ -467,7 +488,7 @@ export function trimUndo({ appliedAt, steps }: UpdateUndo): UpdateUndo {
 
 /** The fields an update may write. Everything else on the saved row wins, so a price fetched meanwhile survives. */
 function changedFields(before: Asset, after: Asset): Partial<Asset> {
-  const fields = ['quantity', 'costBasis', 'currentPrice', 'previousClose', 'priceAsOf', 'lastUpdated', 'statementIds', 'purchaseDate', 'comments', 'accountType', 'holdingPlatform'] as const;
+  const fields = ['quantity', 'costBasis', 'costIsEstimate', 'unitsAsOf', 'currentPrice', 'previousClose', 'priceAsOf', 'lastUpdated', 'statementIds', 'purchaseDate', 'comments', 'accountType', 'holdingPlatform'] as const;
   return Object.fromEntries(fields.filter((field) => before[field] !== after[field]).map((field) => [field, after[field]]));
 }
 
@@ -480,7 +501,7 @@ export function applyUpdate(saved: Asset[], changes: HoldingChange[], now = Date
       const current = byId.get(before.id);
       if (!isUntouched(current, before)) throw new StaleUpdateError();
       if (after) {
-        const next = { ...current!, ...changedFields(before, after) };
+        const next = withoutUndefined({ ...current!, ...changedFields(before, after) });
         byId.set(before.id, next);
         steps.push({ before: current!, after: next });
       } else {
@@ -506,7 +527,7 @@ export function isSame(left: unknown, right: unknown): boolean {
 function takeBackFields(current: Asset, before: Asset, after: Asset): Asset {
   const fields = Object.keys({ ...before, ...after }) as Array<keyof Asset>;
   const back = fields.filter((field) => !isSame(before[field], after[field]) && isSame(current[field], after[field]));
-  return { ...current, ...Object.fromEntries(back.map((field) => [field, before[field]])) };
+  return withoutUndefined({ ...current, ...Object.fromEntries(back.map((field) => [field, before[field]])) });
 }
 
 /** Takes an update back. A holding edited since then keeps the edit and is counted in `kept`. */
@@ -522,7 +543,7 @@ export function undoUpdate(saved: Asset[], undo: UpdateUndo): { assets: Asset[];
     if (!current) continue;
     if (!isUntouched(current, after)) kept += 1;
     else if (before && undo.isWhole) byId.set(before.id, takeBackFields(current, before, after));
-    else if (before) byId.set(before.id, { ...current, ...changedFields(after, before) });
+    else if (before) byId.set(before.id, withoutUndefined({ ...current, ...changedFields(after, before) }));
     else byId.delete(after.id);
   }
   return { assets: [...byId.values()], kept };

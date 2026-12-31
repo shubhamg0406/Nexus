@@ -41,6 +41,8 @@ One Consolidated Account Statement covers every broker and, for CDSL and NSDL, s
 - Every line has to fit: units times price gives the value. Every account and the whole statement are compared with the printed totals. If something differs, Apply waits for a separate yes, and nothing is offered for removal.
 - A holding is looked for by ISIN among everything Indian the person has, on any platform. A similar name is asked about once. If the same ISIN is saved in two places and the statement does not settle which one a line is, both are shown.
 - The saved cost stays unless the other one is ticked. An unknown cost is filled in where the statement has one, and stays "not known" where it has none.
+- When units changed and nobody says what they cost, the cost is worked out from the price and saved with `costIsEstimate`. Holdings calls it an estimate until a real cost comes in: typed, from a file, a connection, the spreadsheet or a later statement.
+- Everyone whose holdings were compared gets a date of their own, and Undo puts back all of them. The date shown is the day of the statement (`unitsAsOf` on a holding), not the day it was loaded.
 - An Upstox account that a connection brings in is left to the connection.
 
 `npm run samples:cas -- <folder>` writes invented statements to try it with.
@@ -51,7 +53,7 @@ Interactive Brokers connects through its Flex Web Service, which only hands out 
 
 ## Where it is saved
 
-The portfolio document gains three lists: `sources` (last update per platform and person), `holdingsUpdates` (a short log of the last 300 updates) and `restorePoints` (what each update replaced, for up to 30 days). Holdings can have an `accountType`. Firestore rules need no change.
+The portfolio document gains three lists: `sources` (last update per platform and person), `holdingsUpdates` (a short log of the last 300 updates) and `restorePoints` (what each update replaced, for up to 30 days). Holdings can have an `accountType`, and after an Indian statement `costIsEstimate` and `unitsAsOf`. Undo data of a statement for several people has `otherSources`. All are optional and missing when they do not apply. Firestore rules need no change.
 
 Firestore allows 1 MB per portfolio. Undo data is kept under 250 KB, oldest dropped first, and makes room whenever the portfolio nears the limit, so it never blocks a save. An update whose own undo data does not fit changes nothing until you have downloaded a backup. `tests/firestore/holdingsUpdate.rules.ts` covers this in the emulator.
 
