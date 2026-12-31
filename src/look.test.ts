@@ -4,10 +4,11 @@ import { expect, it } from 'vitest';
 // The whole look lives in index.css, so that a new one is a change to that file alone.
 const COMPONENTS = 'src/components/';
 const isComponent = (name: string) => name.endsWith('.tsx') && !name.includes('.test.');
-const FOLDERS = ['view', 'home', 'holdings', 'sources', 'ui'];
+const FOLDERS = ['view', 'home', 'holdings', 'sources', 'settings', 'ui'];
 const files = [
   ...FOLDERS.flatMap((folder) => readdirSync(COMPONENTS + folder).filter(isComponent).map((name) => `${folder}/${name}`)),
   'AppMenu.tsx', 'HouseholdPendingNote.tsx', 'TickerRepairModal.tsx', 'PriceFreshness.tsx', 'AddAssetModal.tsx',
+  'AiSettingsCard.tsx', 'ProviderCapabilityMatrix.tsx', 'ProviderCredentialsSection.tsx', 'SetupHealthCard.tsx', 'SetupHistoryPanel.tsx', 'AddAssetClassModal.tsx',
 ];
 // These take their colours from there, and still have corners and shadows of their own. Nothing opens the chat now.
 const onlyColours = readdirSync(COMPONENTS).filter((name) => isComponent(name) && !files.includes(name) && name !== 'AiChatWidget.tsx');

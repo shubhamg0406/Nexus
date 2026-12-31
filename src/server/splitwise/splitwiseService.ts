@@ -247,7 +247,7 @@ function toTokenPair(connection: SplitwiseConnectionDoc | null): SplitwiseTokenP
   // 'error' comes from earlier versions, which set it on temporary failures: the token still works.
   const isUsable = connection?.status === 'connected' || connection?.status === 'error';
   if (!connection?.encryptedToken || !isUsable) {
-    throw new UserFacingError('Splitwise is not connected. Connect it in Settings.');
+    throw new UserFacingError('Splitwise is not connected. Connect it in Update.');
   }
 
   const token = decryptJson<StoredTokenBlob>(connection.encryptedToken);

@@ -192,7 +192,7 @@ describe('SetupHealthCard', () => {
   it('shows loading state initially', () => {
     mockFetch.mockReturnValue(new Promise(() => {}));
     render(<SetupHealthCard />);
-    expect(screen.getByText('Setup Health')).toBeTruthy();
+    expect(screen.getByText('What works')).toBeTruthy();
   });
 
   it('renders configured items when loaded', async () => {
@@ -207,13 +207,13 @@ describe('SetupHealthCard', () => {
       expect(screen.getByText('Self-Hosted')).toBeTruthy();
     });
 
-    expect(screen.getByText('Firebase Auth')).toBeTruthy();
-    expect(screen.getByText('Firebase Admin')).toBeTruthy();
+    expect(screen.getByText('Sign-in')).toBeTruthy();
+    expect(screen.getByText('Server access')).toBeTruthy();
     expect(screen.getByText('Upstox')).toBeTruthy();
     expect(screen.getByText('Splitwise')).toBeTruthy();
-    expect(screen.getByText('AI Assistant')).toBeTruthy();
-    expect(screen.getByText('Logo Provider')).toBeTruthy();
-    expect(screen.getByText('Screenshot Import')).toBeTruthy();
+    expect(screen.getByText('AI answers')).toBeTruthy();
+    expect(screen.getByText('Logos')).toBeTruthy();
+    expect(screen.getByText('Reading screenshots')).toBeTruthy();
   });
 
   it('renders missing items for empty env', async () => {

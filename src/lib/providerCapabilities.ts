@@ -23,9 +23,9 @@ export interface ProviderCapabilityDisplayRow extends ProviderCapabilityRow {
 function postureLabel(posture: CostPosture): string {
   switch (posture) {
     case 'free': return 'Free';
-    case 'bring-your-own-key': return 'BYO Key';
-    case 'hosted-managed': return 'Hosted-Managed';
-    case 'paid-third-party': return 'Paid 3rd Party';
+    case 'bring-your-own-key': return 'Your own key';
+    case 'hosted-managed': return 'Included';
+    case 'paid-third-party': return 'Paid service';
     case 'unsupported': return 'Unsupported';
   }
 }
@@ -33,28 +33,28 @@ function postureLabel(posture: CostPosture): string {
 export function postureBadgeStyle(posture: CostPosture): string {
   switch (posture) {
     case 'free':
-      return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300';
+      return 'bg-soft text-gain';
     case 'bring-your-own-key':
-      return 'bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300';
+      return 'bg-soft text-link';
     case 'hosted-managed':
-      return 'bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300';
+      return 'bg-soft text-link';
     case 'paid-third-party':
-      return 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300';
+      return 'bg-warn-soft text-warn';
     case 'unsupported':
-      return 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400';
+      return 'bg-track text-mute';
   }
 }
 
 function statusBadgeStyle(status: SetupStatus): string {
   switch (status) {
     case 'ready':
-      return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300';
+      return 'bg-soft text-gain';
     case 'needs-key':
-      return 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300';
+      return 'bg-warn-soft text-warn';
     case 'needs-setup':
-      return 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300';
+      return 'bg-loss-soft text-loss';
     case 'unavailable':
-      return 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400';
+      return 'bg-track text-mute';
   }
 }
 
@@ -148,7 +148,7 @@ const PROVIDER_ROWS: ProviderCapabilityRow[] = [
   },
   {
     key: 'cas-parser',
-    capability: 'CAS Parser',
+    capability: 'Indian statements',
     description: 'Parse India mutual fund CAS PDFs for holdings import. Self-host or use paid cloud API.',
     hostedAvailable: false,
     userKeySupported: true,
@@ -180,15 +180,15 @@ function resolveStatus(row: ProviderCapabilityRow, data: SetupStatusResponse): {
         return { status: 'ready', hint: 'Server-level Gemini key configured.' };
       }
       if (data.ai.userCredentialsSupported) {
-        return { status: 'ready', hint: 'User key supported - add in Settings > AI.' };
+        return { status: 'ready', hint: 'User key supported - add in Settings → Advanced → Key for reading screenshots.' };
       }
-      return { status: 'needs-key', hint: 'Set GEMINI_API_KEY or add user key in Settings > AI.' };
+      return { status: 'needs-key', hint: 'Set GEMINI_API_KEY or add user key in Settings → Advanced → Key for reading screenshots.' };
 
     case 'deepseek':
       if (data.ai.userCredentialsSupported) {
-        return { status: 'ready', hint: 'User key supported - add in Settings > AI.' };
+        return { status: 'ready', hint: 'User key supported - add in Settings → Advanced → Key for reading screenshots.' };
       }
-      return { status: 'needs-key', hint: 'Add a DeepSeek API key in Settings > AI Provider & API Key.' };
+      return { status: 'needs-key', hint: 'Add a DeepSeek API key in Settings → Advanced → Key for reading screenshots.' };
 
     case 'logo-dev':
       if (data.features.logoProvider) {

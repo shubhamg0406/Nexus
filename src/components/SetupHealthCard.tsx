@@ -49,12 +49,12 @@ const VERIFY_KEYS: Record<string, string> = {
 };
 
 const VERIFY_LABELS: Record<string, string> = {
-  'firebase-auth': 'Firebase Auth',
-  'firebase-admin': 'Firebase Admin',
-  'price-provider': 'Price Providers',
-  'ai-provider': 'AI Provider',
-  'logo-provider': 'Logo Provider',
-  'cas-parser': 'CAS Parser',
+  'firebase-auth': 'Sign-in',
+  'firebase-admin': 'Server access',
+  'price-provider': 'Prices',
+  'ai-provider': 'Reading screenshots',
+  'logo-provider': 'Logos',
+  'cas-parser': 'Indian statements',
   upstox: 'Upstox',
   splitwise: 'Splitwise',
 };
@@ -201,7 +201,7 @@ const FEATURE_DETAILS: Record<string, FeatureDetail> = {
     instructions: [
       'Screenshot import uses an AI provider (Gemini or DeepSeek) for OCR.',
       'You can set a server-wide GEMINI_API_KEY, or configure your own key in Settings.',
-      'Go to Settings → AI Provider & API Key to add your personal API key.',
+      'Go to Settings → Advanced → Key for reading screenshots to add your personal API key.',
       'User-supplied keys are encrypted at rest in Firestore.',
     ],
     needsRestart: false,
@@ -238,7 +238,7 @@ const FEATURE_DETAILS: Record<string, FeatureDetail> = {
     ],
     instructions: [
       'Option A: Set GEMINI_API_KEY in server env for a system-wide AI provider.',
-      'Option B: Go to Settings → AI Provider & API Key to add your own key.',
+      'Option B: Go to Settings → Advanced → Key for reading screenshots to add your own key.',
       'User keys are encrypted and stored per-user in Firestore.',
       'Supports Gemini, DeepSeek, OpenAI and Anthropic models.',
     ],
@@ -279,7 +279,7 @@ function buildItems(data: SetupStatusResponse): HealthItem[] {
   return [
     {
       key: 'firebase-auth',
-      label: 'Firebase Auth',
+      label: 'Sign-in',
       status: toStatus(data.features.firebaseAuth),
       importance: 'required',
       hint: data.features.firebaseAuth
@@ -289,7 +289,7 @@ function buildItems(data: SetupStatusResponse): HealthItem[] {
     },
     {
       key: 'firebase-admin',
-      label: 'Firebase Admin',
+      label: 'Server access',
       status: toStatus(data.features.firebaseAdmin),
       importance: 'required',
       hint: adminHint(data.firebaseAdmin),
@@ -297,7 +297,7 @@ function buildItems(data: SetupStatusResponse): HealthItem[] {
     },
     {
       key: 'price-refresh',
-      label: 'Price Refresh',
+      label: 'Prices',
       status: toStatus(data.features.priceRefresh),
       importance: 'recommended',
       hint: 'Yahoo fallback always works. Configure MASSIVE_API_KEY or ALPHA_VANTAGE_API_KEY for better coverage.',
@@ -321,7 +321,7 @@ function buildItems(data: SetupStatusResponse): HealthItem[] {
     },
     {
       key: 'cas-parser',
-      label: 'CAS Parser',
+      label: 'Indian statements',
       status: toStatus(data.features.casParser),
       importance: 'optional',
       hint: data.features.casParser
@@ -333,16 +333,16 @@ function buildItems(data: SetupStatusResponse): HealthItem[] {
     },
     {
       key: 'screenshot-import',
-      label: 'Screenshot Import',
+      label: 'Reading screenshots',
       status: toStatus(data.features.screenshotImport),
       importance: 'optional',
       hint: data.features.screenshotImport
         ? 'AI provider configured (server key or user credentials)'
-        : 'Add a Gemini/DeepSeek API key in Settings > AI or set GEMINI_API_KEY env var',
+        : 'Add a Gemini/DeepSeek API key in Settings → Advanced → Key for reading screenshots or set GEMINI_API_KEY env var',
     },
     {
       key: 'google-drive',
-      label: 'Google Drive Sync',
+      label: 'Google Drive copy',
       status: toStatus(data.features.googleDriveSync),
       importance: 'optional',
       hint: data.features.googleDriveSync
@@ -352,18 +352,18 @@ function buildItems(data: SetupStatusResponse): HealthItem[] {
     },
     {
       key: 'ai-assistant',
-      label: 'AI Assistant',
+      label: 'AI answers',
       status: toStatus(data.features.aiAssistant),
       importance: 'optional',
       hint: data.features.aiAssistant
         ? data.ai.serverKey.configured
           ? 'Server-level Gemini key configured'
-          : 'User credentials supported via Settings > AI'
-        : 'Set GEMINI_API_KEY env var or add your own AI key in Settings > AI',
+          : 'User credentials supported via Settings → Advanced → Key for reading screenshots'
+        : 'Set GEMINI_API_KEY env var or add your own AI key in Settings → Advanced → Key for reading screenshots',
     },
     {
       key: 'logo-provider',
-      label: 'Logo Provider',
+      label: 'Logos',
       status: toStatus(data.features.logoProvider),
       importance: 'optional',
       hint: data.features.logoProvider
@@ -442,7 +442,7 @@ function ModeBadge({ mode }: { mode: SetupStatusResponse['mode'] }) {
     hosted: 'Hosted',
   };
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wide ${colors[mode] || ''}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-[13px] font-semibold uppercase tracking-wide ${colors[mode] || ''}`}>
       <Server className="h-3 w-3" />
       {labels[mode] || mode}
     </span>
@@ -473,7 +473,7 @@ function StatusBadge({ status }: { status: HealthItemStatus }) {
     unavailable: 'bg-track text-mute ',
   };
   return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${styles[status]}`}>
+    <span className={`inline-flex rounded-full px-2 py-0.5 text-[13px] font-medium ${styles[status]}`}>
       {STATUS_LABELS[status]}
     </span>
   );
@@ -486,7 +486,7 @@ function ImportanceBadge({ importance }: { importance: FeatureImportance }) {
     optional: 'bg-track text-mute ',
   };
   return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${styles[importance]}`}>
+    <span className={`inline-flex rounded-full px-2 py-0.5 text-[13px] font-medium ${styles[importance]}`}>
       {importance}
     </span>
   );
@@ -505,7 +505,7 @@ function VerificationBadge({ status }: { status: ClientVerificationResult['statu
     'not-configured': <AlertCircle className="h-3 w-3" />,
   };
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${styles[status] || ''}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[13px] font-medium ${styles[status] || ''}`}>
       {icons[status] || null}
       {status === 'working' ? 'verified' : status}
     </span>
@@ -524,15 +524,15 @@ function EnvBlock({ snippet }: { snippet: EnvSnippet; key?: number }) {
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-mute">
+        <span className="text-[13px] font-medium text-mute">
           {snippet.vars.length === 1 ? 'Env var' : 'Env vars'}
         </span>
-        <button type="button" onClick={handleCopy} className="flex items-center gap-1 text-xs text-mute hover:text-mute">
+        <button type="button" onClick={handleCopy} className="flex items-center gap-1 text-[13px] text-mute hover:text-mute">
           <Copy className="h-3 w-3" />
           {copied ? 'Copied!' : 'Copy'}
         </button>
       </div>
-      <code className="block rounded-lg bg-page p-2.5 text-xs text-ink overflow-x-auto leading-relaxed">
+      <code className="block rounded-part bg-page p-2.5 text-[13px] text-ink overflow-x-auto leading-relaxed">
         {snippet.template || snippet.vars.join('\n')}
       </code>
     </div>
@@ -561,12 +561,12 @@ function SetupDetailPanel({ item, open, onClose }: { item: HealthItem; open: boo
         {detail && (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="flex items-center gap-1.5 text-xs text-mute">
+              <span className="flex items-center gap-1.5 text-[13px] text-mute">
                 <AlertCircle className="h-3 w-3" />
                 {detail.importance}
               </span>
               {detail.needsRestart && (
-                <span className="flex items-center gap-1.5 text-xs text-warn">
+                <span className="flex items-center gap-1.5 text-[13px] text-warn">
                   <RefreshCw className="h-3 w-3" />
                   Restart or redeploy required
                 </span>
@@ -580,9 +580,9 @@ function SetupDetailPanel({ item, open, onClose }: { item: HealthItem; open: boo
             </div>
 
             {detail.redirectUri && (
-              <div className="rounded-xl border border-line bg-page p-3">
-                <p className="text-xs font-medium text-mute mb-1">Redirect URI</p>
-                <code className="text-xs text-ink break-all">{detail.redirectUri}</code>
+              <div className="rounded-control border border-line bg-page p-3">
+                <p className="text-[13px] font-medium text-mute mb-1">Redirect URI</p>
+                <code className="text-[13px] text-ink break-all">{detail.redirectUri}</code>
               </div>
             )}
 
@@ -591,7 +591,7 @@ function SetupDetailPanel({ item, open, onClose }: { item: HealthItem; open: boo
               <ol className="space-y-2">
                 {detail.instructions.map((step, idx) => (
                   <li key={idx} className="flex items-start gap-2 text-sm text-mute">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-track text-xs font-medium text-mute">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-track text-[13px] font-medium text-mute">
                       {idx + 1}
                     </span>
                     <span>{step}</span>
@@ -601,9 +601,9 @@ function SetupDetailPanel({ item, open, onClose }: { item: HealthItem; open: boo
             </div>
 
             {verifyHint && (
-              <div className="rounded-xl border border-line bg-soft p-3">
-                <p className="text-xs font-medium text-link mb-1">Verification info</p>
-                <p className="text-xs text-link">{verifyHint}</p>
+              <div className="rounded-control border border-line bg-soft p-3">
+                <p className="text-[13px] font-medium text-link mb-1">Verification info</p>
+                <p className="text-[13px] text-link">{verifyHint}</p>
               </div>
             )}
 
@@ -729,19 +729,19 @@ export function SetupHealthCard() {
   const hasConfiguredItems = data && buildItems(data).some((item) => item.status === 'trusted' || item.status === 'needs-attention');
 
   return (
-    <Card className="border-none shadow-sm rounded-2xl">
+    <Card className="rounded-control">
       <CardHeader>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Activity className="h-5 w-5 text-ink" />
-            <CardTitle>Setup Health</CardTitle>
+            <CardTitle>What works</CardTitle>
           </div>
           <div className="flex items-center gap-2">
             {hasConfiguredItems && !loading && (
               <Button
                 variant="outline"
                 size="sm"
-                className="h-7 text-xs rounded-full"
+                className="min-h-11 text-[13px] rounded-full"
                 onClick={handleVerifyAll}
                 disabled={testingAll}
               >
@@ -758,10 +758,10 @@ export function SetupHealthCard() {
         </div>
         <CardDescription>
           {data?.mode === 'hosted'
-            ? 'Hosted Mode — curated provider defaults available. Add your own keys to override.'
+            ? 'The shared services are set up. You can add your own keys.'
             : data?.mode === 'self-hosted'
-            ? 'Self-Hosted Mode — configure your own providers. Free tiers recommended for pricing, logos, and AI.'
-            : 'Development Mode — configure providers via .env.local or enter keys below.'}
+            ? 'You run this Nexus yourself, so you add the keys. Most services have a free plan.'
+            : 'This copy runs on your computer. Keys go into the file .env.local.'}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -773,13 +773,13 @@ export function SetupHealthCard() {
 
         {error && (
           <div className="flex flex-col items-center gap-4 py-6">
-            <div className="flex items-start gap-3 rounded-2xl border border-loss/30 bg-loss-soft px-5 py-4">
+            <div className="flex items-start gap-3 rounded-control border border-loss/30 bg-loss-soft px-5 py-4">
               <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-loss" />
               <div className="space-y-1">
                 <p className="text-sm font-semibold text-loss">Diagnostics Unavailable</p>
                 <p className="text-sm text-loss">{error}</p>
-                <p className="text-xs text-loss">
-                  Setup health diagnostics could not be loaded. The status endpoint may be unreachable or the server environment is still initializing.
+                <p className="text-[13px] text-loss">
+                  The check could not be loaded. The status endpoint may be unreachable or the server environment is still initializing.
                 </p>
               </div>
             </div>
@@ -802,7 +802,7 @@ export function SetupHealthCard() {
               return (
                 <div
                   key={item.key}
-                  className="flex flex-col gap-2 rounded-xl border border-line bg-card p-3"
+                  className="flex flex-col gap-2 rounded-control border border-line bg-card p-3"
                 >
                   <div className="flex items-start gap-3">
                     <StatusIcon status={item.status} />
@@ -816,11 +816,11 @@ export function SetupHealthCard() {
                         {result && !isNotReady && <VerificationBadge status={result.status} />}
                       </div>
                       {result && !isNotReady && result.checkedAt && (
-                        <p className="mt-0.5 text-[10px] text-mute">
+                        <p className="mt-0.5 text-[13px] text-mute">
                           Last tested: {formatTimeAgo(result.checkedAt)}
                         </p>
                       )}
-                      <p className="mt-0.5 text-xs text-mute leading-relaxed">
+                      <p className="mt-0.5 text-[13px] text-mute leading-relaxed">
                         {item.hint}
                       </p>
                     </div>
@@ -828,15 +828,15 @@ export function SetupHealthCard() {
 
                   {result?.status === 'failed' && result.errorMessage && (
                     <div className="flex items-start gap-2 pl-7">
-                      <div className="rounded-lg border border-loss/30 bg-loss-soft p-2 text-xs text-loss flex-1">
+                      <div className="rounded-part border border-loss/30 bg-loss-soft p-2 text-[13px] text-loss flex-1">
                         <p className="font-semibold mb-1">Verification failed — action needed</p>
                         <p>{result.errorMessage}</p>
                         {result.guidance.missingEnvKeys.length > 0 && (
                           <div className="mt-2 space-y-1">
-                            <p className="text-[11px] font-medium uppercase tracking-wider text-loss">Missing environment variables</p>
+                            <p className="text-[13px] font-medium uppercase tracking-wider text-loss">Missing environment variables</p>
                             <div className="flex flex-wrap gap-1">
                               {result.guidance.missingEnvKeys.map((key) => (
-                                <code key={key} className="rounded-md bg-loss-soft px-1.5 py-0.5 text-[11px] font-mono text-loss">
+                                <code key={key} className="rounded-part bg-loss-soft px-1.5 py-0.5 text-[13px] text-loss">
                                   {key}
                                 </code>
                               ))}
@@ -852,7 +852,7 @@ export function SetupHealthCard() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 text-xs rounded-full text-link"
+                        className="min-h-11 text-[13px] rounded-full text-link"
                         onClick={() => setDetailItem(item)}
                       >
                         <CheckCircle className="h-3 w-3 mr-1" />
@@ -863,18 +863,18 @@ export function SetupHealthCard() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-7 text-xs rounded-full text-mute"
+                          className="min-h-11 text-[13px] rounded-full text-mute"
                           onClick={() => setDetailItem(item)}
                         >
                           View steps
                         </Button>
-                        <span className="text-xs text-mute">Optional</span>
+                        <span className="text-[13px] text-mute">Optional</span>
                       </>
                     ) : (
                       <Button
                         variant="outline"
                         size="sm"
-                        className="h-7 text-xs rounded-full"
+                        className="min-h-11 text-[13px] rounded-full"
                         onClick={() => setDetailItem(item)}
                       >
                         Setup
@@ -884,7 +884,7 @@ export function SetupHealthCard() {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="h-7 text-xs rounded-full"
+                        className="min-h-11 text-[13px] rounded-full"
                         onClick={() => void handleVerify(item.key)}
                         disabled={testing}
                       >
@@ -900,7 +900,7 @@ export function SetupHealthCard() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 text-xs rounded-full text-loss"
+                        className="min-h-11 text-[13px] rounded-full text-loss"
                         onClick={() => setDetailItem(item)}
                       >
                         <HelpCircle className="h-3 w-3 mr-1" />

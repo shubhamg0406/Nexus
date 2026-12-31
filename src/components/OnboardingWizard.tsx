@@ -732,7 +732,7 @@ function renderIntegrationsStep(
 
       <div className="rounded-lg border border-line p-4 bg-page">
         <p className="text-sm text-mute">
-          Integrations can be configured later in Settings &gt; Integrations.
+          You can connect these later in Update.
         </p>
       </div>
     </div>

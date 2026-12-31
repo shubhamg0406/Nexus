@@ -76,7 +76,7 @@ describe('ProviderCredentialsSection', () => {
     await setup();
     const input = screen.getByLabelText('Massive API key');
     await user.type(input, 'test-key-1234abcd');
-    const saveBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.toLowerCase().includes('save') && b.closest('[class*=rounded-xl]')?.textContent?.includes('Massive'));
+    const saveBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.toLowerCase().includes('save') && b.closest('[class*=rounded-control]')?.textContent?.includes('Massive'));
     if (saveBtn) await user.click(saveBtn);
     await waitFor(() => { expect(screen.getByText(/key saved/i)).toBeTruthy(); });
     expect(screen.queryByText('test-key-1234abcd')).toBeNull();
@@ -87,10 +87,10 @@ describe('ProviderCredentialsSection', () => {
     await setup();
     const input = screen.getByLabelText('Massive API key');
     await user.type(input, 'massive-key-for-removal');
-    const saveBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.toLowerCase().includes('save') && b.closest('[class*=rounded-xl]')?.textContent?.includes('Massive'));
+    const saveBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.toLowerCase().includes('save') && b.closest('[class*=rounded-control]')?.textContent?.includes('Massive'));
     if (saveBtn) await user.click(saveBtn);
     await waitFor(() => { expect(screen.getByText(/key saved/i)).toBeTruthy(); });
-    const removeBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.toLowerCase().includes('remove') && b.closest('[class*=rounded-xl]')?.textContent?.includes('Massive'));
+    const removeBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.toLowerCase().includes('remove') && b.closest('[class*=rounded-control]')?.textContent?.includes('Massive'));
     if (removeBtn) await user.click(removeBtn);
     await waitFor(() => { expect(screen.getByText(/key removed/i)).toBeTruthy(); });
   });
@@ -116,7 +116,7 @@ describe('ProviderCredentialsSection', () => {
     await setup();
     const input = screen.getByLabelText('Alpha Vantage API key');
     await user.type(input, 'super-secret-key');
-    const saveBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.toLowerCase().includes('save') && b.closest('[class*=rounded-xl]')?.textContent?.includes('Alpha Vantage'));
+    const saveBtn = Array.from(document.querySelectorAll('button')).find(b => b.textContent.toLowerCase().includes('save') && b.closest('[class*=rounded-control]')?.textContent?.includes('Alpha Vantage'));
     if (saveBtn) await user.click(saveBtn);
     await waitFor(() => { expect(screen.getByText(/key saved/i)).toBeTruthy(); });
     expect(screen.queryByDisplayValue('super-secret-key')).toBeNull();

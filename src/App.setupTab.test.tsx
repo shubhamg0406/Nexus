@@ -62,7 +62,6 @@ vi.mock('./lib/workspaceOwnershipApi', () => ({
 vi.mock('./components/sources/useSources', () => ({ useSources: () => ({ people: [], live: [], rows: [], personFor: (name: string) => ({ name, label: name }), isMe: () => true, isWaiting: () => false }) }));
 vi.mock('./components/home/Home', () => ({ Home: () => <div>Dashboard</div> }));
 vi.mock('./components/holdings/Holdings', () => ({ Holdings: () => <div>Holdings list</div> }));
-vi.mock('./components/Settings', () => ({ Settings: () => <div>Settings</div> }));
 vi.mock('./components/AddAssetModal', () => ({ AddAssetModal: () => null }));
 vi.mock('./components/ImportProgressOverlay', () => ({ ImportProgressOverlay: () => null }));
 vi.mock('./components/GettingStartedChecklist', () => ({ GettingStartedChecklist: () => <div>GettingStartedChecklist</div> }));
@@ -114,6 +113,7 @@ describe('App setup tab', () => {
       accessError: null,
       isPortfolioLoading: false,
       assets: [],
+      householdFinancePreview: { people: [] },
       refreshPrices: vi.fn(),
       isRefreshing: false,
       portfolios: [],
@@ -152,7 +152,8 @@ describe('App setup tab', () => {
       expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
     });
     await user.click(screen.getByRole('button', { name: 'Settings' }));
-    expect(screen.getByRole('button', { name: 'Setup checklist' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Help' }));
+    expect(screen.getByRole('button', { name: /^Setup checklist/ })).toBeInTheDocument();
   });
 
   it('hides Setup checklist from Settings when setup is complete', async () => {
@@ -167,7 +168,8 @@ describe('App setup tab', () => {
       expect(screen.getAllByText('Dashboard').length).toBeGreaterThanOrEqual(1);
     });
     await user.click(screen.getByRole('button', { name: 'Settings' }));
-    expect(screen.queryByRole('button', { name: 'Setup checklist' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Help' }));
+    expect(screen.queryByRole('button', { name: /^Setup checklist/ })).not.toBeInTheDocument();
   });
 
   it('renders GettingStartedChecklist and NextActionPanel on the setup tab', async () => {
@@ -183,7 +185,8 @@ describe('App setup tab', () => {
     });
 
     await user.click(screen.getByRole('button', { name: 'Settings' }));
-    await user.click(screen.getByRole('button', { name: 'Setup checklist' }));
+    await user.click(screen.getByRole('button', { name: 'Help' }));
+    await user.click(screen.getByRole('button', { name: /^Setup checklist/ }));
 
     expect(screen.getByText('GettingStartedChecklist')).toBeInTheDocument();
     expect(screen.getByText('NextActionPanel')).toBeInTheDocument();
@@ -202,7 +205,8 @@ describe('App setup tab', () => {
 
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Settings' }));
-    await user.click(screen.getByRole('button', { name: 'Setup checklist' }));
+    await user.click(screen.getByRole('button', { name: 'Help' }));
+    await user.click(screen.getByRole('button', { name: /^Setup checklist/ }));
 
     expect(screen.getByText('GettingStartedChecklist')).toBeInTheDocument();
 
@@ -214,7 +218,8 @@ describe('App setup tab', () => {
     });
     expect(screen.queryByText('GettingStartedChecklist')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Settings' }));
-    expect(screen.queryByRole('button', { name: 'Setup checklist' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Help' }));
+    expect(screen.queryByRole('button', { name: /^Setup checklist/ })).not.toBeInTheDocument();
   });
 
   it('does not redirect from dashboard to setup when app loads', async () => {

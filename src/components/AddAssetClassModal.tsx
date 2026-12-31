@@ -103,7 +103,7 @@ export function AddAssetClassModal({ open, onOpenChange, classToEdit }: AddAsset
 
         <div className="space-y-3">
           <label className="text-sm font-medium">Class Logo</label>
-          <div className="flex items-center gap-4 rounded-2xl border border-line bg-page p-4">
+          <div className="flex items-center gap-4 rounded-control border border-line bg-page p-4">
             <AssetClassLogo name={name || 'Asset Class'} image={imageUrl || undefined} className="h-16 w-16 shrink-0" />
             <div className="text-sm text-mute">
               {imageUrl ? 'Using your custom image for this asset class.' : 'Using an automatic colorful logo based on the class name.'}

@@ -24,7 +24,6 @@ import { HistoryChart } from './HistoryChart';
 export interface HomeProps extends PageChoices {
   onEditAsset: (asset: Asset) => void;
   onOpenUpdate: () => void;
-  onOpenCharts: () => void;
   onManageLimits: () => void;
   onOpenHoldings: (only?: { key: FilterKey; label: string }) => void;
 }
@@ -165,7 +164,6 @@ export function Home(props: HomeProps) {
             </section>
           )}
           {!isSample && membersWaitingToJoin.length > 0 && <div className="mt-4"><HouseholdPendingNote emails={membersWaitingToJoin} /></div>}
-          <p className="mt-2"><button type="button" className={LINK} onClick={props.onOpenCharts}>More charts</button></p>
         </div>
       </div>
       <HoldingDetails openKey={openKey} onKey={setOpenKey} household={household} holdings={counted} total={totals.assets} currency={currency} onEdit={props.onEditAsset} onOpenUpdate={onOpenUpdate} />

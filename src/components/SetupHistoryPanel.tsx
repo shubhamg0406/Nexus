@@ -24,7 +24,7 @@ function EventStatusBadge({ status }: { status: SetupEventStatus }) {
 
   const { icon, label, classes } = config[status];
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${classes}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[13px] font-semibold ${classes}`}>
       {icon}
       {label}
     </span>
@@ -37,7 +37,7 @@ function formatTimestamp(value: number): string {
 
 function EventRow({ event }: { event: SetupEvent }) {
   return (
-    <div className="flex flex-col gap-1 rounded-lg border border-line bg-card p-3 text-sm">
+    <div className="flex flex-col gap-1 rounded-part border border-line bg-card p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <EventStatusBadge status={event.status} />
@@ -45,13 +45,13 @@ function EventRow({ event }: { event: SetupEvent }) {
             {event.label}
           </span>
         </div>
-        <span className="text-xs text-mute">
+        <span className="text-[13px] text-mute">
           <Clock className="mr-1 inline-block h-3 w-3 align-text-bottom" />
           {formatTimestamp(event.timestamp)}
         </span>
       </div>
       {event.details && (
-        <p className="text-xs text-mute ml-0">
+        <p className="text-[13px] text-mute ml-0">
           {event.details}
         </p>
       )}
@@ -78,7 +78,7 @@ export function SetupHistoryPanel({ events, onClear }: SetupHistoryPanelProps) {
   };
 
   return (
-    <div className="rounded-2xl border border-line bg-card p-4">
+    <div className="rounded-control border border-line bg-card p-4">
       <div className="mb-3 flex items-center justify-between">
         <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-mute">
           <Clock className="h-4 w-4" />
@@ -90,7 +90,7 @@ export function SetupHistoryPanel({ events, onClear }: SetupHistoryPanelProps) {
               variant={confirmClear ? 'destructive' : 'outline'}
               size="sm"
               onClick={handleClear}
-              className="rounded-full text-xs"
+              className="rounded-full text-[13px]"
               data-testid="clear-history-btn"
             >
               <Trash2 className="mr-1 h-3.5 w-3.5" />

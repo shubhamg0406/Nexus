@@ -24,7 +24,7 @@ export function Dialog({ open, onOpenChange, children }: DialogProps) {
         {children}
         <button
           onClick={() => onOpenChange?.(false)}
-          className="absolute right-4 top-4 rounded-part opacity-70 ring-offset-page transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-action focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-track data-[state=open]:text-mute"
+          className="absolute right-2 top-2 flex h-11 w-11 items-center justify-center rounded-part opacity-70 ring-offset-page transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-action focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-track data-[state=open]:text-mute"
         >
           <X className="h-4 w-4" />
           <span className="sr-only">Close</span>
@@ -35,7 +35,7 @@ export function Dialog({ open, onOpenChange, children }: DialogProps) {
 }
 
 export function DialogHeader({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("flex flex-col space-y-1.5 text-center sm:text-left", className)} {...props} />
+  return <div className={cn("flex flex-col space-y-1.5 pr-9", className)} {...props} />
 }
 
 export function DialogTitle({ className, ...props }: React.HTMLAttributes<HTMLHeadingElement>) {

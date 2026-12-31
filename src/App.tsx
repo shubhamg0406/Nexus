@@ -8,17 +8,16 @@ import type { HoldingsStart } from './components/holdings/Holdings';
 import { AppMenu } from './components/AppMenu';
 import type { Page } from './components/AppMenu';
 import { PriceFreshness } from './components/PriceFreshness';
-import { CARD, EVERYONE, LINK } from './components/view/controls';
-import { useHiddenAmounts } from './lib/hideAmounts';
+import { EVERYONE } from './components/view/controls';
 import type { DisplayCurrency } from './lib/portfolioMetrics';
-import { cn } from './lib/utils';
 import { AddAssetModal } from './components/AddAssetModal';
-import { Settings, type SettingsSection } from './components/Settings';
+import { SettingsPage } from './components/settings/SettingsPage';
 import { ImportProgressOverlay } from './components/ImportProgressOverlay';
 import { Button } from './components/ui/button';
 import { SplitwiseProvider, useSplitwise } from './store/SplitwiseContext';
 import { ConnectedAccountsProvider, useConnectedAccounts } from './store/ConnectedAccountsContext';
-import { parseInitialViewFromQuery } from './lib/appNavigation';
+import { parseInitialViewFromQuery, settingsPageOf } from './lib/appNavigation';
+import type { SettingsPage as SettingsPageName } from './lib/appNavigation';
 import { PublicHome } from './components/PublicHome';
 import { PrivacyPage } from './components/PrivacyPage';
 import { PricingPage } from './components/PricingPage';
@@ -42,13 +41,12 @@ import { setWorkspaceMode } from './lib/workspaceGuard';
 import { getWorkspacePreferencesKey, type WorkspacePreferences } from './store/userPreferences';
 import { useSetupTabVisibility } from './lib/useSetupTabVisibility';
 
-const Dashboard = React.lazy(() => import('./components/Dashboard').then((page) => ({ default: page.Dashboard })));
 const SourcesPage = React.lazy(() => import('./components/sources/SourcesPage').then((page) => ({ default: page.SourcesPage })));
 
-type AppView = 'dashboard' | 'charts' | 'accounts' | 'assets' | 'sources' | 'settings' | 'docs' | 'setup';
+type AppView = 'dashboard' | 'assets' | 'sources' | 'settings' | 'docs' | 'setup';
 
 export function MainApp() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const { assets, primaryCurrency, isTestPortfolio, closeTestPortfolio, removeTestPortfolio } = usePortfolio();
   const { upstox } = useConnectedAccounts();
   const { status: splitwiseStatus } = useSplitwise();
@@ -57,7 +55,7 @@ export function MainApp() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingAsset, setEditingAsset] = useState<Asset | undefined>(undefined);
   const [currentView, setCurrentView] = useState<AppView>(initialView.view);
-  const [settingsSection, setSettingsSection] = useState<SettingsSection | undefined>(initialView.settingsSection);
+  const [settingsPage, setSettingsPage] = useState<SettingsPageName | undefined>(initialView.settingsPage);
   const [isDarkMode, setIsDarkMode] = useState(false);
   const [aiKeyConfigured, setAiKeyConfigured] = useState(false);
   const [isSetupWizardOpen, setIsSetupWizardOpen] = useState(false);
@@ -65,7 +63,6 @@ export function MainApp() {
   const [sourcesVisit, setSourcesVisit] = useState(0);
   /** Home and Holdings show the same person and currency. Until somebody picks one, it is the household's. */
   const [person, setPerson] = useState(EVERYONE);
-  const isHidden = useHiddenAmounts();
   const [pickedCurrency, setPickedCurrency] = useState<DisplayCurrency | null>(null);
   const currency = pickedCurrency ?? primaryCurrency ?? 'CAD';
   const [holdingsVisit, setHoldingsVisit] = useState<{ count: number; start?: HoldingsStart }>({ count: 0 });
@@ -88,13 +85,10 @@ export function MainApp() {
       .catch(() => setAiKeyConfigured(false));
   }, []);
 
-  const toggleDarkMode = () => {
-    setIsDarkMode((current) => {
-      const next = !current;
-      document.documentElement.classList.toggle('dark', next);
-      window.localStorage.setItem('nexus-theme', next ? 'dark' : 'light');
-      return next;
-    });
+  const chooseAppearance = (isDark: boolean) => {
+    setIsDarkMode(isDark);
+    document.documentElement.classList.toggle('dark', isDark);
+    window.localStorage.setItem('nexus-theme', isDark ? 'dark' : 'light');
   };
 
   const navigateToView = useCallback((view: AppView) => {
@@ -113,18 +107,24 @@ export function MainApp() {
     setCurrentView(view);
   }, []);
 
+  /** Without a page it is the list. */
+  const openSettings = useCallback((page?: SettingsPageName) => {
+    setSettingsPage(page);
+    const url = new URL(window.location.href);
+    if (page) url.searchParams.set('section', page);
+    else url.searchParams.delete('section');
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    navigateToView('settings');
+    window.scrollTo(0, 0);
+  }, [navigateToView]);
+
+  /** The setup guide still uses the older names of the pages. */
   const navigateToSettings = useCallback((section: string) => {
     if (section === 'integrations') {
       setSourcesVisit((visit) => visit + 1);
       navigateToView('sources');
-      return;
-    }
-    setSettingsSection(section as SettingsSection);
-    const url = new URL(window.location.href);
-    url.searchParams.set('section', section);
-    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
-    navigateToView('settings');
-  }, [navigateToView]);
+    } else openSettings(settingsPageOf(section));
+  }, [navigateToView, openSettings]);
 
   const navigateToDocs = useCallback(() => {
     window.history.pushState({}, '', '/docs');
@@ -162,7 +162,7 @@ export function MainApp() {
   const openPage = (page: Page) => {
     if (page === 'assets') openHoldings();
     else if (page === 'sources') openUpdate();
-    else if (page === 'settings') navigateToSettings('household');
+    else if (page === 'settings') openSettings();
     else navigateToView('dashboard');
     window.scrollTo(0, 0);
   };
@@ -185,14 +185,8 @@ export function MainApp() {
         {currentView === 'dashboard' && (
           <Home
             {...choices} onEditAsset={handleEditAsset} onOpenUpdate={openUpdate} onOpenHoldings={openHoldings}
-            onOpenCharts={() => { navigateToView('charts'); window.scrollTo(0, 0); }} onManageLimits={() => navigateToSettings('accounts-limits')}
+            onManageLimits={() => openSettings('contribution-room')}
           />
-        )}
-        {currentView === 'charts' && (
-          <React.Suspense fallback={<p role="status" className="text-mute">Loading…</p>}>
-            <button type="button" className={LINK} onClick={() => navigateToView('dashboard')}>Back to Home</button>
-            <Dashboard key={String(isHidden)} />
-          </React.Suspense>
         )}
         {currentView === 'setup' && (
           <>
@@ -223,21 +217,13 @@ export function MainApp() {
             <SourcesPage key={sourcesVisit} prices={<PriceFreshness onEditAsset={handleEditAsset} />} onAddAsset={addHolding} onOpenHoldings={() => openHoldings()} />
           </React.Suspense>
         )}
-        {currentView === 'accounts' && <Settings initialSection="accounts-limits" onStartSetupWizard={handleStartSetupWizard} />}
         {currentView === 'settings' && (
-          <ul aria-label="This device and account" className={cn(CARD, 'mb-6 divide-y divide-line overflow-hidden')}>
-            {[
-              ...(setupTabVisible ? [{ label: 'Setup checklist', onPress: () => navigateToView('setup') }] : []),
-              { label: 'Help', onPress: navigateToDocs },
-              { label: isDarkMode ? 'Light appearance' : 'Dark appearance', onPress: toggleDarkMode },
-              { label: 'Sign out', detail: user?.email, onPress: () => void logout() },
-            ].map(({ label, detail, onPress }: { label: string; detail?: string | null; onPress: () => void }) => (
-              <li key={label}><button type="button" onClick={onPress} className="flex min-h-12 w-full flex-wrap items-center justify-between gap-x-4 px-4 py-2 text-left hover:bg-page">{label}{detail && <span className="min-w-0 break-words text-[15px] text-mute">{detail}</span>}</button></li>
-            ))}
-          </ul>
+          <SettingsPage
+            page={settingsPage} onPage={openSettings} isDark={isDarkMode} onDark={chooseAppearance} onOpenDocs={navigateToDocs}
+            onOpenChecklist={setupTabVisible ? () => navigateToView('setup') : undefined} onStartSetupWizard={handleStartSetupWizard}
+          />
         )}
-        {currentView === 'settings' && <Settings initialSection={settingsSection} onStartSetupWizard={handleStartSetupWizard} />}
-        {currentView === 'docs' && <Docs onBack={() => navigateToView('dashboard')} onStartSetupWizard={handleStartSetupWizard} />}
+        {currentView === 'docs' && <Docs onBack={() => openSettings('help')} onStartSetupWizard={handleStartSetupWizard} />}
       </main>
 
       <AddAssetModal

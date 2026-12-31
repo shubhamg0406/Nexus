@@ -681,7 +681,7 @@ npm run test:run # Run tests once`}</CodeBlock>
           <Checklist items={[
             <>Go to <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" className="text-link hover:underline">Google AI Studio <ExternalLink className="h-3 w-3 inline" /></a> and sign in with your Google account.</>,
             'Click "Get API Key" → "Create API key". Copy the key.',
-            'In Nexus, go to Settings → Pricing → AI Assistant.',
+            'In Nexus, go to Settings → Advanced → Key for reading screenshots.',
             'Select "Gemini" as the provider, paste your key, and save.',
           ]} />
           <Tip>Gemini 2.5 Flash is the recommended model — it is fast and free for personal use.</Tip>
@@ -695,7 +695,7 @@ npm run test:run # Run tests once`}</CodeBlock>
           <Checklist items={[
             <>Go to <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer" className="text-link hover:underline">platform.deepseek.com <ExternalLink className="h-3 w-3 inline" /></a> and create a free account.</>,
             'Generate an API key from the dashboard. Copy it.',
-            'In Nexus, go to Settings → Pricing → AI Assistant.',
+            'In Nexus, go to Settings → Advanced → Key for reading screenshots.',
             'Select "DeepSeek" as the provider, paste your key, and save.',
           ]} />
         </div>
@@ -761,9 +761,9 @@ npm run test:run # Run tests once`}</CodeBlock>
             you can restore from at any time, and makes it easy to move data between devices or Nexus setups.
           </p>
           <Checklist items={[
-            'Go to Settings → Data → Google Drive Sync.',
-            'Click "Connect Google Drive" and grant access.',
-            'Use "Save to Drive" to backup, or "Restore from Drive" to bring data back.',
+            'Go to Settings → Backup.',
+            'Press "Save to Drive" and allow access. It replaces the copy from before.',
+            'To bring it back, press "Bring back from Drive". Nexus shows what is in the copy before anything changes.',
           ]} />
           <p className="text-mute text-sm mt-2">
             Nexus only accesses files it creates — it cannot see any other files in your Drive.
@@ -841,8 +841,8 @@ npm run test:run # Run tests once`}</CodeBlock>
             Inviting family members
           </h3>
           <Checklist items={[
-            'Go to Settings → Access.',
-            'Enter their Google email address and click Invite.',
+            'Go to Settings → People.',
+            'Under Let somebody in, enter their Google address and press Add them. Nexus does not send an email, so tell them.',
             'They sign in with that Google account — and your shared portfolio loads automatically.',
           ]} />
           <p className="text-mute text-sm mt-2">
@@ -856,8 +856,8 @@ npm run test:run # Run tests once`}</CodeBlock>
             Refreshing prices
           </h3>
           <p className="text-mute leading-relaxed mb-2">
-            Nexus updates prices by itself when you open it. To update them now, click the <strong>refresh icon</strong>.
-            The line under the page title says how recent the prices are. Click it to see which holdings need attention and how to fix each one.
+            Nexus updates prices by itself when you open it. To update them now, open <strong>Update</strong> and press <strong>Refresh prices</strong>.
+            The line beside it says how recent the prices are. Press it to see which holdings need attention and how to fix each one.
           </p>
           <ul className="list-disc list-inside space-y-1 text-sm text-mute">
             <li><strong>Auto-updated:</strong> Indian stocks (NSE/BSE), Indian mutual funds (AMFI NAV), Canadian and U.S. stocks</li>
@@ -892,7 +892,7 @@ npm run test:run # Run tests once`}</CodeBlock>
           </p>
           <Checklist items={[
             'Download your CAS PDF from CAMS or Karvy using your PAN number.',
-            'Go to Settings → Data → CAS Import.',
+            'Open Update, press Add a place and choose the statement.',
             'Upload the PDF. Nexus reads all your folios, scheme names, units, and NAVs.',
             'Review and confirm the import.',
           ]} />
@@ -913,7 +913,7 @@ npm run test:run # Run tests once`}</CodeBlock>
           </ul>
           <p className="text-mute text-sm">
             The AI sees your actual portfolio data. To enable it, add a free Gemini or DeepSeek key in{' '}
-            <strong>Settings → Advanced → AI Assistant</strong>. See the <strong>AI Keys</strong> section for how to get one.
+            <strong>Settings → Advanced → Key for reading screenshots</strong>. See the <strong>AI Keys</strong> section for how to get one.
           </p>
         </div>
 
@@ -948,7 +948,7 @@ npm run test:run # Run tests once`}</CodeBlock>
         <div>
           <h3 className="text-lg font-semibold text-ink mb-3">Exporting your data</h3>
           <p className="text-mute leading-relaxed mb-3">
-            Go to <strong>Settings → Data &amp; privacy → Data Portability</strong> and click <strong>Export Data</strong>.
+            Go to <strong>Settings → Backup</strong> and press <strong>Save a copy</strong>.
             Nexus downloads a file to your computer that includes:
           </p>
           <Checklist items={[
@@ -962,16 +962,16 @@ npm run test:run # Run tests once`}</CodeBlock>
         <div>
           <h3 className="text-lg font-semibold text-ink mb-3">Importing your data</h3>
           <p className="text-mute leading-relaxed mb-3">
-            Go to <strong>Settings → Data → Data Portability</strong>, click <strong>Import Data</strong>,
+            Go to <strong>Settings → Backup</strong>, press <strong>Bring back a copy</strong>,
             and select the file you exported. Nexus shows you a preview of what will be imported,
-            then asks you to choose one of two modes:
+            then asks what to do with it:
           </p>
           <ul className="list-disc list-inside space-y-2 text-sm text-mute mb-3">
-            <li><strong>Merge</strong> — adds the imported assets alongside what you already have. Anything that already exists is left untouched. Safe to use at any time.</li>
-            <li><strong>Replace</strong> — clears your current portfolio entirely and loads the imported data fresh. Use this when migrating to a new setup.</li>
+            <li><strong>Add what is missing here</strong> — adds the imported assets alongside what you already have. Anything that already exists is left untouched. Safe to use at any time.</li>
+            <li><strong>Replace everything here</strong> — clears your current portfolio entirely and loads the imported data fresh. Use this when migrating to a new setup.</li>
           </ul>
           <Warning>
-            Replace mode deletes your current data before importing. Export first so you have a backup.
+            Replacing deletes what you have now. Save a copy of it first.
           </Warning>
         </div>
 
@@ -981,9 +981,9 @@ npm run test:run # Run tests once`}</CodeBlock>
             Ready to move your data to a self-owned Firebase project? Here is the two-step process:
           </p>
           <Checklist items={[
-            'On Nexus Hosted: Settings → Data → Export Data. Save the file.',
+            'On Nexus Hosted: Settings → Backup → Save a copy.',
             'Set up your own Firebase following the Bring Your Own Firebase guide. Sign in.',
-            'On your new setup: Settings → Data → Import Data → select the file → Replace.',
+            'On your new setup: Settings → Backup → Bring back a copy → Replace everything here.',
           ]} />
           <p className="text-mute text-sm mt-2">
             After importing, you will need to reconnect Upstox, Splitwise, and Google Drive — those
@@ -1059,7 +1059,7 @@ npm run test:run # Run tests once`}</CodeBlock>
               The AI assistant needs a key before it can work. To set one up:
             </p>
             <ol className="list-decimal list-inside text-sm text-mute space-y-1">
-              <li>Go to Settings → Pricing → AI Assistant.</li>
+              <li>Go to Settings → Advanced → Key for reading screenshots.</li>
               <li>Select a provider (Gemini or DeepSeek) and paste your API key.</li>
               <li>Click Save. The assistant should be available immediately.</li>
             </ol>
@@ -1071,10 +1071,10 @@ npm run test:run # Run tests once`}</CodeBlock>
           <div className="rounded-2xl border border-line bg-card p-5">
             <h3 className="font-semibold text-ink mb-2">I imported data but nothing changed</h3>
             <p className="text-sm text-mute">
-              Make sure you are importing a file exported from Nexus itself (Settings → Data → Export Data).
+              Make sure you are importing a file exported from Nexus itself (Settings → Backup → Save a copy).
               Nexus checks that the file is a valid Nexus export and will show an error for any other file type.
-              If you chose <strong>Merge</strong> mode and already had the same assets, duplicates are skipped —
-              that is expected. Try <strong>Replace</strong> mode if you want the imported data to fully take over.
+              If you chose <strong>Add what is missing here</strong> and already had the same assets, duplicates are skipped —
+              that is expected. Choose <strong>Replace everything here</strong> if you want the imported data to fully take over.
             </p>
           </div>
 

@@ -38,10 +38,10 @@ const SECTIONS: Array<{ title: string; items: string[] }> = [
   {
     title: 'Your choices',
     items: [
-      'Export your holdings at any time in Settings, Data & privacy.',
-      'Disconnect Upstox or Splitwise, or remove an AI key, in Settings. Any stored token or key is deleted.',
-      'Disconnect Google prices in Settings, Connections. The Nexus Prices sheet stays in your Drive until you delete it, and you can remove the permission in your Google Account.',
-      'Delete your account in Settings, Household. This removes your personal portfolio, tokens, keys, AI history and sign-in. A portfolio shared with you stays with its other members; if you were its only owner, one of them becomes the owner.',
+      'Save a copy of your holdings at any time in Settings, Backup.',
+      'Disconnect Upstox or Splitwise in Update, and remove an AI key in Settings, Advanced. Any stored token or key is deleted.',
+      'Disconnect Google prices in Update. The Nexus Prices sheet stays in your Drive until you delete it, and you can remove the permission in your Google Account.',
+      'Delete your account in Settings, Delete account. This removes your personal portfolio, tokens, keys, AI history and sign-in. A portfolio shared with you stays with its other members; if you were its only owner, one of them becomes the owner.',
     ],
   },
 ];

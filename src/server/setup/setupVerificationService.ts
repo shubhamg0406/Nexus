@@ -107,7 +107,7 @@ export function verifyAiProvider(env: Record<string, string | undefined>): Verif
     return working('ai-provider', {
       missingEnvKeys: [],
       docsPath: 'docs/capability-cost-posture.md',
-      hint: 'User AI credentials are supported via Settings > AI. No paid API call made during verification.',
+      hint: 'User AI credentials are supported via Settings → Advanced → Key for reading screenshots. No paid API call made during verification.',
     });
   }
 
