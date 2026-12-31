@@ -9,7 +9,6 @@ import { AssetTypesPage } from './AssetTypesPage';
 import { BackupPage } from './BackupPage';
 import { ContributionRoomPage } from './ContributionRoomPage';
 import { DeleteAccountPage } from './DeleteAccountPage';
-import { EstimatePage } from './EstimatePage';
 import { joinNames, RowList } from './parts';
 import { PeoplePage } from './PeoplePage';
 import { PriceSourcesPage } from './PriceSourcesPage';
@@ -24,10 +23,11 @@ export interface SettingsProps {
   /** Left out once everything is set up. */
   onOpenChecklist?: () => void;
   onStartSetupWizard: () => void;
+  onOpenSinceBought: () => void;
 }
 
 /** One short list. Each row opens a page of its own. */
-export function SettingsPage({ page, onPage, isDark, onDark, onOpenDocs, onOpenChecklist, onStartSetupWizard }: SettingsProps) {
+export function SettingsPage({ page, onPage, isDark, onDark, onOpenDocs, onOpenChecklist, onStartSetupWizard, onOpenSinceBought }: SettingsProps) {
   const toList = { onBack: () => onPage(undefined) };
   const toAdvanced = { onBack: () => onPage('advanced') };
   switch (page) {
@@ -38,11 +38,10 @@ export function SettingsPage({ page, onPage, isDark, onDark, onOpenDocs, onOpenC
     case 'appearance': return <AppearancePage isDark={isDark} onDark={onDark} {...toList} />;
     case 'help': return <HelpPage onOpenDocs={onOpenDocs} onOpenChecklist={onOpenChecklist} {...toList} />;
     case 'delete-account': return <DeleteAccountPage {...toList} />;
-    case 'advanced': return <AdvancedPage onPage={onPage} onStartSetupWizard={onStartSetupWizard} {...toList} />;
+    case 'advanced': return <AdvancedPage onPage={onPage} onOpenSinceBought={onOpenSinceBought} onStartSetupWizard={onStartSetupWizard} {...toList} />;
     case 'keys': return <KeysPage {...toAdvanced} />;
     case 'price-sources': return <PriceSourcesPage {...toAdvanced} />;
     case 'asset-types': return <AssetTypesPage {...toAdvanced} />;
-    case 'estimate': return <EstimatePage {...toAdvanced} />;
     case 'checks': return <ChecksPage {...toAdvanced} />;
     case 'history': return <HistoryPage {...toAdvanced} />;
     case 'storage': return <StoragePage {...toAdvanced} />;

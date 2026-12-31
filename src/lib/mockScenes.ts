@@ -2,6 +2,8 @@ import type { Asset, AssetClassDef } from '../store/db';
 import { dayOf, readDays } from './dailyTotals';
 import type { DailyTotal } from './dailyTotals';
 import type { Dividend, DividendPeriod } from './dividends';
+import { SPLIT_CURRENCIES, takeBase } from './changeParts';
+import type { ChangeBase, MonthParts, OwnerParts } from './changeParts';
 import { convertAmount, getCurrentTotal } from './portfolioMetrics';
 import { buildHouseholdFinanceBaseline } from './householdFinance';
 import type { HouseholdFinanceState } from './householdFinance';
@@ -9,7 +11,7 @@ import type { RestorePoint, SourceRecord } from './sources';
 import type { TaxPool, Trade, TradePeriod } from './trades';
 
 /** Invented households for trying the screens: `npm run dev:mock`, then `?scene=home`, `new` (no saved days), `empty`, `old`, `long` (long names), `loss`, `big` (eight digits), `numbers` (one of each number to check), or a number of holdings. */
-export interface Scene { assets: Asset[]; sources: SourceRecord[]; assetClasses?: AssetClassDef[]; dailyTotals?: DailyTotal[]; householdFinance?: HouseholdFinanceState; dividends?: Dividend[]; dividendPeriods?: DividendPeriod[]; trades?: Trade[]; tradePeriods?: TradePeriod[]; taxPools?: TaxPool[]; restorePoints?: RestorePoint[] }
+export interface Scene { assets: Asset[]; sources: SourceRecord[]; assetClasses?: AssetClassDef[]; dailyTotals?: DailyTotal[]; householdFinance?: HouseholdFinanceState; dividends?: Dividend[]; dividendPeriods?: DividendPeriod[]; trades?: Trade[]; tradePeriods?: TradePeriod[]; taxPools?: TaxPool[]; restorePoints?: RestorePoint[]; changeMonths?: MonthParts[]; changeBase?: ChangeBase }
 
 const DAY = 86_400_000;
 const now = Date.now();
@@ -130,6 +132,25 @@ function withHistory(scene: Scene, growth = 0.07, days = 400): Scene {
   return { ...scene, dailyTotals: readDays(dailyTotals) };
 }
 
+/** Splits the invented days into months: some new money, some not known, and the rest growth. The last day is yesterday. */
+function withChange(scene: Scene): Scene {
+  const days = (scene.dailyTotals ?? []).filter(({ currency }) => currency === 'CAD');
+  if (days.length < 2) return scene;
+  const rates = { USD: 1, CAD: 1.37, INR: 84 };
+  const three = (amount: number) => SPLIT_CURRENCIES.map((to) => Math.round(convertAmount(amount, 'CAD', to, rates) * 100) / 100) as OwnerParts['money'];
+  const ends = days.filter(({ day }, index) => index === 0 || index === days.length - 1 || day.slice(0, 7) !== days[index + 1].day.slice(0, 7));
+  const changeMonths = ends.slice(1).map(({ day, owners }, index): MonthParts => ({
+    month: day.slice(0, 7), since: ends[index].day, until: day,
+    owners: (owners ?? []).map(({ owner, net }, place) => {
+      const [money, exchange, paid, edited, unanswered] = [index % 3 === place ? 2500 : 0, Math.round(net * 0.0011 * Math.sin(index)), place === 0 ? 61.4 : 0, index % 5 === place ? -640 : 0, index % 4 === 3 && place === 1 ? 1800 : 0];
+      const growth = net - (ends[index].owners?.[place]?.net ?? net) - money - exchange - paid - edited - unanswered;
+      return { owner, money: three(money), growth: three(growth), exchange: three(exchange), ...(paid ? { paid: three(paid) } : {}), unknown: { ...(edited ? { edited: three(edited) } : {}), ...(unanswered ? { unanswered: three(unanswered) } : {}) } };
+    }),
+  }));
+  const yesterday = scene.assets.map((asset) => ({ ...asset, currentPrice: asset.previousClose ?? asset.currentPrice }));
+  return { ...scene, changeMonths, changeBase: { ...takeBase(yesterday, { ...rates, CAD: 1.368 }, 'CAD', []), day: ends[ends.length - 1].day } };
+}
+
 /** Invented dividends of this year and last, as if they came from files. */
 function withDividends(scene: Scene): Scene {
   const today = dayOf(now, 'CAD');
@@ -202,7 +223,7 @@ export function getScene(): Scene | null {
   if (name === 'numbers') return withHistory(withWrongNumbers());
   if (name === 'new') return home();
   if (name === 'long') return withLongNames();
-  if (name === 'loss') return withHistory(timesPrice(home(), 0.55, 1.02), -0.2);
-  if (name === 'big') return withDividends(withHistory(timesPrice(home(), 10)));
-  return withTrades(withDividends(withHistory(Number(name) > 0 ? many(Number(name)) : home())));
+  if (name === 'loss') return withChange(withHistory(timesPrice(home(), 0.55, 1.02), -0.2));
+  if (name === 'big') return withDividends(withChange(withHistory(timesPrice(home(), 10))));
+  return withTrades(withDividends(withChange(withHistory(Number(name) > 0 ? many(Number(name)) : home()))));
 }

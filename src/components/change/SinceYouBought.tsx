@@ -1,18 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { estimateChange } from '../../lib/estimate';
 import type { DisplayCurrency } from '../../lib/portfolioMetrics';
-import { usePortfolio } from '../../store/PortfolioContext';
 import { cn } from '../../lib/utils';
-import { Amount, Change, EVERYONE, PersonAndCurrency } from '../view/controls';
-import { useHousehold } from '../view/useHousehold';
-import { SettingsStep } from './parts';
+import { Amount, CARD, Change } from '../view/controls';
+import type { Household } from '../view/useHousehold';
 
-export function EstimatePage({ onBack }: { onBack: () => void }) {
-  const { primaryCurrency } = usePortfolio();
-  const [currency, setCurrency] = useState<DisplayCurrency>(primaryCurrency ?? 'CAD');
-  const [chosen, setChosen] = useState(EVERYONE);
+/** Where today's total comes from. It looks at what is held now, and not at a period. */
+export function SinceYouBought({ household: { counted, rates }, currency, isOpenedHere }: { household: Household; currency: DisplayCurrency; isOpenedHere?: boolean }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!isOpenedHere) return;
+    heading.current?.focus({ preventScroll: true });
+    heading.current?.scrollIntoView?.();
+  }, [isOpenedHere]);
   const [country, setCountry] = useState('');
-  const { counted, names, person, rates, noRate, isSample } = useHousehold(currency, chosen);
   const countries = [...new Set(counted.map((holding) => holding.country))].sort();
   const shown = country && countries.includes(country) ? counted.filter((holding) => holding.country === country) : counted;
   const { paid, prices, exchange, unknown, cash, owed, total, withoutCost } = estimateChange(shown, currency, rates);
@@ -27,16 +28,15 @@ export function EstimatePage({ onBack }: { onBack: () => void }) {
   const longest = Math.max(1, ...rows.map(({ value }) => Math.abs(value) || 0));
 
   return (
-    <SettingsStep title="Estimate: why your total changed" back="Advanced" onBack={onBack} detail="It cannot know what you sold or took out, dividends paid to you, or exchange rates from before.">
-      <PersonAndCurrency people={names} person={person} onPerson={setChosen} currency={currency} onCurrency={setCurrency} />
+    <section aria-labelledby="since-you-bought">
+      <h2 ref={heading} id="since-you-bought" tabIndex={-1} className="mb-1 scroll-mt-4 text-[17px] font-title outline-none">Since you bought</h2>
+      <p className="mb-3 text-mute">What today’s total is made of. It cannot know what you sold or took out, dividends paid to you, or exchange rates from before.</p>
       {countries.length > 1 && (
-        <select aria-label="Country" className="h-11 rounded-control border border-field bg-card px-3 text-[15px] font-medium" value={countries.includes(country) ? country : ''} onChange={(event) => setCountry(event.target.value)}>
+        <select aria-label="Country" className="mb-3 h-11 rounded-control border border-field bg-card px-3 text-[15px] font-medium" value={countries.includes(country) ? country : ''} onChange={(event) => setCountry(event.target.value)}>
           <option value="">All countries</option>{countries.map((name) => <option key={name}>{name}</option>)}
         </select>
       )}
-      {isSample && <p className="text-mute">This is a sample with made-up holdings.</p>}
-      {noRate.length > 0 && <p role="status" className="text-warn">No exchange rate for {noRate.join(' or ')} right now, so this is not known.</p>}
-      <dl className="divide-y divide-line rounded-control border border-line bg-card">
+      <dl className={cn(CARD, 'divide-y divide-line')}>
         {rows.map(({ label, detail, value, isChange }) => (
           <div key={label} className="px-4 py-3">
             <div className="flex justify-between gap-4"><dt className="font-semibold">{label}</dt><dd className="font-semibold">{isChange ? <Change value={value} currency={currency} /> : <Amount value={value} currency={currency} />}</dd></div>
@@ -46,6 +46,6 @@ export function EstimatePage({ onBack }: { onBack: () => void }) {
         ))}
         <div className="flex justify-between gap-4 px-4 py-3 font-semibold"><dt>Total now</dt><dd><Amount value={total} currency={currency} /></dd></div>
       </dl>
-    </SettingsStep>
+    </section>
   );
 }

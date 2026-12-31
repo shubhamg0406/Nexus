@@ -14,6 +14,7 @@ import { cn } from '../../lib/utils';
 import { HoldingDetails } from '../holdings/HoldingPanel';
 import { HouseholdPendingNote } from '../HouseholdPendingNote';
 import { DividendLine } from '../dividends/DividendLine';
+import { ChangeLine } from '../change/ChangeLine';
 import { NumbersLine } from '../checks/NumbersLine';
 import { MainButton } from '../sources/parts';
 import { Amount, CARD, Change, Choice, EVERYONE, LINK } from '../view/controls';
@@ -30,6 +31,7 @@ export interface HomeProps extends PageChoices {
   onOpenDividends: () => void;
   onOpenAverageCost?: () => void;
   onOpenNumbers?: () => void;
+  onOpenChange?: () => void;
   onOpenHoldings: (only?: { key: FilterKey; label: string }) => void;
 }
 
@@ -120,8 +122,11 @@ export function Home(props: HomeProps) {
           </div>
         )}
       </section>
-      {props.onOpenNumbers && <NumbersLine household={household} onOpen={props.onOpenNumbers} />}
-      {!isSample && <DividendLine household={household} currency={currency} onOpen={props.onOpenDividends} />}
+      <div className="mt-2 empty:hidden">
+        {props.onOpenNumbers && <NumbersLine household={household} onOpen={props.onOpenNumbers} />}
+        {props.onOpenChange && <ChangeLine household={household} currency={currency} onOpen={props.onOpenChange} />}
+        {!isSample && <DividendLine household={household} currency={currency} onOpen={props.onOpenDividends} />}
+      </div>
       {priceNote && <p role="status" className="mt-3 text-[15px] text-mute">{priceNote}</p>}
       {reminders.length > 0 && (
         <ul aria-label="Reminders" className="mt-3 grid gap-2.5 lg:grid-cols-[repeat(auto-fit,minmax(26rem,1fr))]">
@@ -136,7 +141,7 @@ export function Home(props: HomeProps) {
         </ul>
       )}
 
-      <div className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-7 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
+      <div className="mt-5 lg:mt-7 grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-7 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
         <section aria-labelledby="where-it-is">
           <h2 id="where-it-is" className={HEADING}>Where it is</h2>
           <Choice<Dimension> label="Split by" options={SPLITS} value={split} onChange={(next) => { setSplit(next); setShowAll(false); }} />

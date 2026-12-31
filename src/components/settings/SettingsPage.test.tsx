@@ -29,9 +29,10 @@ const finance = buildHouseholdFinanceBaseline({ assets: saved, members, now: 1 }
 const done = () => vi.fn(async () => {});
 let portfolio: Record<string, any>;
 
+const openSinceBought = vi.fn();
 function Page({ start }: { start?: PageName }) {
   const [page, setPage] = useState(start);
-  return <SettingsPage page={page} onPage={setPage} isDark={false} onDark={vi.fn()} onOpenDocs={vi.fn()} onStartSetupWizard={vi.fn()} />;
+  return <SettingsPage page={page} onPage={setPage} isDark={false} onDark={vi.fn()} onOpenDocs={vi.fn()} onStartSetupWizard={vi.fn()} onOpenSinceBought={openSinceBought} />;
 }
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 /** The test browser finds 7000 no multiple of 0.01, and would not send the form. */
@@ -215,10 +216,10 @@ it('saves own Alpha Vantage and Finnhub keys for prices', async () => {
   await waitFor(() => expect(portfolio.updateUserProviderOverrides).toHaveBeenCalledWith(expect.objectContaining({ enabled: true, alphaVantageApiKey: 'invented-a', finnhubApiKey: 'invented-f' })));
 });
 
-it('says what the estimate cannot know', () => {
-  render(<Page start="estimate" />);
-  expect(screen.getByText(/cannot know what you sold/)).toBeInTheDocument();
-  expect(screen.getByText('Total now')).toBeInTheDocument();
+it('keeps the way to what today’s total is made of', () => {
+  render(<Page start="advanced" />);
+  press(/^Since you bought/);
+  expect(openSinceBought).toHaveBeenCalled();
 });
 
 it('deletes the account only after the address is typed, and shows a failure', async () => {
