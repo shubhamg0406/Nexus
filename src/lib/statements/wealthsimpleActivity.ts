@@ -1,9 +1,9 @@
 import { cellReader, readCsv, readDate, toTable } from './table';
 import { readAccountKind, readCurrency, readNumber, StatementError } from './types';
-import type { Statement, StatementPayment } from './types';
+import type { AccountKind, Statement, StatementPayment, StatementTrade } from './types';
 
 /**
- * Wealthsimple's list of activity ("activities-export"), read for dividends only. Wealthsimple does not publish the
+ * Wealthsimple's list of activity ("activities-export"), read for dividends, purchases and sales. Wealthsimple does not publish the
  * columns; these are the ones other people's files have, so a missing one is reported rather than guessed.
  */
 const isHeader = (cells: string[]) => cells.includes('activity type') && cells.includes('net cash amount');
@@ -27,6 +27,10 @@ export function readWealthsimpleActivity(text: string): Statement {
   const reinvestments: Array<{ accountKey: string; symbol: string; day: string; amount: number }> = [];
   const firstDays = new Map<string, string>();
   const unread = new Map<string, number>();
+  const kinds = new Map<string, AccountKind | null>();
+  const trades: StatementTrade[] = [];
+  const hasUnits = names.has('quantity');
+  let crypto = 0;
   let last = '';
 
   for (const row of table.rows) {
@@ -46,6 +50,31 @@ export function readWealthsimpleActivity(text: string): Statement {
     }
     if (accountKey && (firstDays.get(accountKey) ?? '9') > day) firstDays.set(accountKey, day);
     if (day > last) last = day;
+    if (accountKey && !kinds.get(accountKey)) kinds.set(accountKey, readAccountKind(cell(row, 'account_type')));
+    const readTrade = () => {
+      const side = type === 'trade' ? sub : type;
+      const units = readNumber(cell(row, 'quantity'));
+      const currency = readCurrency(cell(row, 'currency'));
+      const settled = cell(row, 'settlement_date').match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+      const base = { accountKey, accountKind: readAccountKind(cell(row, 'account_type')), day, ...(settled ? { settled } : {}), symbol, name };
+      if (/^(buy|sell|drip)$/.test(side)) {
+        const [net, price, commission] = [readNumber(cell(row, 'net_cash_amount')), readNumber(cell(row, 'unit_price')), readNumber(cell(row, 'commission') || '0')];
+        const fee = Math.abs(commission ?? 0);
+        const byPrice = units && price ? Math.abs(units * price) : null;
+        const gross = net ? Math.abs(net) + (side === 'sell' ? fee : -fee) : byPrice;
+        // Two amounts that do not fit can mean two currencies in one line.
+        const fits = byPrice === null || (gross !== null && Math.abs(byPrice - gross) <= Math.max(0.05, byPrice * 0.02));
+        if (!units || !currency || commission === null || gross === null || gross <= 0 || !fits) warnings.push(`A trade of ${symbol} on ${day} ${fits ? 'could not be read' : 'has a price that does not fit its amount'}. It was left out; add it by hand.`);
+        else trades.push({ ...base, kind: side as 'buy' | 'sell' | 'drip', currency, units: Math.abs(units), amount: Math.round(gross * 1e4) / 1e4, ...(fee ? { fee } : {}) });
+      } else if (units && currency && type !== 'dividend' && sub !== 'dividend') {
+        const note = [cell(row, 'activity_type'), cell(row, 'activity_sub_type')].filter(Boolean).join(', ').slice(0, 120);
+        trades.push({ ...base, kind: /transfer|journal/.test(`${type} ${sub}`) ? 'move' : 'event', currency, units, note });
+      }
+    };
+    if (hasUnits && symbol && accountKey) {
+      if (/crypto/i.test(cell(row, 'account_type'))) crypto += /^(trade|buy|sell)$/.test(type) ? 1 : 0;
+      else readTrade();
+    }
     const amount = readNumber(cell(row, 'net_cash_amount'));
     if (sub === 'drip' || type === 'drip') {
       if (amount !== null && symbol) reinvestments.push({ accountKey, symbol, day, amount: Math.abs(amount) });
@@ -66,6 +95,8 @@ export function readWealthsimpleActivity(text: string): Statement {
     payments.push({ kind: isTax ? 'tax' : 'dividend', accountKey, accountKind: readAccountKind(cell(row, 'account_type')), day, currency, amount, ...(symbol ? { symbol } : {}), name });
   }
   if (!last) throw new StatementError('This list of activity has nothing in it.');
+  if (!hasUnits) warnings.push('This file has no column "quantity", so Nexus read no purchases or sales from it.');
+  if (crypto > 0) warnings.push(`${crypto} ${crypto === 1 ? 'trade' : 'trades'} of crypto ${crypto === 1 ? 'was' : 'were'} left out. Nexus works out no average cost for it.`);
 
   let unmatched = 0;
   for (const { accountKey, symbol, day, amount } of reinvestments) {
@@ -86,5 +117,6 @@ export function readWealthsimpleActivity(text: string): Statement {
   return {
     platform: 'Wealthsimple', platformAliases: ['wealthsimple'], asOf: null, accounts: [], hasNoHoldings: true, warnings,
     dividends: { payments, periods: [...firstDays.keys()].map((accountKey) => ({ accountKey, from, to: to > last ? to : last })), isStartUnknown: true },
+    ...(hasUnits ? { trades: { trades, periods: [...firstDays.keys()].map((accountKey) => ({ accountKey, accountKind: kinds.get(accountKey) ?? null, from, to: to > last ? to : last })) } } : {}),
   };
 }

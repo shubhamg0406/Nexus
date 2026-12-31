@@ -4,6 +4,7 @@ import { CHECKLIST_STORAGE_KEY } from './checklistTypes';
 import { readDays } from './dailyTotals';
 import type { DailyTotal } from './dailyTotals';
 import type { Dividend, DividendPeriod } from './dividends';
+import type { TaxPool, Trade, TradePeriod } from './trades';
 import type { HouseholdFinanceState } from './householdFinance';
 
 export const NEXUS_EXPORT_VERSION = 1;
@@ -31,6 +32,9 @@ export interface ExportedPortfolio {
   dailyTotals?: DailyTotal[];
   dividends?: Dividend[];
   dividendPeriods?: DividendPeriod[];
+  trades?: Trade[];
+  tradePeriods?: TradePeriod[];
+  taxPools?: TaxPool[];
 }
 
 export interface NexusExportData {
@@ -233,6 +237,9 @@ export interface ExportDataParams {
   dailyTotals?: DailyTotal[];
   dividends?: Dividend[];
   dividendPeriods?: DividendPeriod[];
+  trades?: Trade[];
+  tradePeriods?: TradePeriod[];
+  taxPools?: TaxPool[];
   connectedAccounts?: {
     upstox?: {
       status: string;
@@ -278,6 +285,9 @@ export function buildExportPayload(params: ExportDataParams): NexusExportData {
         dailyTotals: params.dailyTotals?.length ? params.dailyTotals : undefined,
         dividends: params.dividends?.length ? params.dividends : undefined,
         dividendPeriods: params.dividendPeriods?.length ? params.dividendPeriods : undefined,
+        trades: params.trades?.length ? params.trades : undefined,
+        tradePeriods: params.tradePeriods?.length ? params.tradePeriods : undefined,
+        taxPools: params.taxPools?.length ? params.taxPools : undefined,
       },
     ],
     connectedAccounts: connectedAccounts.length > 0 ? connectedAccounts : undefined,

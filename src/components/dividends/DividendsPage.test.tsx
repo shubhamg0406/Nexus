@@ -203,7 +203,7 @@ describe('a file in Update', () => {
 
   it('says when a report has no dividends, and adds none', () => {
     preview(flexReport({ hasSection: false }));
-    expect(screen.getByText('This file has no dividends in it.')).toBeInTheDocument();
+    expect(screen.getByText('This file has no dividends and no purchases or sales in it.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Mark as up to date' })).toBeInTheDocument();
   });
 
@@ -238,7 +238,7 @@ describe('a file in Update', () => {
     expect(screen.getByText(/one day early/)).toBeInTheDocument();
     expect(document.body).toHaveTextContent('6 payments, not one of your holdings now, 1 of them reinvested');
     fireEvent.change(screen.getByLabelText(/First day you chose/), { target: { value: '2025-01-01' } });
-    press('Apply 8 changes');
+    press('Apply 9 changes');
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(latest.assets).toEqual(start.assets);
     expect(latest.sources ?? []).toEqual([]);

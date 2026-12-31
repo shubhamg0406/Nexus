@@ -145,6 +145,8 @@ function toAsset(holding: StatementHolding, account: StatementAccount, statement
     country,
     assetClass: sibling ?? (account.kind && account.kind !== 'NON_REGISTERED' ? account.kind : holding.kind === 'cash' ? 'Cash' : country === 'India' ? 'Equity' : 'Stocks'),
     holdingPlatform: siblings.find((asset) => asset.holdingPlatform)?.holdingPlatform ?? statement.platform,
+    // A registered account is in the type above.
+    ...(account.kind === 'NON_REGISTERED' ? { accountType: 'Non-registered' } : {}),
     statementIds: getStatementIds(holding),
     lastUpdated: now,
   };

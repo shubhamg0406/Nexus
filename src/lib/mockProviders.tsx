@@ -21,6 +21,7 @@ import { getScene } from './mockScenes';
 import { SampleModeProvider } from './samplePortfolio';
 import { restoreBackup } from './backup';
 import { dividendRoom } from './dividends';
+import { tradeRoom } from './trades';
 import { settleEditedCost } from './holdingsUpdate';
 import { applyHoldingsUpdate, saveSource, undoHoldingsUpdate } from './sources';
 
@@ -250,6 +251,10 @@ export function MockApp() {
     dividends: portfolio.dividends ?? [],
     dividendPeriods: portfolio.dividendPeriods ?? [],
     dividendRoom: dividendRoom(portfolio),
+    trades: portfolio.trades ?? [],
+    tradePeriods: portfolio.tradePeriods ?? [],
+    taxPools: portfolio.taxPools ?? [],
+    tradeRoom: tradeRoom(portfolio),
     holdingsUpdates: portfolio.holdingsUpdates ?? [],
     saveSource: async (record) => { setPortfolio((prev) => saveSource(prev, record)); },
     applyHoldingsUpdate: async (input) => {
@@ -297,7 +302,7 @@ export function MockApp() {
       setPortfolio((prev) => ({ ...prev, assetClasses: prev.assetClasses.filter((c) => c.id !== id) }));
     },
     clearAllAssets: async (withHistory = false) => {
-      setPortfolio((prev) => ({ ...prev, assets: [], ...(withHistory ? { dailyTotals: [], dividends: [], dividendPeriods: [] } : {}) }));
+      setPortfolio((prev) => ({ ...prev, assets: [], ...(withHistory ? { dailyTotals: [], dividends: [], dividendPeriods: [], trades: [], tradePeriods: [], taxPools: [] } : {}) }));
     },
     clearAllAssetClasses: async () => {
       setPortfolio((prev) => ({ ...prev, assetClasses: [] }));

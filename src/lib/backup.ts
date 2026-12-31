@@ -7,6 +7,7 @@ import type { ImportMode, NexusExportData } from './dataPortability';
 import { isSame } from './holdingsUpdate';
 import type { UpdateUndo } from './holdingsUpdate';
 import { applyDividends, hasDividendChange, missingDividends, readPeriods } from './dividends';
+import { applyTrades, hasTradeChange, keepYoungUndo, missingTrades } from './trades';
 import { normalizeHouseholdFinance } from './householdFinance';
 import { BACKUP_ID, fitRestorePoints, listRestorePoints, MAX_SAVED_BYTES, savedSize, UndoTooLargeError } from './sources';
 import type { HoldingsUndo, RestoredSettings, RestorePoint } from './sources';
@@ -122,16 +123,19 @@ export function restoreBackup(portfolio: PortfolioDocument, { data, mode, expect
   // The same goes for dividends, whichever way the copy is brought back.
   const copied = { add: missingDividends(portfolio.dividends, data.portfolios[0].dividends), periods: readPeriods(data.portfolios[0].dividendPeriods) };
   const paid = hasDividendChange(copied) ? applyDividends(portfolio, copied) : null;
-  const summary = [[counts.added, 'added'], [counts.changed, 'changed'], [counts.removed, 'removed'], [paid?.added.length ?? 0, paid?.added.length === 1 ? 'dividend added' : 'dividends added']].filter(([size]) => size).map(([size, word]) => `${size} ${word}`).join(', ') || 'Settings only';
+  const copiedTrades = missingTrades(portfolio, data.portfolios[0]);
+  const traded = hasTradeChange(copiedTrades) ? applyTrades(paid?.portfolio ?? portfolio, copiedTrades, now) : null;
+  const summary = [[counts.added, 'added'], [counts.changed, 'changed'], [counts.removed, 'removed'], [paid?.added.length ?? 0, paid?.added.length === 1 ? 'dividend added' : 'dividends added'], [traded?.added.length ?? 0, traded?.added.length === 1 ? 'trade added' : 'trades added']].filter(([size]) => size).map(([size, word]) => `${size} ${word}`).join(', ') || 'Settings only';
   const undo: HoldingsUndo = {
     holdings: { appliedAt: now, steps: trimSteps(steps), isWhole: true }, updateId: crypto.randomUUID(), previousSource: null,
     source: { platformId: BACKUP_ID, platformName: 'Backup', owner: '', method: 'file' },
-    settings: { before, after }, ...(addedDays.length ? { addedDays: addedDays.map(({ day }) => day) } : {}), ...paid?.undo,
+    settings: { before, after }, ...(addedDays.length ? { addedDays: addedDays.map(({ day }) => day) } : {}), ...paid?.undo, ...traded?.undo,
   };
   const point: RestorePoint = { at: now, summary, undo };
-  const next: PortfolioDocument = { ...portfolio, ...(paid ? { dividends: paid.portfolio.dividends, dividendPeriods: paid.portfolio.dividendPeriods } : {}), ...after, assets, ...(addedDays.length ? { dailyTotals: [...addedDays, ...days] } : {}) };
+  const next: PortfolioDocument = { ...portfolio, ...(paid ? { dividends: paid.portfolio.dividends, dividendPeriods: paid.portfolio.dividendPeriods } : {}), ...(traded ? { trades: traded.portfolio.trades, tradePeriods: traded.portfolio.tradePeriods, taxPools: traded.portfolio.taxPools } : {}), ...after, assets, ...(addedDays.length ? { dailyTotals: [...addedDays, ...days] } : {}) };
   const fitted = fitRestorePoints({ ...next, restorePoints: [...listRestorePoints(portfolio.restorePoints, now), point] });
   if (!fitted.restorePoints!.includes(point) && !withoutUndo) throw new UndoTooLargeError();
+  if (traded?.added.length) keepYoungUndo(portfolio.restorePoints, fitted.restorePoints, now);
   if (savedSize(fitted) > MAX_SAVED_BYTES) throw new Error('This is more than one portfolio can hold. Nothing was changed.');
   return { portfolio: fitted, undo };
 }

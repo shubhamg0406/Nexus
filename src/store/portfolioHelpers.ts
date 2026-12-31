@@ -1,4 +1,5 @@
 import type { Dividend, DividendPeriod } from '../lib/dividends';
+import type { TaxPool, Trade, TradePeriod } from '../lib/trades';
 import type { DailyTotal } from '../lib/dailyTotals';
 import { DEFAULT_PRICE_PROVIDER_SETTINGS } from '../lib/api';
 import type { Asset, AssetClassDef } from './db';
@@ -108,6 +109,10 @@ export interface PortfolioDocument {
   /** Oldest first. */
   dividends?: Dividend[];
   dividendPeriods?: DividendPeriod[];
+  /** Purchases and sales, the days the files cover, and what somebody said about a security. Only for the average cost for tax. */
+  trades?: Trade[];
+  tradePeriods?: TradePeriod[];
+  taxPools?: TaxPool[];
   priceProviderSettings: typeof DEFAULT_PRICE_PROVIDER_SETTINGS;
   updatedAt?: unknown;
 }
@@ -237,6 +242,9 @@ export function normalizePortfolio(data: Partial<PortfolioDocument>): PortfolioD
     ...(Array.isArray(data.dailyTotals) ? { dailyTotals: data.dailyTotals } : {}),
     ...(Array.isArray(data.dividends) ? { dividends: data.dividends } : {}),
     ...(Array.isArray(data.dividendPeriods) ? { dividendPeriods: data.dividendPeriods } : {}),
+    ...(Array.isArray(data.trades) ? { trades: data.trades } : {}),
+    ...(Array.isArray(data.tradePeriods) ? { tradePeriods: data.tradePeriods } : {}),
+    ...(Array.isArray(data.taxPools) ? { taxPools: data.taxPools } : {}),
     priceProviderSettings: {
       ...DEFAULT_PRICE_PROVIDER_SETTINGS,
       ...(data.priceProviderSettings || {}),

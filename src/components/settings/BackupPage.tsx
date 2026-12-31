@@ -4,6 +4,7 @@ import type { FoundBackup } from '../../lib/backup';
 import { buildExportPayload, downloadExportFile, getImportPreview } from '../../lib/dataPortability';
 import type { ImportMode } from '../../lib/dataPortability';
 import { missingDividends } from '../../lib/dividends';
+import { missingTrades } from '../../lib/trades';
 import { loadFromDrive, saveToDrive } from '../../lib/driveBackup';
 import { downloadCsv, exportList } from '../../lib/holdingsCsv';
 import type { ListCountry } from '../../lib/holdingsCsv';
@@ -18,14 +19,14 @@ const count = (size: number, one: string, many = `${one}s`) => `${size} ${size =
 const nameDay = (day: string) => new Date(day).toLocaleDateString('en-CA', { month: 'long', day: 'numeric', year: 'numeric' });
 
 export function BackupPage({ onBack }: { onBack: () => void }) {
-  const { assets, savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, dailyTotals, dividends = [], dividendPeriods = [], portfolios, activePortfolioId, clearAllAssets } = usePortfolio();
+  const { assets, savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, dailyTotals, dividends = [], dividendPeriods = [], trades = [], tradePeriods = [], taxPools = [], portfolios, activePortfolioId, clearAllAssets } = usePortfolio();
   const { isBusy, run, setNote, message } = useSaving();
   const [found, setFound] = useState<Found | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const hasDrive = Boolean(getGoogleClientId());
   useEffect(() => { if (hasDrive) void preloadGoogleSignIn().catch(() => undefined); }, [hasDrive]);
   // Never the connected holdings: they come back by themselves, and would count twice.
-  const copy = () => buildExportPayload({ portfolioName: portfolios.find(({ id }) => id === activePortfolioId)?.name, assets: withoutConnected(savedAssets), assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, dailyTotals, dividends, dividendPeriods });
+  const copy = () => buildExportPayload({ portfolioName: portfolios.find(({ id }) => id === activePortfolioId)?.name, assets: withoutConnected(savedAssets), assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, dailyTotals, dividends, dividendPeriods, trades, tradePeriods, taxPools });
   const open = (raw: unknown, savedAt?: string, onOlder?: () => void) => {
     const backup = readBackup(raw);
     setFound({ ...backup, savedAt: backup.data.exportedAt || savedAt, onOlder });
@@ -49,7 +50,7 @@ export function BackupPage({ onBack }: { onBack: () => void }) {
   return (
     <SettingsStep title="Backup" onBack={onBack}>
       {message}
-      <Part title="A copy on this device" detail="Everything you entered: holdings, notes, contribution room, dividends and saved daily totals. It shows what you own, so keep it somewhere safe.">
+      <Part title="A copy on this device" detail="Everything you entered: holdings, notes, contribution room, dividends, purchases and sales, and saved daily totals. It shows what you own, so keep it somewhere safe.">
         <MainButton disabled={isEmpty} onClick={() => void run(async () => downloadExportFile(copy()), 'The copy is in your downloads.')}>Save a copy</MainButton>
         <PlainButton disabled={isBusy} onClick={() => file.current?.click()}>Bring back a copy</PlainButton>
         <input
@@ -92,8 +93,9 @@ function Part({ title, detail, children }: { title: string; detail: string; chil
 interface Found extends FoundBackup { savedAt?: string; /** From Google Drive, where an older one is kept too. */ onOlder?: () => void }
 
 function RestoreStep({ data, isOld, leftOut, savedAt, onOlder, onBack, onDone }: Found & { key?: React.Key; onBack: () => void; onDone: (text: string) => void }) {
-  const { savedAssets, restoreBackup, dividends = [] } = usePortfolio();
+  const { savedAssets, restoreBackup, dividends = [], trades = [], tradePeriods = [], taxPools = [] } = usePortfolio();
   const newDividends = missingDividends(dividends, data.portfolios[0].dividends).length;
+  const newTrades = missingTrades({ trades, tradePeriods, taxPools }, data.portfolios[0]).add!.length;
   const { isBusy, run, message } = useSaving();
   const [mode, setMode] = useState<ImportMode>('merge');
   const [isTooLarge, setIsTooLarge] = useState(false);
@@ -102,7 +104,7 @@ function RestoreStep({ data, isOld, leftOut, savedAt, onOlder, onBack, onDone }:
   const expected = countChanges(savedAssets, data, mode);
   const { added, changed, removed } = expected;
 
-  const toAdd = [(added > 0 || newDividends === 0) && count(added, 'holding'), newDividends > 0 && count(newDividends, 'dividend')].filter(Boolean).join(' and ');
+  const toAdd = [(added > 0 || newDividends + newTrades === 0) && count(added, 'holding'), newDividends > 0 && count(newDividends, 'dividend'), newTrades > 0 && count(newTrades, 'purchase or sale', 'purchases and sales')].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' and $1');
 
   const bringBack = (withoutUndo = false) => void run(async () => {
     try {
@@ -112,7 +114,7 @@ function RestoreStep({ data, isOld, leftOut, savedAt, onOlder, onBack, onDone }:
       throw failure;
     }
     if (data.preferences?.checklist) try { window.localStorage.setItem('nexus-checklist-state', JSON.stringify(data.preferences.checklist)); } catch { /* The checklist starts again. */ }
-    onDone(`Done: ${added} added, ${changed} changed, ${removed} removed${newDividends > 0 ? `, ${count(newDividends, 'dividend')} added` : ''}.${withoutUndo ? '' : ` You can undo this for ${RESTORE_DAYS} days in Update, under Recent updates.`}`);
+    onDone(`Done: ${added} added, ${changed} changed, ${removed} removed${newDividends > 0 ? `, ${count(newDividends, 'dividend')} added` : ''}${newTrades > 0 ? `, ${count(newTrades, 'purchase or sale', 'purchases and sales')} added` : ''}.${withoutUndo ? '' : ` You can undo this for ${RESTORE_DAYS} days in Update, under Recent updates.`}`);
   });
 
   return (
@@ -126,7 +128,7 @@ function RestoreStep({ data, isOld, leftOut, savedAt, onOlder, onBack, onDone }:
       </details>
       <Answers label="What to do with it" options={[{ value: 'merge', label: 'Add what is missing here' }, { value: 'replace', label: 'Replace everything here' }]} value={mode} onChange={(next) => { setMode(next); setIsTooLarge(false); }} />
       <dl aria-label="What will change" className="divide-y divide-line rounded-box border border-line bg-card">
-        {([['Added', added], ['Changed', changed], ['Removed', removed], ...(newDividends > 0 ? [['Dividends added', newDividends] as const] : [])] as const).map(([word, amount]) => <div key={word} className="flex justify-between px-4 py-2.5"><dt>{word}</dt><dd className="font-semibold">{amount}</dd></div>)}
+        {([['Added', added], ['Changed', changed], ['Removed', removed], ...(newDividends > 0 ? [['Dividends added', newDividends] as const] : []), ...(newTrades > 0 ? [['Purchases and sales added', newTrades] as const] : [])] as const).map(([word, amount]) => <div key={word} className="flex justify-between px-4 py-2.5"><dt>{word}</dt><dd className="font-semibold">{amount}</dd></div>)}
       </dl>
       {isTooLarge ? (
         <AskFirst
@@ -135,9 +137,9 @@ function RestoreStep({ data, isOld, leftOut, savedAt, onOlder, onBack, onDone }:
         />
       ) : (
         <AskFirst
-          key={mode} button={mode === 'merge' ? `Add ${toAdd}` : 'Replace everything'} disabled={isBusy || (mode === 'merge' && added === 0 && newDividends === 0)} onYes={() => bringBack()}
+          key={mode} button={mode === 'merge' ? `Add ${toAdd}` : 'Replace everything'} disabled={isBusy || (mode === 'merge' && added === 0 && newDividends + newTrades === 0)} onYes={() => bringBack()}
           question={mode === 'merge' ? `Add ${toAdd} to what you have?` : `Replace your ${count(savedAssets.length, 'holding')} with the ${size} in this copy?`} yes={mode === 'merge' ? 'Yes, add' : 'Yes, replace'}
-          detail={`${mode === 'merge' ? 'What you have now stays as it is.' : 'Asset types, currencies and contribution room come from the copy too, if it has them. Daily totals and dividends saved here stay.'} You can undo this for ${RESTORE_DAYS} days.`}
+          detail={`${mode === 'merge' ? 'What you have now stays as it is.' : 'Asset types, currencies and contribution room come from the copy too, if it has them. Daily totals, dividends, purchases and sales saved here stay.'} You can undo this for ${RESTORE_DAYS} days.`}
         />
       )}
       {onOlder && <PlainButton disabled={isBusy} onClick={onOlder}>Look at the older copy in Drive</PlainButton>}

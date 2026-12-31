@@ -125,6 +125,14 @@ export async function fetchDayRates(from: string, to: string): Promise<Map<strin
   return new Map(Object.entries(rates ?? {}).flatMap(([day, { CAD, INR }]) => (CAD && INR && CAD > 0 && INR > 0 ? [[day, { CAD, INR }] as const] : [])));
 }
 
+/** The Bank of Canada's rate for one US dollar, for every day it set one in between. Only the two days are sent. */
+export async function fetchBankRates(from: string, to: string): Promise<Map<string, number>> {
+  const response = await fetch(`https://www.bankofcanada.ca/valet/observations/FXUSDCAD/json?start_date=${encodeURIComponent(from)}&end_date=${encodeURIComponent(to)}`, { signal: AbortSignal.timeout(15_000) });
+  if (!response.ok) throw new Error('The Bank of Canada gives no exchange rates right now.');
+  const { observations = [] } = await response.json() as { observations?: Array<{ d?: string; FXUSDCAD?: { v?: string } }> };
+  return new Map(observations.flatMap(({ d, FXUSDCAD }) => (d && Number(FXUSDCAD?.v) > 0 ? [[d, Number(FXUSDCAD!.v)] as const] : [])));
+}
+
 export async function searchMutualFunds(query: string) {
   void query;
   return [];

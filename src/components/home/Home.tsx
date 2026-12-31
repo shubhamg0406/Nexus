@@ -27,6 +27,7 @@ export interface HomeProps extends PageChoices {
   onOpenUpdate: () => void;
   onManageLimits: () => void;
   onOpenDividends: () => void;
+  onOpenAverageCost?: () => void;
   onOpenHoldings: (only?: { key: FilterKey; label: string }) => void;
 }
 
@@ -169,7 +170,7 @@ export function Home(props: HomeProps) {
           {!isSample && membersWaitingToJoin.length > 0 && <div className="mt-4"><HouseholdPendingNote emails={membersWaitingToJoin} /></div>}
         </div>
       </div>
-      <HoldingDetails openKey={openKey} onKey={setOpenKey} household={household} holdings={counted} total={totals.assets} currency={currency} onEdit={props.onEditAsset} onOpenUpdate={onOpenUpdate} />
+      <HoldingDetails openKey={openKey} onKey={setOpenKey} household={household} holdings={counted} total={totals.assets} currency={currency} onEdit={props.onEditAsset} onOpenUpdate={onOpenUpdate} onOpenAverageCost={props.onOpenAverageCost} />
     </div>
   );
 }
