@@ -26,7 +26,6 @@ You get:
 - Your own server environment variables.
 - Your own deployment target, such as Vercel, Railway, Fly.io, or another Node.js host.
 - Control over backups, retention, parser services, logs, and provider keys.
-- The option to run companion services such as the CAS parser yourself.
 
 Self-hosting is best when you want maximum control and are comfortable owning deployment work.
 
@@ -55,7 +54,6 @@ Usually needed for hosted users:
 - AI API key if you want AI features and no hosted-managed AI key is available.
 - Google Drive OAuth client ID for Drive sync/export.
 - Broker developer credentials for connected account flows such as Upstox.
-- CAS parser service URL or key, only for the older server route that no screen uses.
 
 Usually needed for self-hosters:
 
@@ -64,7 +62,6 @@ Usually needed for self-hosters:
 - `APP_BASE_URL` matching your deployed origin.
 - Provider API keys for optional integrations.
 - Encryption and OAuth state secrets.
-- Optional CAS parser service.
 
 See [Provider Guides](provider-guides.md) for practical setup notes.
 
@@ -81,7 +78,7 @@ Choose **self-hosted** if:
 
 - You want full control over where portfolio data and logs live.
 - You want to manage your own Firebase project.
-- You want to run your own CAS parser or keep provider traffic under your own deployment.
+- You want to keep provider traffic under your own deployment.
 - You are comfortable maintaining env vars, secrets, deployments, and updates.
 
 Choose **local development** if:

@@ -177,7 +177,7 @@ export function buildInput(
   const adminConfigured = status?.features.firebaseAdmin ?? false;
   const firebaseConfigured = status?.firebase.configured ?? false;
   const priceProviderConfigured = status ? anyPriceProviderConfigured(status) : false;
-  const importSetupDone = upstoxConnected || splitwiseConnected || (status?.casParser.configured ?? false);
+  const importSetupDone = upstoxConnected || splitwiseConnected;
   const docsReviewed = readDocsReviewedFromStorage();
   const workspaceChosen = checkWorkspaceChosen(userUid);
 

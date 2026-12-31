@@ -41,7 +41,6 @@ const VERIFY_KEYS: Record<string, string> = {
   'price-refresh': 'price-provider',
   upstox: 'upstox',
   splitwise: 'splitwise',
-  'cas-parser': 'cas-parser',
   'screenshot-import': 'ai-provider',
   'ai-assistant': 'ai-provider',
   'logo-provider': 'logo-provider',
@@ -54,7 +53,6 @@ const VERIFY_LABELS: Record<string, string> = {
   'price-provider': 'Prices',
   'ai-provider': 'Reading screenshots',
   'logo-provider': 'Logos',
-  'cas-parser': 'Indian statements',
   upstox: 'Upstox',
   splitwise: 'Splitwise',
 };
@@ -171,28 +169,6 @@ const FEATURE_DETAILS: Record<string, FeatureDetail> = {
     needsRestart: true,
     docsPath: 'docs/capability-cost-posture.md',
     verificationHint: 'Verifies that Splitwise OAuth credentials, encryption key, and state secret are configured. A real connection requires user OAuth authorization.',
-  },
-  'cas-parser': {
-    summary: 'Parse CAS (Consolidated Account Statement) PDFs to import India mutual fund holdings.',
-    importance: 'Optional',
-    envSnippets: [
-      {
-        vars: ['CAS_PARSER_SERVICE_URL'],
-        template: 'CAS_PARSER_SERVICE_URL="http://localhost:8000"',
-      },
-      {
-        vars: ['CAS_PARSER_API_KEY', 'CAS_PARSER_ALLOW_EXTERNAL_FALLBACK'],
-      },
-    ],
-    instructions: [
-      'Option A: Self-host the parser service (docker) — run services/casparser-service/.',
-      'Set CAS_PARSER_SERVICE_URL to your self-hosted endpoint (default: http://localhost:8000).',
-      'Option B: Use casparser.in cloud API — set CAS_PARSER_API_KEY and CAS_PARSER_ALLOW_EXTERNAL_FALLBACK=true.',
-      'The cloud API is a paid third-party service.',
-    ],
-    needsRestart: true,
-    docsPath: 'docs/capability-cost-posture.md',
-    verificationHint: 'Verifies that a CAS parser URL or an external fallback API key is configured. No paid API call is made during verification.',
   },
   'screenshot-import': {
     summary: 'Upload screenshots of holdings for AI-powered OCR extraction.',
@@ -317,18 +293,6 @@ function buildItems(data: SetupStatusResponse): HealthItem[] {
       status: splitwiseStatus(data),
       importance: 'optional',
       hint: splitwiseHint(data),
-      docRef: 'docs/capability-cost-posture.md',
-    },
-    {
-      key: 'cas-parser',
-      label: 'Indian statements',
-      status: toStatus(data.features.casParser),
-      importance: 'optional',
-      hint: data.features.casParser
-        ? data.casParser.hasServiceUrl
-          ? 'Self-hosted parser configured'
-          : 'External fallback enabled (casparser.in)'
-        : 'Set CAS_PARSER_SERVICE_URL or CAS_PARSER_API_KEY + ALLOW_EXTERNAL_FALLBACK',
       docRef: 'docs/capability-cost-posture.md',
     },
     {

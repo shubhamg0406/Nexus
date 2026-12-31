@@ -36,12 +36,6 @@ export type AiCapabilities = {
   userCredentialsSupported: boolean;
 };
 
-export type CasParserCapabilities = {
-  configured: boolean;
-  hasServiceUrl: boolean;
-  allowsExternalFallback: boolean;
-};
-
 export type LogoCapabilities = {
   serverKey: EnvCheck;
   clientKey: EnvCheck;
@@ -64,7 +58,6 @@ export type FeatureFlags = {
   firebaseAdmin: boolean;
   upstoxConnectedAccounts: boolean;
   splitwise: boolean;
-  casParser: boolean;
   screenshotImport: boolean;
   googleDriveSync: boolean;
   aiAssistant: boolean;
@@ -84,7 +77,6 @@ export type SetupStatusResponse = {
   pricing: PricingCapabilities;
   integrations: IntegrationCapabilities;
   ai: AiCapabilities;
-  casParser: CasParserCapabilities;
   logoProvider: LogoCapabilities;
   googleDrive: GoogleDriveCapabilities;
   connectedAccounts: EncryptionCapabilities;
@@ -123,7 +115,6 @@ export const VERIFIABLE_CAPABILITIES = [
   'price-provider',
   'ai-provider',
   'logo-provider',
-  'cas-parser',
   'upstox',
   'splitwise',
 ] as const;

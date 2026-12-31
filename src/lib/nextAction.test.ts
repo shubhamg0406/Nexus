@@ -11,12 +11,11 @@ function emptyStatus(): SetupStatusResponse {
     pricing: { massive: { configured: false, present: false }, alphaVantage: { configured: false, present: false }, finnhub: { configured: false, present: false }, upstoxSystem: { configured: false, present: false } },
     integrations: { upstox: { clientConfigured: false, encryptionConfigured: false, stateSecretConfigured: false, redirectConfigured: false }, splitwise: { clientConfigured: false, encryptionConfigured: false, stateSecretConfigured: false, redirectConfigured: false } },
     ai: { serverKey: { configured: false, present: false }, userCredentialsSupported: false },
-    casParser: { configured: false, hasServiceUrl: false, allowsExternalFallback: false },
     logoProvider: { serverKey: { configured: false, present: false }, clientKey: { configured: false, present: false } },
     googleDrive: { clientId: { configured: false, present: false } },
     connectedAccounts: { encryptionConfigured: false, stateSecretConfigured: false },
     integrationTokens: { encryptionConfigured: false },
-    features: { manualAssets: true, dashboard: true, priceRefresh: true, firebaseAuth: false, firebaseAdmin: false, upstoxConnectedAccounts: false, splitwise: false, casParser: false, screenshotImport: false, googleDriveSync: false, aiAssistant: false, logoProvider: false },
+    features: { manualAssets: true, dashboard: true, priceRefresh: true, firebaseAuth: false, firebaseAdmin: false, upstoxConnectedAccounts: false, splitwise: false, screenshotImport: false, googleDriveSync: false, aiAssistant: false, logoProvider: false },
   };
 }
 
@@ -192,13 +191,6 @@ describe('buildInput', () => {
 
   it('marks import as done when splitwise is connected', () => {
     const input = buildInput(null, 0, false, true, false);
-    expect(input.importSetupDone).toBe(true);
-  });
-
-  it('marks import as done when CAS parser is configured', () => {
-    const status = emptyStatus();
-    status.casParser.configured = true;
-    const input = buildInput(status, 0, false, false, false);
     expect(input.importSetupDone).toBe(true);
   });
 

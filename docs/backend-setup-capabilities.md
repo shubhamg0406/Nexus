@@ -30,7 +30,6 @@ type SetupCapabilitiesOutput = {
   pricing: PricingCapabilities;
   integrations: IntegrationCapabilities;
   ai: AiCapabilities;
-  casParser: CasParserCapabilities;
   logoProvider: LogoCapabilities;
   googleDrive: GoogleDriveCapabilities;
   connectedAccounts: EncryptionCapabilities;
@@ -44,7 +43,7 @@ See [setup-diagnostics.md](setup-diagnostics.md) for the full type definitions.
 
 ### `env` (server-side, `process.env`)
 
-Reads all `FIREBASE_ADMIN_*`, `MASSIVE_API_KEY`, `ALPHA_VANTAGE_API_KEY`, `UPSTOX_*`, `SPLITWISE_*`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `CAS_PARSER_*`, `LOGO_DEV_SECRET_KEY`, `CONNECTED_ACCOUNTS_*`, `INTEGRATION_TOKEN_ENCRYPTION_KEY`, `APP_BASE_URL`, `NODE_ENV`.
+Reads all `FIREBASE_ADMIN_*`, `MASSIVE_API_KEY`, `ALPHA_VANTAGE_API_KEY`, `UPSTOX_*`, `SPLITWISE_*`, `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `LOGO_DEV_SECRET_KEY`, `CONNECTED_ACCOUNTS_*`, `INTEGRATION_TOKEN_ENCRYPTION_KEY`, `APP_BASE_URL`, `NODE_ENV`.
 
 ### `publicEnv` (client-side, `import.meta.env`)
 
@@ -77,7 +76,6 @@ Each `features.*` boolean applies the following logic:
 | `firebaseAdmin` | All 3 `FIREBASE_ADMIN_*` vars present |
 | `upstoxConnectedAccounts` | Firebase Admin + `UPSTOX_CLIENT_ID` + `UPSTOX_CLIENT_SECRET` + `UPSTOX_REDIRECT_URI` + encryption key + state secret |
 | `splitwise` | Firebase Admin + `SPLITWISE_CLIENT_ID` + `SPLITWISE_CLIENT_SECRET` + state secret + encryption key + redirect URI |
-| `casParser` | `CAS_PARSER_SERVICE_URL` or (`CAS_PARSER_API_KEY` + `CAS_PARSER_ALLOW_EXTERNAL_FALLBACK`) |
 | `screenshotImport` | Firebase Admin + AI available (server key or user credentials store writable) |
 | `googleDriveSync` | `VITE_GOOGLE_CLIENT_ID` present |
 | `aiAssistant` | Firebase Admin + (`GEMINI_API_KEY` or `GOOGLE_API_KEY` present; OR encrypted user credentials are supported) |
@@ -139,7 +137,7 @@ getSetupCapabilities({
   mode: 'self-hosted',
 })
 // => features: { manualAssets: true, dashboard: true, priceRefresh: true, firebaseAuth: true,
-//     upstoxConnectedAccounts: true, splitwise: true, casParser: false,
+//     upstoxConnectedAccounts: true, splitwise: true,
 //     screenshotImport: true, googleDriveSync: true, aiAssistant: true, logoProvider: true }
 ```
 
@@ -185,7 +183,6 @@ const checklist = [
   { label: 'Price Refresh', ok: status.features.priceRefresh },
   { label: 'Upstox', ok: status.features.upstoxConnectedAccounts },
   { label: 'Splitwise', ok: status.features.splitwise },
-  { label: 'CAS Parser', ok: status.features.casParser },
   { label: 'AI Assistant', ok: status.features.aiAssistant },
   { label: 'Google Drive', ok: status.features.googleDriveSync },
   { label: 'Logos', ok: status.features.logoProvider },

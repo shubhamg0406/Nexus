@@ -6,7 +6,6 @@ import { createPublicMarketRouter } from './http/publicMarketRoutes.js';
 import { UserFacingError } from './http/userFacingError.js';
 import { rateLimit } from './http/rateLimit.js';
 import { createSharedIntegrationsRouter } from './integrations/sharedRoutes.js';
-import { createCasRouter } from './providers/cas/casRoutes.js';
 import { createScreenshotRouter } from './providers/screenshot/screenshotRoutes.js';
 import { createUpstoxRouter } from './providers/upstox/upstoxRoutes.js';
 import { createIbkrRouter } from './providers/ibkr/ibkrRoutes.js';
@@ -56,7 +55,7 @@ export function createApiApp() {
   app.use('/api/instruments', rateLimit({ max: 60, windowMs: MINUTE }));
   app.use(['/api/ai', '/api/user/ai-credentials/test'], rateLimit({ max: 20, windowMs: MINUTE }));
   app.use(
-    ['/api/connections/screenshot', '/api/import', '/api/connections/cas', '/api/cas'],
+    ['/api/connections/screenshot', '/api/import'],
     rateLimit({ max: 20, windowMs: 10 * MINUTE }),
   );
   app.use(
@@ -87,7 +86,6 @@ export function createApiApp() {
   app.use(['/api/connections/upstox', '/api/upstox'], createUpstoxRouter());
   app.use('/api/connections/ibkr', createIbkrRouter());
   app.use(['/api/connections/screenshot', '/api/import'], createScreenshotRouter());
-  app.use(['/api/connections/cas', '/api/cas'], createCasRouter());
   app.use('/api/ai', createAiRouter());
   app.use('/api/user/ai-credentials', createAiCredentialsRouter());
   app.use('/api/user/workspace-ownership', createWorkspaceOwnershipRouter());

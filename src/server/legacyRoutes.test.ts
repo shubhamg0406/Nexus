@@ -33,8 +33,6 @@ const OLD_ROUTES = [
   ]),
   ...at('/api/connections/screenshot', [['post', '/import']]),
   ...at('/api/import', [['post', '/import']]),
-  ...at('/api/connections/cas', [['post', '/import']]),
-  ...at('/api/cas', [['post', '/import']]),
   ...at('/api/ai', [['post', '/chat']]),
   ...at('/api/user/account', [['delete', '']]),
   ...at('/api/user/ai-credentials', [['get', ''], ['put', ''], ['delete', ''], ['post', '/test']]),

@@ -20,7 +20,6 @@ function importModule(name: string) {
   switch (name) {
     case 'aiChat': return import('./aiChat');
     case 'aiCredentialsApi': return import('./aiCredentialsApi');
-    case 'casImportApi': return import('./casImportApi');
     case 'connectedAccountsApi': return import('./connectedAccountsApi');
     case 'screenshotImport': return import('./screenshotImport');
     case 'sharedIntegrationsApi': return import('./sharedIntegrationsApi');
@@ -35,7 +34,6 @@ describe.each([
   ['aiCredentialsApi', 'saveAiCredentials'],
   ['aiCredentialsApi', 'deleteAiCredentials'],
   ['aiCredentialsApi', 'testAiCredentials'],
-  ['casImportApi', 'importCasPdf'],
   ['connectedAccountsApi', 'startUpstoxConnectFlow'],
   ['connectedAccountsApi', 'getUpstoxConnectionStatus'],
   ['connectedAccountsApi', 'getUpstoxHoldings'],

@@ -32,7 +32,6 @@ const SECTIONS: Array<{ title: string; items: string[] }> = [
       'If you connect Google for prices: Google receives ticker symbols and currency pairs in a sheet in your own Drive, never quantities, values or names. The sign-in lasts about an hour, stays in your browser and is not saved. The prices stay in your browser too.',
       'The AI provider you choose receives your question with a summary of your portfolio, or the screenshot you upload. This happens only when you use those features.',
       'Nobody receives an Indian statement (CAS). Your browser reads the PDF. The PDF, its password, and the PAN, folio numbers, address and e-mail in it are not sent, saved or logged. Only the holdings you confirm are saved.',
-      'The server also has an older way to read a CAS PDF, which sends it to a separate parser. No screen uses it, and it works only where the person who runs the deployment has set up a parser of their own.',
       'There are no ads, analytics or tracking scripts, and data is not sold.',
     ],
   },

@@ -5,7 +5,6 @@ import {
   verifyPriceProvider,
   verifyAiProvider,
   verifyLogoProvider,
-  verifyCasParser,
   verifyUpstox,
   verifySplitwise,
   verifyCapability,
@@ -157,43 +156,6 @@ describe('verifyLogoProvider', () => {
   });
 });
 
-describe('verifyCasParser', () => {
-  it('returns working with service URL', () => {
-    const result = verifyCasParser({ CAS_PARSER_SERVICE_URL: 'http://localhost:8000' });
-    expect(result.status).toBe('working');
-    expect(result.guidance.hint).toContain('Self-hosted');
-  });
-
-  it('returns working with external fallback enabled', () => {
-    const result = verifyCasParser({
-      CAS_PARSER_API_KEY: 'key',
-      CAS_PARSER_ALLOW_EXTERNAL_FALLBACK: 'true',
-    });
-    expect(result.status).toBe('working');
-    expect(result.guidance.hint).toContain('External fallback');
-  });
-
-  it('returns failed when API key is set but external fallback is not allowed', () => {
-    const result = verifyCasParser({
-      CAS_PARSER_API_KEY: 'key',
-      CAS_PARSER_ALLOW_EXTERNAL_FALLBACK: 'false',
-    });
-    expect(result.status).toBe('failed');
-    expect(result.errorCode).toBe('EXTERNAL_FALLBACK_NOT_ALLOWED');
-    expect(result.guidance.missingEnvKeys).toContain('CAS_PARSER_ALLOW_EXTERNAL_FALLBACK');
-  });
-
-  it('returns not-configured when nothing is set', () => {
-    const result = verifyCasParser({});
-    expect(result.status).toBe('not-configured');
-  });
-
-  it('does not leak API key in error', () => {
-    const result = verifyCasParser({ CAS_PARSER_API_KEY: 'super-secret-api-key' });
-    expect(result.errorMessage).not.toContain('super-secret');
-  });
-});
-
 describe('verifyUpstox', () => {
   it('returns working when all config is present', () => {
     const result = verifyUpstox({
@@ -270,14 +232,13 @@ describe('verifyCapability', () => {
 describe('verifyAllCapabilities', () => {
   it('returns results for all capabilities', () => {
     const results = verifyAllCapabilities({}, {});
-    expect(results.length).toBeGreaterThanOrEqual(8);
+    expect(results.length).toBeGreaterThanOrEqual(7);
     const ids = results.map((r) => r.capabilityId);
     expect(ids).toContain('firebase-auth');
     expect(ids).toContain('firebase-admin');
     expect(ids).toContain('price-provider');
     expect(ids).toContain('ai-provider');
     expect(ids).toContain('logo-provider');
-    expect(ids).toContain('cas-parser');
     expect(ids).toContain('upstox');
     expect(ids).toContain('splitwise');
   });

@@ -123,7 +123,7 @@ Verification results show one of:
 
 - **verified** (checkmark) — configuration looks correct.
 - **not-configured** — missing env vars with names listed.
-- **failed** — config is present but has an issue (e.g., missing `ALLOW_EXTERNAL_FALLBACK` for CAS parser).
+- **failed** — config is present but has an issue (e.g., missing `ALLOW_EXTERNAL_FALLBACK`).
 
 Each verification result includes:
 - **Last tested** timestamp.
@@ -133,5 +133,5 @@ Each verification result includes:
 
 Backend verification is safe and lightweight:
 - Only checks environment variable presence — no secrets are returned.
-- No paid API calls are made for cost-limited providers (AI, Logo.dev, CAS cloud).
+- No paid API calls are made for cost-limited providers (AI, Logo.dev).
 - Real connection tests (e.g., Upstox OAuth, Splitwise) require user authorization at runtime.

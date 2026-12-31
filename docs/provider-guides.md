@@ -119,34 +119,6 @@ Default provider URLs:
 
 More detail: [Troubleshooting](troubleshooting.md#oauth-integrations), [Security and Privacy](security-privacy.md#credential-storage).
 
-## CAS parser
-
-Nobody needs this to import a statement. **Update → Add a place → Indian statement (CAS)** reads the PDF in the browser and sends it nowhere; see [Updating holdings](sources.md).
-
-The server route described here is older. No screen calls it. It exists only for someone who sets up a parser of their own, and it sends the PDF and its password to that parser.
-
-Recommended self-hosted path:
-
-- Run the parser service from `services/casparser-service/`.
-- Point Nexus at that service with `CAS_PARSER_SERVICE_URL`.
-- Keep the service private unless you intentionally expose it.
-
-External fallback path:
-
-- Use a casparser.in API key.
-- Enable external fallback explicitly.
-- Expect provider-side pricing or usage limits.
-
-Env vars:
-
-- `CAS_PARSER_SERVICE_URL`
-- `CAS_PARSER_API_KEY`
-- `CAS_PARSER_ALLOW_EXTERNAL_FALLBACK`
-
-Use `CAS_PARSER_ALLOW_EXTERNAL_FALLBACK=true` only when you are comfortable sending CAS parsing requests to the external service.
-
-More detail: [Capability and Cost Posture](capability-cost-posture.md#current-capabilities), [Troubleshooting](troubleshooting.md#cas-parser).
-
 ## Google Drive
 
 Google Drive supports Drive sync, backup, or export workflows when configured.

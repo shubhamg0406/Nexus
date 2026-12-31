@@ -32,7 +32,6 @@ const PROTECTED_ROUTES = [
   ['post', '/api/connections/upstox/disconnect'],
   ['post', '/api/connections/upstox/overrides/h1'],
   ['post', '/api/connections/screenshot/import'],
-  ['post', '/api/connections/cas/import'],
   ['get', '/api/user/ai-credentials'],
   ['put', '/api/user/ai-credentials'],
   ['delete', '/api/user/ai-credentials'],
@@ -92,13 +91,13 @@ describe('the API app', () => {
     mockVerifyIdToken.mockResolvedValue({ uid: 'u1' });
     const app = createApiApp();
     const upload = (name: string, size: number) => request(app)
-      .post('/api/connections/cas/import')
+      .post('/api/connections/screenshot/import')
       .set('Authorization', 'Bearer token')
-      .attach('pdf_file', Buffer.alloc(size), name);
+      .attach('screenshots', Buffer.alloc(size), name);
 
     expect((await upload('statement.pdf', 13 * 1024 * 1024)).status).toBe(413);
     const wrong = await upload('statement.txt', 10);
-    expect([wrong.status, wrong.body.error]).toEqual([415, 'Please upload a PDF file.']);
+    expect([wrong.status, wrong.body.error]).toEqual([415, 'Please upload an image (PNG, JPEG, WebP, HEIC) or PDF file.']);
   });
 
   it('limits how often one address can search', async () => {

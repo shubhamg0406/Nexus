@@ -37,11 +37,6 @@ const mockResponse = {
     serverKey: { configured: false, present: false },
     userCredentialsSupported: false,
   },
-  casParser: {
-    configured: false,
-    hasServiceUrl: false,
-    allowsExternalFallback: false,
-  },
   logoProvider: {
     serverKey: { configured: false, present: false },
     clientKey: { configured: false, present: false },
@@ -64,7 +59,7 @@ const mockResponse = {
     firebaseAdmin: false,
     upstoxConnectedAccounts: false,
     splitwise: false,
-    casParser: false,
+   
     screenshotImport: false,
     googleDriveSync: false,
     aiAssistant: false,

@@ -42,11 +42,6 @@ const fullStatus: SetupStatusResponse = {
     serverKey: { configured: true, present: true },
     userCredentialsSupported: true,
   },
-  casParser: {
-    configured: false,
-    hasServiceUrl: false,
-    allowsExternalFallback: false,
-  },
   logoProvider: {
     serverKey: { configured: false, present: false },
     clientKey: { configured: true, present: true },
@@ -69,7 +64,7 @@ const fullStatus: SetupStatusResponse = {
     firebaseAdmin: true,
     upstoxConnectedAccounts: true,
     splitwise: true,
-    casParser: false,
+   
     screenshotImport: true,
     googleDriveSync: false,
     aiAssistant: true,
@@ -111,11 +106,6 @@ const emptyStatus: SetupStatusResponse = {
     serverKey: { configured: false, present: false },
     userCredentialsSupported: false,
   },
-  casParser: {
-    configured: false,
-    hasServiceUrl: false,
-    allowsExternalFallback: false,
-  },
   logoProvider: {
     serverKey: { configured: false, present: false },
     clientKey: { configured: false, present: false },
@@ -138,7 +128,7 @@ const emptyStatus: SetupStatusResponse = {
     firebaseAdmin: false,
     upstoxConnectedAccounts: false,
     splitwise: false,
-    casParser: false,
+   
     screenshotImport: false,
     googleDriveSync: false,
     aiAssistant: false,
@@ -171,7 +161,6 @@ const verifyAllResponse = {
     { capabilityId: 'price-provider', status: 'working', checkedAt: new Date().toISOString(), guidance: { missingEnvKeys: [] } },
     { capabilityId: 'ai-provider', status: 'working', checkedAt: new Date().toISOString(), guidance: { missingEnvKeys: [] } },
     { capabilityId: 'logo-provider', status: 'working', checkedAt: new Date().toISOString(), guidance: { missingEnvKeys: [] } },
-    { capabilityId: 'cas-parser', status: 'not-configured', checkedAt: new Date().toISOString(), guidance: { missingEnvKeys: ['CAS_PARSER_SERVICE_URL'] } },
     { capabilityId: 'upstox', status: 'working', checkedAt: new Date().toISOString(), guidance: { missingEnvKeys: [] } },
     { capabilityId: 'splitwise', status: 'working', checkedAt: new Date().toISOString(), guidance: { missingEnvKeys: [] } },
   ],

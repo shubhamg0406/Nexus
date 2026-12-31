@@ -38,11 +38,6 @@ vi.mock('./setupStatusService.js', () => ({
       serverKey: { configured: false, present: false },
       userCredentialsSupported: false,
     },
-    casParser: {
-      configured: false,
-      hasServiceUrl: false,
-      allowsExternalFallback: false,
-    },
     logoProvider: {
       serverKey: { configured: false, present: false },
       clientKey: { configured: false, present: false },
@@ -65,7 +60,7 @@ vi.mock('./setupStatusService.js', () => ({
       firebaseAdmin: false,
       upstoxConnectedAccounts: false,
       splitwise: false,
-      casParser: false,
+     
       screenshotImport: false,
       googleDriveSync: false,
       aiAssistant: false,

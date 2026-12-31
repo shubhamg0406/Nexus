@@ -22,14 +22,13 @@ function mockFetchStatus(overrides: Record<string, any> = {}) {
       splitwise: { clientConfigured: false, encryptionConfigured: false, stateSecretConfigured: false, redirectConfigured: false },
     },
     ai: { serverKey: { configured: false, present: false }, userCredentialsSupported: false },
-    casParser: { configured: false, hasServiceUrl: false, allowsExternalFallback: false },
     logoProvider: { serverKey: { configured: false, present: false }, clientKey: { configured: false, present: false } },
     googleDrive: { clientId: { configured: false, present: false } },
     connectedAccounts: { encryptionConfigured: false, stateSecretConfigured: false },
     integrationTokens: { encryptionConfigured: false },
     features: {
       manualAssets: true, dashboard: true, priceRefresh: true, firebaseAuth: false, firebaseAdmin: false,
-      upstoxConnectedAccounts: false, splitwise: false, casParser: false, screenshotImport: false,
+      upstoxConnectedAccounts: false, splitwise: false, screenshotImport: false,
       googleDriveSync: false, aiAssistant: false, logoProvider: false,
     },
     ...overrides,
@@ -159,7 +158,6 @@ describe('NextActionPanel', () => {
         firebase: { configured: true, projectId: 'test' },
         features: { firebaseAuth: true, firebaseAdmin: true },
         pricing: { massive: { configured: true, present: true }, alphaVantage: { configured: false, present: false }, finnhub: { configured: false, present: false }, upstoxSystem: { configured: false, present: false } },
-        casParser: { configured: true, hasServiceUrl: true, allowsExternalFallback: false },
       }),
     } as Response);
     renderPanel({

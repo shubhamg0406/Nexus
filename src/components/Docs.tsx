@@ -577,8 +577,6 @@ const sectionContent: Record<DocSection, { title: string; content: React.ReactNo
             { var: 'FINNHUB_API_KEY', description: 'Finnhub API key (server-only)', required: false },
             { var: 'ALPHA_VANTAGE_API_KEY', description: 'Alpha Vantage API key (server-only)', required: false },
             { var: 'LOGO_DEV_SECRET_KEY', description: 'Logo.dev API secret key (server-only)', required: false },
-            { var: 'CAS_PARSER_API_KEY', description: 'Only for a CAS parser you set up yourself. No screen uses it', required: false },
-            { var: 'CAS_PARSER_SERVICE_URL', description: 'Address of a CAS parser you run yourself. No screen uses it', required: false },
             { var: 'VITE_GOOGLE_CLIENT_ID', description: 'Google OAuth client ID for Drive sync', required: false },
             { var: 'VITE_LOGO_DEV_PUBLISHABLE_KEY', description: 'Logo.dev publishable key (client-side)', required: false },
           ]} />

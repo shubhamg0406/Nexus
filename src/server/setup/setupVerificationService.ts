@@ -137,45 +137,6 @@ export function verifyLogoProvider(
   return notConfigured('logo-provider', ['VITE_LOGO_DEV_PUBLISHABLE_KEY', 'LOGO_DEV_SECRET_KEY'], 'docs/capability-cost-posture.md');
 }
 
-export function verifyCasParser(env: Record<string, string | undefined>): VerificationResult {
-  const hasServiceUrl = envCheck(env.CAS_PARSER_SERVICE_URL);
-  const hasApiKey = envCheck(env.CAS_PARSER_API_KEY);
-  const allowsExternal = env.CAS_PARSER_ALLOW_EXTERNAL_FALLBACK?.trim() === 'true';
-
-  if (hasServiceUrl) {
-    return working('cas-parser', {
-      missingEnvKeys: [],
-      docsPath: 'docs/capability-cost-posture.md',
-      hint: 'Self-hosted CAS parser configured. No API call made during verification.',
-    });
-  }
-
-  if (hasApiKey && allowsExternal) {
-    return working('cas-parser', {
-      missingEnvKeys: [],
-      docsPath: 'docs/capability-cost-posture.md',
-      hint: 'External fallback CAS parser configured (casparser.in). No paid API call made during verification.',
-    });
-  }
-
-  if (hasApiKey && !allowsExternal) {
-    return {
-      capabilityId: 'cas-parser',
-      status: 'failed',
-      checkedAt: nowISO(),
-      errorCode: 'EXTERNAL_FALLBACK_NOT_ALLOWED',
-      errorMessage: 'CAS_PARSER_API_KEY is set but CAS_PARSER_ALLOW_EXTERNAL_FALLBACK is not set to "true".',
-      guidance: {
-        missingEnvKeys: ['CAS_PARSER_ALLOW_EXTERNAL_FALLBACK'],
-        docsPath: 'docs/capability-cost-posture.md',
-        hint: 'Set CAS_PARSER_ALLOW_EXTERNAL_FALLBACK=true to enable the cloud API, or set CAS_PARSER_SERVICE_URL for a self-hosted parser.',
-      },
-    };
-  }
-
-  return notConfigured('cas-parser', ['CAS_PARSER_SERVICE_URL', 'CAS_PARSER_API_KEY'], 'docs/capability-cost-posture.md');
-}
-
 export function verifyUpstox(env: Record<string, string | undefined>): VerificationResult {
   const missing: string[] = [];
   if (!envCheck(env.UPSTOX_CLIENT_ID)) missing.push('UPSTOX_CLIENT_ID');
@@ -225,7 +186,6 @@ const HANDLERS: Record<string, (env: Record<string, string | undefined>, publicE
   'price-provider': (env) => verifyPriceProvider(env),
   'ai-provider': (env) => verifyAiProvider(env),
   'logo-provider': (env, publicEnv) => verifyLogoProvider(env, publicEnv),
-  'cas-parser': (env) => verifyCasParser(env),
   upstox: (env) => verifyUpstox(env),
   splitwise: (env) => verifySplitwise(env),
 };

@@ -37,9 +37,6 @@ The app runs at `http://localhost:6868` and the API at the same origin.
 | `CONNECTED_ACCOUNTS_STATE_SECRET` | Sign OAuth state parameters |
 | `INTEGRATION_TOKEN_ENCRYPTION_KEY` | Encrypt integration tokens at rest |
 | `SPLITWISE_STATE_SECRET` | Sign Splitwise OAuth state |
-| `CAS_PARSER_SERVICE_URL` | URL for self-hosted CAS PDF parser service |
-| `CAS_PARSER_API_KEY` | API key for casparser.in external fallback |
-| `CAS_PARSER_ALLOW_EXTERNAL_FALLBACK` | Allow fallback to casparser.in cloud API |
 | `GEMINI_API_KEY` / `GOOGLE_API_KEY` | Server-side AI assistant (Gemini) |
 | `NEXUS_AI_MODEL` | AI model override (default: `gemini-3.5-flash-lite`) |
 | `VITE_GOOGLE_CLIENT_ID` | Google Drive sync/export |
@@ -77,7 +74,6 @@ You need to provide all the same env vars as local development, plus a productio
 - Node.js 18+ or Vercel-compatible deployment
 - A Firebase project (free tier works)
 - Optional: provider API keys for pricing, broker connections, integrations
-- Optional: Docker for the CAS parser service (`services/casparser-service/`)
 
 ### Build and Deploy
 

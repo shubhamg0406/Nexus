@@ -43,11 +43,6 @@ const fullStatus: SetupStatusResponse = {
     serverKey: { configured: true, present: true },
     userCredentialsSupported: true,
   },
-  casParser: {
-    configured: true,
-    hasServiceUrl: true,
-    allowsExternalFallback: false,
-  },
   logoProvider: {
     serverKey: { configured: false, present: false },
     clientKey: { configured: true, present: true },
@@ -70,7 +65,7 @@ const fullStatus: SetupStatusResponse = {
     firebaseAdmin: true,
     upstoxConnectedAccounts: true,
     splitwise: true,
-    casParser: true,
+   
     screenshotImport: true,
     googleDriveSync: false,
     aiAssistant: true,
@@ -112,11 +107,6 @@ const emptyStatus: SetupStatusResponse = {
     serverKey: { configured: false, present: false },
     userCredentialsSupported: false,
   },
-  casParser: {
-    configured: false,
-    hasServiceUrl: false,
-    allowsExternalFallback: false,
-  },
   logoProvider: {
     serverKey: { configured: false, present: false },
     clientKey: { configured: false, present: false },
@@ -139,7 +129,7 @@ const emptyStatus: SetupStatusResponse = {
     firebaseAdmin: false,
     upstoxConnectedAccounts: false,
     splitwise: false,
-    casParser: false,
+   
     screenshotImport: false,
     googleDriveSync: false,
     aiAssistant: false,
@@ -179,7 +169,6 @@ describe('ProviderCapabilityMatrix', () => {
     expect(screen.getByText('Logo.dev')).toBeTruthy();
     expect(screen.getByText('Upstox')).toBeTruthy();
     expect(screen.getByText('Splitwise')).toBeTruthy();
-    expect(screen.getByText('Indian statements')).toBeTruthy();
   });
 
   it('shows correct number of rows', async () => {
@@ -195,7 +184,7 @@ describe('ProviderCapabilityMatrix', () => {
     });
 
     const rows = getProviderCapabilityRows(fullStatus);
-    expect(rows).toHaveLength(9);
+    expect(rows).toHaveLength(8);
   });
 
   it('shows Ready status for Yahoo when no config needed', async () => {
@@ -309,7 +298,6 @@ describe('ProviderCapabilityMatrix', () => {
     expect(screen.getByText('Free')).toBeTruthy();
     const byoBadges = screen.getAllByText('Your own key');
     expect(byoBadges.length).toBeGreaterThanOrEqual(3);
-    expect(screen.getByText('Paid service')).toBeTruthy();
   });
 
   it('shows error state and retry button', async () => {
@@ -463,20 +451,5 @@ describe('ProviderCapabilityMatrix', () => {
     });
 
     expect(screen.getByText('Needs Setup')).toBeTruthy();
-  });
-
-  it('shows CAS Parser as Paid 3rd Party cost posture', async () => {
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: async () => fullStatus,
-    });
-
-    render(<ProviderCapabilityMatrix />);
-
-    await waitFor(() => {
-      expect(screen.getByText('Indian statements')).toBeTruthy();
-    });
-
-    expect(screen.getByText('Paid service')).toBeTruthy();
   });
 });

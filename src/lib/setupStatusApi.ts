@@ -38,11 +38,6 @@ export type SetupStatusResponse = {
     serverKey: EnvCheck;
     userCredentialsSupported: boolean;
   };
-  casParser: {
-    configured: boolean;
-    hasServiceUrl: boolean;
-    allowsExternalFallback: boolean;
-  };
   logoProvider: {
     serverKey: EnvCheck;
     clientKey: EnvCheck;
@@ -65,7 +60,6 @@ export type SetupStatusResponse = {
     firebaseAdmin: boolean;
     upstoxConnectedAccounts: boolean;
     splitwise: boolean;
-    casParser: boolean;
     screenshotImport: boolean;
     googleDriveSync: boolean;
     aiAssistant: boolean;

@@ -146,16 +146,6 @@ const PROVIDER_ROWS: ProviderCapabilityRow[] = [
     docsPath: 'docs/capability-cost-posture.md',
     envVars: ['SPLITWISE_CLIENT_ID', 'SPLITWISE_CLIENT_SECRET'],
   },
-  {
-    key: 'cas-parser',
-    capability: 'Indian statements',
-    description: 'Parse India mutual fund CAS PDFs for holdings import. Self-host or use paid cloud API.',
-    hostedAvailable: false,
-    userKeySupported: true,
-    costPosture: 'paid-third-party',
-    docsPath: 'docs/capability-cost-posture.md',
-    envVars: ['CAS_PARSER_SERVICE_URL', 'CAS_PARSER_API_KEY', 'CAS_PARSER_ALLOW_EXTERNAL_FALLBACK'],
-  },
 ];
 
 function resolveStatus(row: ProviderCapabilityRow, data: SetupStatusResponse): { status: SetupStatus; hint: string } {
@@ -213,17 +203,6 @@ function resolveStatus(row: ProviderCapabilityRow, data: SetupStatusResponse): {
         return { status: 'needs-setup', hint: 'Splitwise client configured but missing state/encryption secrets.' };
       }
       return { status: 'needs-key', hint: 'Set SPLITWISE_CLIENT_ID, SPLITWISE_CLIENT_SECRET, and related env vars.' };
-
-    case 'cas-parser':
-      if (data.features.casParser) {
-        return {
-          status: 'ready',
-          hint: data.casParser.hasServiceUrl
-            ? 'Self-hosted parser configured.'
-            : 'External fallback (casparser.in) enabled.',
-        };
-      }
-      return { status: 'needs-key', hint: 'Set CAS_PARSER_SERVICE_URL or CAS_PARSER_API_KEY + ALLOW_EXTERNAL_FALLBACK.' };
 
     default:
       return { status: 'unavailable', hint: 'Status unknown.' };

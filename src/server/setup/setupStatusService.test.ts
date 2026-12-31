@@ -25,7 +25,6 @@ describe('getSetupCapabilities', () => {
     expect(result.features.firebaseAdmin).toBe(false);
     expect(result.features.upstoxConnectedAccounts).toBe(false);
     expect(result.features.splitwise).toBe(false);
-    expect(result.features.casParser).toBe(false);
     expect(result.features.screenshotImport).toBe(false);
     expect(result.features.googleDriveSync).toBe(false);
     expect(result.features.aiAssistant).toBe(false);
@@ -133,7 +132,6 @@ describe('getSetupCapabilities', () => {
     expect(result.features.firebaseAdmin).toBe(true);
     expect(result.features.upstoxConnectedAccounts).toBe(true);
     expect(result.features.splitwise).toBe(true);
-    expect(result.features.casParser).toBe(false);
     expect(result.features.screenshotImport).toBe(true);
     expect(result.features.googleDriveSync).toBe(true);
     expect(result.features.aiAssistant).toBe(true);
@@ -264,34 +262,6 @@ describe('getSetupCapabilities', () => {
     expect(result.integrations.upstox.stateSecretConfigured).toBe(false);
     expect(result.integrations.upstox.encryptionConfigured).toBe(false);
     expect(result.integrations.upstox.redirectConfigured).toBe(false);
-  });
-
-  it('enables casParser when CAS_PARSER_SERVICE_URL is set', () => {
-    const result = getSetupCapabilities({
-      env: { CAS_PARSER_SERVICE_URL: 'http://localhost:8000' },
-      publicEnv: {},
-      mode: 'development',
-    });
-
-    expect(result.casParser.configured).toBe(true);
-    expect(result.casParser.hasServiceUrl).toBe(true);
-    expect(result.features.casParser).toBe(true);
-  });
-
-  it('enables casParser when external fallback is configured', () => {
-    const result = getSetupCapabilities({
-      env: {
-        CAS_PARSER_API_KEY: 'api-key',
-        CAS_PARSER_ALLOW_EXTERNAL_FALLBACK: 'true',
-      },
-      publicEnv: {},
-      mode: 'development',
-    });
-
-    expect(result.casParser.configured).toBe(true);
-    expect(result.casParser.hasServiceUrl).toBe(false);
-    expect(result.casParser.allowsExternalFallback).toBe(true);
-    expect(result.features.casParser).toBe(true);
   });
 
   it('enables logoProvider from client key', () => {

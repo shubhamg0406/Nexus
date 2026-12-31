@@ -83,9 +83,6 @@ export function getSetupCapabilities(input: SetupCapabilitiesInput): SetupStatus
 
   const firebaseProjectId = publicEnv.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim() || env.FIREBASE_ADMIN_PROJECT_ID?.trim() || null;
 
-  const casConfigured = Boolean(env.CAS_PARSER_SERVICE_URL?.trim()) ||
-    (Boolean(env.CAS_PARSER_API_KEY?.trim()) && env.CAS_PARSER_ALLOW_EXTERNAL_FALLBACK?.trim() === 'true');
-
   const features: FeatureFlags = {
     manualAssets: true,
     dashboard: true,
@@ -104,7 +101,6 @@ export function getSetupCapabilities(input: SetupCapabilitiesInput): SetupStatus
       splitwise.encryptionConfigured &&
       splitwise.stateSecretConfigured &&
       splitwise.redirectConfigured,
-    casParser: casConfigured,
     screenshotImport: aiAvailable,
     googleDriveSync: Boolean(publicEnv.VITE_GOOGLE_CLIENT_ID?.trim()),
     aiAssistant: aiAvailable,
@@ -135,11 +131,6 @@ export function getSetupCapabilities(input: SetupCapabilitiesInput): SetupStatus
     ai: {
       serverKey: envCheck(env.GEMINI_API_KEY?.trim() || env.GOOGLE_API_KEY?.trim() || undefined),
       userCredentialsSupported,
-    },
-    casParser: {
-      configured: casConfigured,
-      hasServiceUrl: Boolean(env.CAS_PARSER_SERVICE_URL?.trim()),
-      allowsExternalFallback: env.CAS_PARSER_ALLOW_EXTERNAL_FALLBACK?.trim() === 'true',
     },
     logoProvider: {
       serverKey: envCheck(env.LOGO_DEV_SECRET_KEY),

@@ -40,11 +40,6 @@ type SetupStatusResponse = {
     serverKey: EnvCheck;       // GEMINI_API_KEY or GOOGLE_API_KEY present
     userCredentialsSupported: boolean;  // always true if firebase admin configured
   };
-  casParser: {
-    configured: boolean;       // CAS_PARSER_SERVICE_URL or CAS_PARSER_API_KEY
-    hasServiceUrl: boolean;
-    allowsExternalFallback: boolean;
-  };
   logoProvider: {
     serverKey: EnvCheck;      // LOGO_DEV_SECRET_KEY
     clientKey: EnvCheck;      // VITE_LOGO_DEV_PUBLISHABLE_KEY (public)
@@ -66,7 +61,6 @@ type SetupStatusResponse = {
     firebaseAuth: boolean;     // true if firebase client configured
     upstoxConnectedAccounts: boolean;
     splitwise: boolean;
-    casParser: boolean;
     screenshotImport: boolean; // true if ai configured (server key or user creds possible)
     googleDriveSync: boolean;
     aiAssistant: boolean;      // true if any AI path available
@@ -106,7 +100,6 @@ Each feature has a boolean `features.*` flag that is `true` when the feature *ca
 | `firebaseAuth` | Client Firebase env vars are set |
 | `upstoxConnectedAccounts` | Firebase Admin + `UPSTOX_CLIENT_ID` + `UPSTOX_CLIENT_SECRET` + `UPSTOX_REDIRECT_URI` + encryption key + state secret |
 | `splitwise` | Firebase Admin + `SPLITWISE_CLIENT_ID` + `SPLITWISE_CLIENT_SECRET` + `SPLITWISE_REDIRECT_URI` + state secret + encryption key |
-| `casParser` | `CAS_PARSER_SERVICE_URL` or (`CAS_PARSER_API_KEY` + `CAS_PARSER_ALLOW_EXTERNAL_FALLBACK=true`) |
 | `screenshotImport` | Firebase Admin + AI available through server key or encrypted user credentials |
 | `googleDriveSync` | `VITE_GOOGLE_CLIENT_ID` is set |
 | `aiAssistant` | Firebase Admin + AI available through server `GEMINI_API_KEY`/`GOOGLE_API_KEY` or encrypted user credentials |
@@ -156,7 +149,6 @@ Values are never returned. Only presence/absence booleans.
     "firebaseAuth": true,
     "upstoxConnectedAccounts": false,
     "splitwise": false,
-    "casParser": false,
     "screenshotImport": false,
     "googleDriveSync": false,
     "aiAssistant": false,
@@ -194,11 +186,6 @@ Values are never returned. Only presence/absence booleans.
     "serverKey": { "configured": true, "present": true },
     "userCredentialsSupported": true
   },
-  "casParser": {
-    "configured": true,
-    "hasServiceUrl": true,
-    "allowsExternalFallback": false
-  },
   "features": {
     "manualAssets": true,
     "dashboard": true,
@@ -206,7 +193,6 @@ Values are never returned. Only presence/absence booleans.
     "firebaseAuth": true,
     "upstoxConnectedAccounts": true,
     "splitwise": true,
-    "casParser": true,
     "screenshotImport": true,
     "googleDriveSync": false,
     "aiAssistant": true,
@@ -229,7 +215,6 @@ Values are never returned. Only presence/absence booleans.
     "firebaseAuth": true,
     "upstoxConnectedAccounts": true,
     "splitwise": true,
-    "casParser": true,
     "screenshotImport": true,
     "googleDriveSync": false,
     "aiAssistant": true,

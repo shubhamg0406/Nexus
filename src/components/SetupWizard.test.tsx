@@ -15,12 +15,11 @@ const fullSetupStatus = {
   pricing: { massive: { configured: true, present: true }, alphaVantage: { configured: false, present: false }, finnhub: { configured: false, present: false }, upstoxSystem: { configured: true, present: true } },
   integrations: { upstox: { clientConfigured: true, encryptionConfigured: true, stateSecretConfigured: true, redirectConfigured: true }, splitwise: { clientConfigured: true, encryptionConfigured: true, stateSecretConfigured: true, redirectConfigured: true } },
   ai: { serverKey: { configured: true, present: true }, userCredentialsSupported: true },
-  casParser: { configured: false, hasServiceUrl: false, allowsExternalFallback: false },
   logoProvider: { serverKey: { configured: true, present: true }, clientKey: { configured: true, present: true } },
   googleDrive: { clientId: { configured: false, present: false } },
   connectedAccounts: { encryptionConfigured: true, stateSecretConfigured: true },
   integrationTokens: { encryptionConfigured: true },
-  features: { manualAssets: true, dashboard: true, priceRefresh: true, firebaseAuth: true, firebaseAdmin: true, upstoxConnectedAccounts: true, splitwise: true, casParser: false, screenshotImport: true, googleDriveSync: false, aiAssistant: true, logoProvider: true },
+  features: { manualAssets: true, dashboard: true, priceRefresh: true, firebaseAuth: true, firebaseAdmin: true, upstoxConnectedAccounts: true, splitwise: true, screenshotImport: true, googleDriveSync: false, aiAssistant: true, logoProvider: true },
 };
 
 const emptySetupStatus = {
@@ -30,12 +29,11 @@ const emptySetupStatus = {
   pricing: { massive: { configured: false, present: false }, alphaVantage: { configured: false, present: false }, finnhub: { configured: false, present: false }, upstoxSystem: { configured: false, present: false } },
   integrations: { upstox: { clientConfigured: false, encryptionConfigured: false, stateSecretConfigured: false, redirectConfigured: false }, splitwise: { clientConfigured: false, encryptionConfigured: false, stateSecretConfigured: false, redirectConfigured: false } },
   ai: { serverKey: { configured: false, present: false }, userCredentialsSupported: false },
-  casParser: { configured: false, hasServiceUrl: false, allowsExternalFallback: false },
   logoProvider: { serverKey: { configured: false, present: false }, clientKey: { configured: false, present: false } },
   googleDrive: { clientId: { configured: false, present: false } },
   connectedAccounts: { encryptionConfigured: false, stateSecretConfigured: false },
   integrationTokens: { encryptionConfigured: false },
-  features: { manualAssets: true, dashboard: true, priceRefresh: true, firebaseAuth: false, firebaseAdmin: false, upstoxConnectedAccounts: false, splitwise: false, casParser: false, screenshotImport: false, googleDriveSync: false, aiAssistant: false, logoProvider: false },
+  features: { manualAssets: true, dashboard: true, priceRefresh: true, firebaseAuth: false, firebaseAdmin: false, upstoxConnectedAccounts: false, splitwise: false, screenshotImport: false, googleDriveSync: false, aiAssistant: false, logoProvider: false },
 };
 
 function createMockStorage() {
@@ -85,7 +83,7 @@ describe('SetupWizard', () => {
     mockFetch.mockResolvedValue({ ok: true, json: async () => fullSetupStatus });
     renderWizard();
     await screen.findByText('Guided Setup');
-    expect(screen.getByText(/of 12/)).toBeTruthy();
+    expect(screen.getByText(/of 11/)).toBeTruthy();
   });
 
   it('renders step title and description', async () => {
@@ -160,9 +158,9 @@ describe('SetupWizard', () => {
     mockFetch.mockResolvedValue({ ok: true, json: async () => fullSetupStatus });
     const user = userEvent.setup();
     renderWizard();
-    await screen.findByText(/0 of 12/);
+    await screen.findByText(/0 of 11/);
     await user.click(screen.getByTestId('wizard-done'));
-    expect(screen.getByText(/1 of 12/)).toBeTruthy();
+    expect(screen.getByText(/1 of 11/)).toBeTruthy();
   });
 
   it('persists state to localStorage', async () => {
