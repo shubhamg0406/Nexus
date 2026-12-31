@@ -4,6 +4,7 @@ import { getMarket, getMarketDate } from '../lib/marketCalendar';
 import { parseListing } from '../lib/exchanges';
 import { applyPriceFormula } from '../lib/priceFormula';
 import { getSheetQuoteMismatch, getSheetSymbol, type SheetQuotes } from '../lib/priceSheet';
+import { notePrice } from '../lib/numberChecks';
 import type { Asset } from './db';
 
 type Rates = Record<string, number> | null;
@@ -14,7 +15,7 @@ export const SHEET_PROVIDER = 'google';
 const GRAMS_PER_OUNCE = 31.1035;
 
 export const PRICE_FIELDS = [
-  'currentPrice', 'previousClose', 'priceAsOf', 'priceCheckedAt', 'priceIssue', 'priceFetchStatus', 'priceFetchMessage', 'priceProvider', 'lastUpdated',
+  'currentPrice', 'previousClose', 'priceAsOf', 'priceCheckedAt', 'priceIssue', 'priceFetchStatus', 'priceFetchMessage', 'priceProvider', 'lastUpdated', 'priceSince', 'priceJump',
 ] as const satisfies ReadonlyArray<keyof Asset>;
 
 function copyPriceFields(target: Asset, source: Partial<Asset>): Asset {
@@ -88,6 +89,7 @@ function applyQuote(asset: Asset, result: PriceFetchResult, rates: Rates): Asset
   return {
     ...asset,
     ...converted,
+    ...notePrice(asset, converted.currentPrice, result.asOf),
     // A source that does not say when leaves the date unknown: it may have answered with an old price.
     priceAsOf: result.asOf ?? undefined,
     priceCheckedAt: now,
@@ -178,6 +180,8 @@ export function settleEditedPrice(edited: Asset, shown: Asset | undefined, saved
     const isChecked = edited.priceCheckedAt !== shown.priceCheckedAt;
     return {
       ...edited,
+      priceSince: undefined,
+      priceJump: undefined,
       // A price the person typed counts as today's.
       priceAsOf: isChecked ? edited.priceAsOf : now,
       priceCheckedAt: now,

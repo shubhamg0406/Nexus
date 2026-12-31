@@ -1,4 +1,5 @@
 import React, { useMemo, useState, lazy, Suspense } from 'react';
+import { markNumber } from './numberChecks';
 import type { User } from 'firebase/auth';
 import type { Asset, AssetClassDef } from '../store/db';
 import type { PortfolioBaseCurrency, PortfolioCurrency, PortfolioDocument, PortfolioMember, PortfolioSummary } from '../store/portfolioHelpers';
@@ -254,6 +255,8 @@ export function MockApp() {
     trades: portfolio.trades ?? [],
     tradePeriods: portfolio.tradePeriods ?? [],
     taxPools: portfolio.taxPools ?? [],
+    rightNumbers: portfolio.rightNumbers ?? [],
+    sayNumberIsRight: async (mark, isRight) => { setPortfolio((prev) => ({ ...prev, rightNumbers: markNumber(prev.rightNumbers, mark, isRight) })); },
     tradeRoom: tradeRoom(portfolio),
     holdingsUpdates: portfolio.holdingsUpdates ?? [],
     saveSource: async (record) => { setPortfolio((prev) => saveSource(prev, record)); },
@@ -302,7 +305,7 @@ export function MockApp() {
       setPortfolio((prev) => ({ ...prev, assetClasses: prev.assetClasses.filter((c) => c.id !== id) }));
     },
     clearAllAssets: async (withHistory = false) => {
-      setPortfolio((prev) => ({ ...prev, assets: [], ...(withHistory ? { dailyTotals: [], dividends: [], dividendPeriods: [], trades: [], tradePeriods: [], taxPools: [] } : {}) }));
+      setPortfolio((prev) => ({ ...prev, assets: [], ...(withHistory ? { dailyTotals: [], dividends: [], dividendPeriods: [], trades: [], tradePeriods: [], taxPools: [], rightNumbers: [] } : {}) }));
     },
     clearAllAssetClasses: async () => {
       setPortfolio((prev) => ({ ...prev, assetClasses: [] }));

@@ -1,3 +1,4 @@
+import type { RightNumber } from '../lib/numberChecks';
 import type { Dividend, DividendPeriod } from '../lib/dividends';
 import type { TaxPool, Trade, TradePeriod } from '../lib/trades';
 import type { DailyTotal } from '../lib/dailyTotals';
@@ -113,6 +114,8 @@ export interface PortfolioDocument {
   trades?: Trade[];
   tradePeriods?: TradePeriod[];
   taxPools?: TaxPool[];
+  /** Numbers that looked wrong, and somebody said they are right. */
+  rightNumbers?: RightNumber[];
   priceProviderSettings: typeof DEFAULT_PRICE_PROVIDER_SETTINGS;
   updatedAt?: unknown;
 }
@@ -245,6 +248,7 @@ export function normalizePortfolio(data: Partial<PortfolioDocument>): PortfolioD
     ...(Array.isArray(data.trades) ? { trades: data.trades } : {}),
     ...(Array.isArray(data.tradePeriods) ? { tradePeriods: data.tradePeriods } : {}),
     ...(Array.isArray(data.taxPools) ? { taxPools: data.taxPools } : {}),
+    ...(Array.isArray(data.rightNumbers) ? { rightNumbers: data.rightNumbers } : {}),
     priceProviderSettings: {
       ...DEFAULT_PRICE_PROVIDER_SETTINGS,
       ...(data.priceProviderSettings || {}),

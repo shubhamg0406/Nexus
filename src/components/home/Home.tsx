@@ -14,6 +14,7 @@ import { cn } from '../../lib/utils';
 import { HoldingDetails } from '../holdings/HoldingPanel';
 import { HouseholdPendingNote } from '../HouseholdPendingNote';
 import { DividendLine } from '../dividends/DividendLine';
+import { NumbersLine } from '../checks/NumbersLine';
 import { MainButton } from '../sources/parts';
 import { Amount, CARD, Change, Choice, EVERYONE, LINK } from '../view/controls';
 import { HoldingLogo } from '../view/HoldingLogo';
@@ -28,6 +29,7 @@ export interface HomeProps extends PageChoices {
   onManageLimits: () => void;
   onOpenDividends: () => void;
   onOpenAverageCost?: () => void;
+  onOpenNumbers?: () => void;
   onOpenHoldings: (only?: { key: FilterKey; label: string }) => void;
 }
 
@@ -118,6 +120,7 @@ export function Home(props: HomeProps) {
           </div>
         )}
       </section>
+      {props.onOpenNumbers && <NumbersLine household={household} onOpen={props.onOpenNumbers} />}
       {!isSample && <DividendLine household={household} currency={currency} onOpen={props.onOpenDividends} />}
       {priceNote && <p role="status" className="mt-3 text-[15px] text-mute">{priceNote}</p>}
       {reminders.length > 0 && (

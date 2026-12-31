@@ -19,14 +19,14 @@ const count = (size: number, one: string, many = `${one}s`) => `${size} ${size =
 const nameDay = (day: string) => new Date(day).toLocaleDateString('en-CA', { month: 'long', day: 'numeric', year: 'numeric' });
 
 export function BackupPage({ onBack }: { onBack: () => void }) {
-  const { assets, savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, dailyTotals, dividends = [], dividendPeriods = [], trades = [], tradePeriods = [], taxPools = [], portfolios, activePortfolioId, clearAllAssets } = usePortfolio();
+  const { assets, savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, dailyTotals, dividends = [], dividendPeriods = [], trades = [], tradePeriods = [], taxPools = [], rightNumbers = [], portfolios, activePortfolioId, clearAllAssets } = usePortfolio();
   const { isBusy, run, setNote, message } = useSaving();
   const [found, setFound] = useState<Found | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const hasDrive = Boolean(getGoogleClientId());
   useEffect(() => { if (hasDrive) void preloadGoogleSignIn().catch(() => undefined); }, [hasDrive]);
   // Never the connected holdings: they come back by themselves, and would count twice.
-  const copy = () => buildExportPayload({ portfolioName: portfolios.find(({ id }) => id === activePortfolioId)?.name, assets: withoutConnected(savedAssets), assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, dailyTotals, dividends, dividendPeriods, trades, tradePeriods, taxPools });
+  const copy = () => buildExportPayload({ portfolioName: portfolios.find(({ id }) => id === activePortfolioId)?.name, assets: withoutConnected(savedAssets), assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, dailyTotals, dividends, dividendPeriods, trades, tradePeriods, taxPools, rightNumbers });
   const open = (raw: unknown, savedAt?: string, onOlder?: () => void) => {
     const backup = readBackup(raw);
     setFound({ ...backup, savedAt: backup.data.exportedAt || savedAt, onOlder });
