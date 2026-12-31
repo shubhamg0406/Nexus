@@ -65,11 +65,24 @@ OpenFIGI is not used: it returns Bloomberg's symbols, which differ from those of
 
 Interactive Brokers connects through its Flex Web Service, which only hands out reports. Each person connects their own login. The server needs `INTEGRATION_TOKEN_ENCRYPTION_KEY` (or `CONNECTED_ACCOUNTS_ENCRYPTION_KEY`) and Firebase Admin. The key is stored encrypted, and is deleted on Disconnect and when the account is deleted.
 
+## Dividends
+
+Three places: Interactive Brokers (the connection with the section **Cash Transactions** in its report, or an activity statement as CSV), Wealthsimple's activity export, and by hand on the Dividends page. An Indian statement is not read for dividends. A file without them says so.
+
+- Totals are after tax withheld, at the exchange rate of the day of payment. The rates come from Frankfurter: one request with the first and the last day, and nothing else. A dividend without a rate is named and not counted.
+- A payment has an id made from the broker, a three-letter code of the account, the day, the amount and the security, so a file loaded twice adds nothing. Account numbers are not saved. The same payment a day apart in two files, or up to five days from one typed by hand, is a question before saving.
+- Dates are saved as the file has them. Wealthsimple's can be a day early, and the preview says so.
+- A reinvested dividend is counted once. Its amount after tax is taken off "Money added" for that update, and Undo puts it back.
+- The change from last year compares the same days, and only shows when the loaded files cover both years for every account that paid.
+- "By person" uses the owner saved with the payment.
+
+`npm run samples:dividends -- <folder>` writes invented files to try it with.
+
 ## Where it is saved
 
-The portfolio document gains three lists: `sources` (last update per platform and person), `holdingsUpdates` (a short log of the last 300 updates) and `restorePoints` (what each update replaced, for up to 30 days). Holdings can have an `accountType`, and after an Indian statement `costIsEstimate` and `unitsAsOf`. Undo data of a statement for several people has `otherSources`. All are optional and missing when they do not apply. Firestore rules need no change.
+The portfolio document gains three lists: `sources` (last update per platform and person), `holdingsUpdates` (a short log of the last 300 updates) and `restorePoints` (what each update replaced, for up to 30 days). Holdings can have an `accountType`, and after an Indian statement `costIsEstimate` and `unitsAsOf`. Undo data of a statement for several people has `otherSources`. Dividends add `dividends` (up to 200 KB) and `dividendPeriods` (which days the files covered), and to undo data `addedDividends`, `replacedDividends` and `dividendPeriods`. All are optional and missing when they do not apply. Firestore rules need no change.
 
-Firestore allows 1 MB per portfolio. Undo data is kept under 250 KB, oldest dropped first, and makes room whenever the portfolio nears the limit, so it never blocks a save. An update whose own undo data does not fit changes nothing until you have downloaded a backup. `tests/firestore/holdingsUpdate.rules.ts` covers this in the emulator.
+Firestore allows 1 MB per portfolio. When dividends come near their limit, or the portfolio near its own, Nexus says how many more fit. When full it saves nothing and drops nothing. Undo data is kept under 250 KB, oldest dropped first, and makes room whenever the portfolio nears the limit, so it never blocks a save. An update whose own undo data does not fit changes nothing until you have downloaded a backup. `tests/firestore/holdingsUpdate.rules.ts` covers this in the emulator.
 
 ## Adding a platform
 

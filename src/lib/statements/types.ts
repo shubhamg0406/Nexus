@@ -35,6 +35,32 @@ export interface StatementAccount {
   coverage: 'full' | 'unknown' | 'partial';
 }
 
+/** One line of money paid for a holding, or of tax taken from it. */
+export interface StatementPayment {
+  kind: 'dividend' | 'tax';
+  /** Never saved, like the account's own key. */
+  accountKey: string;
+  accountKind?: AccountKind | null;
+  /** `2026-12-30`, as the file gives it. */
+  day: string;
+  currency: StatementCurrency;
+  /** Tax that was taken is below zero, and so is a dividend that was taken back. */
+  amount: number;
+  symbol?: string;
+  isin?: string;
+  name: string;
+  /** The file shows units bought with it. */
+  reinvested?: boolean;
+}
+
+export interface StatementDividends {
+  payments: StatementPayment[];
+  /** The days the file lists in full. */
+  periods: Array<{ accountKey: string; from: string; to: string }>;
+  /** The file does not say on which day it starts, so the period starts with its first line. */
+  isStartUnknown?: boolean;
+}
+
 export interface Statement {
   platform: string;
   /** Lower-case names the platform goes by in Nexus. */
@@ -42,6 +68,10 @@ export interface Statement {
   /** When the holdings were true; null when the file does not say. */
   asOf: number | null;
   accounts: StatementAccount[];
+  /** Missing when the file has no place for dividends. Empty when it has one and lists none. */
+  dividends?: StatementDividends;
+  /** A list of payments only. It says nothing about what is held. */
+  hasNoHoldings?: boolean;
   /** Plain sentences about anything that was not read. */
   warnings: string[];
 }

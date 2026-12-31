@@ -2,11 +2,17 @@ import React, { useMemo, useState } from 'react';
 import { usePortfolio } from '../../store/PortfolioContext';
 import type { Asset } from '../../store/db';
 import { describePlan, mayBeNewMoney, planUpdate } from '../../lib/holdingsUpdate';
-import type { HoldingChange, UpdateAnswers } from '../../lib/holdingsUpdate';
+import type { HoldingChange, UpdateAnswers, UpdatePlan } from '../../lib/holdingsUpdate';
+import { fetchDayRates } from '../../lib/api';
+import { findDayRates, hasDividendChange, withRates } from '../../lib/dividends';
+import type { DividendChange } from '../../lib/dividends';
+import { describeUpdate } from '../../lib/sources';
 import { getPlatform } from '../../lib/platforms';
 import type { HoldingsUndo, NewMoney, Person, SourceRecord } from '../../lib/sources';
 import type { AccountKind, Statement } from '../../lib/statements/types';
 import { cn } from '../../lib/utils';
+import { hasDividendGuide, DividendGuide } from '../dividends/DividendGuide';
+import { useDividendReview } from '../dividends/useDividendReview';
 import { Answers, CanadianValue, formatMoney, formatQuantity, MainButton, messageOf, Notice, Panel, PlainButton, Step } from './parts';
 
 const KIND_LABELS: Partial<Record<AccountKind, string>> = { NON_REGISTERED: 'Non-registered' };
@@ -46,10 +52,11 @@ function ChangeRow({ change, isDone, children }: { key?: React.Key; change: Hold
 }
 
 /** The changes themselves, the question about new money, and Apply. Every method ends here. */
-export function ReviewChanges({ changes, choices, onChoose, source, otherSources, isSorting, notes = [], warning, children, onSaved, onCancel }: {
+export function ReviewChanges({ changes, choices, onChoose, dividends, source, otherSources, isSorting, notes = [], warning, children, onSaved, onCancel }: {
   changes: HoldingChange[];
   choices: Record<string, boolean>;
   onChoose: (id: string, remove: boolean) => void;
+  dividends?: DividendChange;
   source: SourceRecord;
   /** The other people in the same statement. */
   otherSources?: SourceRecord[];
@@ -62,7 +69,7 @@ export function ReviewChanges({ changes, choices, onChoose, source, otherSources
   onSaved: (undo: HoldingsUndo, applied: HoldingChange[]) => void;
   onCancel: () => void;
 }) {
-  const { applyHoldingsUpdate } = usePortfolio();
+  const { applyHoldingsUpdate, dividends: savedDividends = [] } = usePortfolio();
   const [newMoney, setNewMoney] = useState<NewMoney>();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
@@ -70,7 +77,8 @@ export function ReviewChanges({ changes, choices, onChoose, source, otherSources
 
   const isChosen = (change: HoldingChange) => choices[change.id] ?? change.selected === true;
   const chosen = changes.filter(isChosen);
-  const count = chosen.filter((change) => change.kind !== 'matched').length;
+  const count = chosen.filter((change) => change.kind !== 'matched').length + (dividends?.add?.length ?? 0) + (dividends?.replace?.length ?? 0);
+  const hasNothing = count === 0 && !hasDividendChange(dividends);
   const changed = changes.filter((change) => ['quantity', 'cash', 'price', 'details'].includes(change.kind));
   const added = changes.filter((change) => change.kind === 'added');
   const missing = changes.filter((change) => change.kind === 'missing');
@@ -81,7 +89,10 @@ export function ReviewChanges({ changes, choices, onChoose, source, otherSources
     setIsSaving(true);
     setError('');
     try {
-      onSaved(await applyHoldingsUpdate({ changes: chosen, source, ...(otherSources?.length ? { otherSources } : {}), ...(isSorting ? { isSorting } : {}), ...(asksMoney ? { newMoney: newMoney ?? 'unsure' } : {}) }), chosen);
+      // Without the rate of its day a payment is saved all the same, and the page says that the rate is missing.
+      const rates = dividends?.add?.length ? await findDayRates(dividends.add, savedDividends, fetchDayRates).catch(() => null) : null;
+      const paid = dividends && rates ? { ...dividends, add: withRates(dividends.add!, rates) } : dividends;
+      onSaved(await applyHoldingsUpdate({ changes: chosen, ...(hasDividendChange(paid) ? { dividends: paid } : {}), source, ...(otherSources?.length ? { otherSources } : {}), ...(isSorting ? { isSorting } : {}), ...(asksMoney ? { newMoney: newMoney ?? 'unsure' } : {}) }), chosen);
     } catch (failure) {
       setError(messageOf(failure));
       setIsSaving(false);
@@ -90,7 +101,7 @@ export function ReviewChanges({ changes, choices, onChoose, source, otherSources
 
   return (
     <>
-      <p className="text-lg font-semibold">{describePlan(changes)}</p>
+      <p className="text-lg font-semibold">{describeUpdate(changes, dividends)}</p>
       {changed.length > 0 && <Panel title="Changed">{changed.map((change) => <ChangeRow key={change.id} change={change} />)}</Panel>}
       {added.length > 0 && <Panel title="New">{added.map((change) => <ChangeRow key={change.id} change={change} />)}</Panel>}
       {missing.length > 0 && (
@@ -130,8 +141,8 @@ export function ReviewChanges({ changes, choices, onChoose, source, otherSources
       )}
       {error && <Notice tone="warn" role="alert">{error}</Notice>}
       <div className="flex flex-wrap items-center gap-3">
-        <MainButton onClick={() => void apply()} disabled={isSaving || (isSorting && count === 0) || (warning !== undefined && !isAccepted)}>
-          {isSaving ? 'Saving…' : isSorting && count === 0 ? 'Nothing to save' : count === 0 ? 'Mark as up to date' : `Apply ${count} ${count === 1 ? 'change' : 'changes'}`}
+        <MainButton onClick={() => void apply()} disabled={isSaving || (isSorting && hasNothing) || (warning !== undefined && !isAccepted)}>
+          {isSaving ? 'Saving…' : isSorting && hasNothing ? 'Nothing to save' : isSorting && count === 0 ? 'Save' : count === 0 ? 'Mark as up to date' : `Apply ${count} ${count === 1 ? 'change' : 'changes'}`}
         </MainButton>
         <PlainButton onClick={onCancel} disabled={isSaving}>Cancel</PlainButton>
         <span className="text-sm text-mute">{undecided > 0 ? `${undecided} unanswered ${undecided === 1 ? 'holding stays' : 'holdings stay'}.` : count > 0 ? 'You can undo this for up to 30 days.' : ''}</span>
@@ -157,7 +168,7 @@ export function StatementPreview({ statement, person, platformName, source, back
   const [useAccounts, setUseAccounts] = useState<Record<string, boolean>>({});
   const [choices, setChoices] = useState<Record<string, boolean>>({});
 
-  const plan = useMemo(() => planUpdate({
+  const plan = useMemo((): UpdatePlan => (statement.hasNoHoldings ? { platform: statement.platform, asOf: null, changes: [], questions: [], unknownAccounts: [], doubleAccounts: [], unchanged: 0, notes: statement.warnings } : planUpdate({
     // Prices only this device knows must not be saved, so the saved rows are compared. Live connections only warn.
     assets: [...savedAssets, ...assets.filter((asset) => asset.sourceManaged)],
     statement,
@@ -166,14 +177,16 @@ export function StatementPreview({ statement, person, platformName, source, back
     accountKinds,
     useAccounts,
     isHere: (asset) => getPlatform(asset.holdingPlatform ?? '').id === source.platformId,
-  }), [savedAssets, assets, statement, person, answers, accountKinds, useAccounts, source.platformId]);
+  })), [savedAssets, assets, statement, person, answers, accountKinds, useAccounts, source.platformId]);
 
   const hasAnswers = [answers, accountKinds, useAccounts].some((given) => Object.keys(given).length > 0);
   const day = statement.asOf ? `As of ${new Date(statement.asOf).toLocaleDateString('en-CA', { day: 'numeric', month: 'long', year: 'numeric' })}. ` : '';
+  const added = useMemo(() => plan.changes.flatMap(({ kind, after }) => (kind === 'added' && after ? [after] : [])), [plan.changes]);
+  const paid = useDividendReview({ statement, person, source, added });
   const open = plan.questions.length + plan.unknownAccounts.length + plan.doubleAccounts.length;
 
   return (
-    <Step back={back} onBack={onBack} title={`${platformName}, ${person.name}`} detail={`${day}${statement.accounts.map((account) => account.label).join(', ')}.`}>
+    <Step back={back} onBack={onBack} title={`${platformName}, ${person.name}`} detail={statement.hasNoHoldings ? 'A list of activity. Nexus reads the dividends in it, and your holdings stay as they are.' : `${day}${statement.accounts.map((account) => account.label).join(', ')}.`}>
       {open > 0 && (
         <Panel title="Nexus needs to know">
           {plan.doubleAccounts.map((account) => (
@@ -206,9 +219,13 @@ export function StatementPreview({ statement, person, platformName, source, back
       )}
       {hasAnswers && <button type="button" className="min-h-11 text-sm font-medium underline" onClick={() => { setAnswers({}); setAccountKinds({}); setUseAccounts({}); }}>Change my answers</button>}
       <ReviewChanges
+        dividends={paid.change} isSorting={statement.hasNoHoldings}
         changes={plan.changes} choices={choices} onChoose={(id, remove) => setChoices((given) => ({ ...given, [id]: remove }))}
         source={{ ...source, ...(statement.asOf ? { asOf: statement.asOf } : {}) }} notes={plan.notes} onSaved={onSaved} onCancel={onCancel}
-      />
+      >
+        {paid.view}
+        {!statement.dividends && hasDividendGuide(source.platformId) && <div><p className="text-mute">This file has no dividends in it.</p><DividendGuide platformId={source.platformId} method={source.method} /></div>}
+      </ReviewChanges>
     </Step>
   );
 }
@@ -220,6 +237,10 @@ export function Saved({ undo, applied, title, onDone, children }: { undo: Holdin
   const [kept, setKept] = useState(0);
   const [error, setError] = useState('');
   const visible = applied.filter((change) => change.kind !== 'matched');
+  const paid = { add: undo.addedDividends?.length ?? 0, other: undo.replacedDividends?.length ?? 0 };
+  const hasPaid = paid.add + paid.other > 0;
+  const dividendText = paid.add > 0 ? `${paid.add} ${paid.add === 1 ? 'payment' : 'payments'} added to your dividends` : paid.other > 0 ? 'Your dividends are updated' : '';
+  const back = visible.length === 0 && hasPaid ? 'Your dividends' : hasPaid ? 'Your holdings and dividends' : 'Your holdings';
 
   const takeBack = async () => {
     setState('undoing');
@@ -237,8 +258,8 @@ export function Saved({ undo, applied, title, onDone, children }: { undo: Holdin
     <Step back="Update" onBack={onDone} title={state === 'undone' ? 'Undone' : 'Saved'} detail={title}>
       <p role="status" className="text-lg font-semibold">
         {state === 'undone'
-          ? kept > 0 ? `Your holdings are back as they were, except ${kept} you edited since.` : 'Your holdings are back as they were.'
-          : visible.length > 0 ? describePlan(visible) : 'Nothing had changed. Marked as up to date.'}
+          ? kept > 0 ? `${back} are back as they were, except ${kept} you edited since.` : `${back} are back as they were.`
+          : [visible.length > 0 && describePlan(visible), dividendText].filter(Boolean).join('. ') || 'Nothing had changed. Marked as up to date.'}
       </p>
       {state !== 'undone' && visible.length > 0 && <Panel>{visible.map((change) => <ChangeRow key={change.id} change={change} isDone />)}</Panel>}
       {state === 'saved' && children}

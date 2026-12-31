@@ -1,6 +1,6 @@
 import { readCsv, readDate } from './table';
 import { readAccountKind, readCurrency, readExchange, readNumber, StatementError } from './types';
-import type { Statement, StatementAccount, StatementHolding } from './types';
+import type { Statement, StatementAccount, StatementDividends, StatementHolding, StatementPayment } from './types';
 
 const PLATFORM = { platform: 'Interactive Brokers', platformAliases: ['interactivebrokers', 'ibkr', 'interactivebroker'] };
 
@@ -21,6 +21,28 @@ function readAttributes(tag: string) {
   return attributes;
 }
 
+const isIsin = (text?: string) => Boolean(text && /^[A-Z]{2}[A-Z0-9]{9}\d$/.test(text));
+const isoDay = (text = '') => text.match(/^(\d{4})-?(\d{2})-?(\d{2})(?!\d)/)?.slice(1).join('-') ?? null;
+
+/** "AAA(US0000000001) Cash Dividend USD 0.24 per Share" names the security first. */
+function toPayment({ type, accountKey, day, currency, amount, description, symbol, isin }: { type: string; accountKey: string; day: string | null; currency?: string; amount?: string; description: string; symbol?: string; isin?: string }, warnings: string[]): StatementPayment[] {
+  const kind = /^withholding tax$/i.test(type) ? 'tax' as const : /^(dividends|payment in lieu of dividends)$/i.test(type) ? 'dividend' as const : null;
+  if (!kind) return [];
+  const [, named, number] = description.match(/^([A-Z0-9][A-Z0-9 .-]*?)\s*\(([A-Z0-9]+)\)/) ?? [];
+  const security = symbol || named;
+  // Tax on interest names no security.
+  if (kind === 'tax' && !security) return [];
+  const value = readNumber(amount);
+  const known = readCurrency(currency);
+  if (!day || value === null || !known || !security) {
+    warnings.push(`A dividend${security ? ` of ${security}` : ''}${day ? ` on ${day}` : ''} ${day && value !== null && currency && !known ? `is in ${currency}, which Nexus does not count` : 'could not be read'}. It was left out.`);
+    return [];
+  }
+  if (value === 0) return [];
+  const id = [isin, number].find(isIsin);
+  return [{ kind, accountKey, day, currency: known, amount: value, symbol: security, ...(id ? { isin: id } : {}), name: security }];
+}
+
 const tagsNamed = (xml: string, name: string) => (xml.match(new RegExp(`<${name}\\s[^>]*>`, 'g')) ?? []).map(readAttributes);
 
 /** A Flex report: flat tags with every value in an attribute, so it needs no XML library here or on the server. */
@@ -29,6 +51,8 @@ export function readIbkrFlex(xml: string): Statement {
   if (statements.length === 0) throw new StatementError('This Interactive Brokers report has no account in it.');
   const warnings: string[] = [];
   let asOf: number | null = null;
+  const dividends: StatementDividends = { payments: [], periods: [] };
+  let hasDividends = true;
 
   const accounts = statements.map((part): StatementAccount => {
     const statement = tagsNamed(part, 'FlexStatement')[0];
@@ -67,9 +91,19 @@ export function readIbkrFlex(xml: string): Statement {
       const amount = readNumber(cash.endingCash);
       if (currency && amount !== null) account.holdings.push({ kind: 'cash', name: 'Cash', quantity: amount, currency });
     }
+    const [from, to] = [isoDay(statement.fromDate), isoDay(statement.toDate)];
+    if (!/<CashTransactions[\s/>]/.test(part)) hasDividends = false;
+    else {
+      const all = tagsNamed(part, 'CashTransaction');
+      const details = all.filter(({ levelOfDetail }) => levelOfDetail?.toUpperCase() !== 'SUMMARY');
+      dividends.payments.push(...(details.length > 0 ? details : all).flatMap((line) => toPayment({
+        type: line.type ?? '', accountKey: line.accountId || id, day: isoDay(line.settleDate) ?? isoDay(line.reportDate) ?? isoDay(line.dateTime), currency: line.currency, amount: line.amount, description: line.description ?? '', symbol: line.symbol, isin: line.isin,
+      }, warnings)));
+      if (from && to) dividends.periods.push({ accountKey: id, from, to });
+    }
     return account;
   });
-  return { ...PLATFORM, asOf, accounts, warnings };
+  return { ...PLATFORM, asOf, accounts, warnings, ...(hasDividends || dividends.payments.length > 0 ? { dividends } : {}) };
 }
 
 export function isIbkrActivity(lines: string[][]) {
@@ -124,8 +158,15 @@ export function readIbkrActivity(text: string): Statement {
     const amount = readNumber(row.Total);
     if (row['Currency Summary'] === 'Ending Cash' && currency && amount !== null) account.holdings.push({ kind: 'cash', name: 'Cash', quantity: amount, currency });
   }
-  const period = fields('Statement').Period ?? '';
-  return { ...PLATFORM, asOf: readDate(period.split(/\s+-\s+/).pop() ?? ''), accounts: [account], warnings };
+  const ends = (fields('Statement').Period ?? '').split(/\s+-\s+/).map(readDate);
+  const asOf = ends[ends.length - 1];
+  // The section is only there when something was paid, so without it the file may just have left it out.
+  const paid = (['Dividends', 'Payment In Lieu Of Dividends', 'Withholding Tax'] as const).flatMap((type) => section(type).filter((row) => row.Currency && !/^total/i.test(row.Currency)).flatMap((row) => toPayment({
+    type, accountKey: id, day: isoDay(row.Date), currency: row.Currency, amount: row.Amount, description: row.Description ?? '',
+  }, warnings)));
+  const [from, to] = [ends[0], asOf].map((at) => (at == null ? null : new Date(at).toISOString().slice(0, 10)));
+  const dividends = paid.length > 0 ? { payments: paid, periods: from && to ? [{ accountKey: id, from, to }] : [] } : undefined;
+  return { ...PLATFORM, asOf, accounts: [account], warnings, ...(dividends ? { dividends } : {}) };
 }
 
 function toHolding({ name, symbol, exchange, category, isin, quantity, currency, price, multiplier, cost }: {

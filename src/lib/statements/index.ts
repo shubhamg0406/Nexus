@@ -5,6 +5,7 @@ import { readCsv } from './table';
 import { StatementError } from './types';
 import type { Statement } from './types';
 import { isWealthsimple, readWealthsimple } from './wealthsimple';
+import { isWealthsimpleActivity, readWealthsimpleActivity } from './wealthsimpleActivity';
 
 export type ReadResult =
   | { status: 'read'; statement: Statement }
@@ -19,6 +20,7 @@ export function readStatementFile(text: string): ReadResult {
   const lines = readCsv(text);
   if (lines.length === 0) throw new StatementError('This file is empty.');
   if (isWealthsimple(lines)) return { status: 'read', statement: readWealthsimple(text) };
+  if (isWealthsimpleActivity(lines)) return { status: 'read', statement: readWealthsimpleActivity(text) };
   if (isIbkrActivity(lines)) return { status: 'read', statement: readIbkrActivity(text) };
   return { status: 'choose_columns', ...readColumns(text) };
 }

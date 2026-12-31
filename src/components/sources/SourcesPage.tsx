@@ -143,7 +143,7 @@ function AddStep({ people, onBack, onChoose, onScreenshot, onIndian }: { people:
 }
 
 /** Where every holding comes from, when it was last brought up to date, and one button to do it again. */
-export function SourcesPage({ prices, connection, onAddAsset, onOpenHoldings }: { key?: React.Key; prices?: React.ReactNode; connection?: ConnectionName; onAddAsset: () => void; onOpenHoldings: () => void }) {
+export function SourcesPage({ prices, connection, onAddAsset, onOpenHoldings, onOpenDividends }: { key?: React.Key; prices?: React.ReactNode; connection?: ConnectionName; onAddAsset: () => void; onOpenHoldings: () => void; onOpenDividends: () => void }) {
   const { user } = useAuth();
   const { sources, saveSource } = usePortfolio();
   const { connectUpstox, upstox, error: upstoxError } = useConnectedAccounts();
@@ -321,6 +321,12 @@ export function SourcesPage({ prices, connection, onAddAsset, onOpenHoldings }: 
             )}
           </React.Fragment>
         ))}
+        <Panel title="Dividends">
+          <div className="flex items-center justify-between gap-4 px-4 py-3">
+            <p className="text-mute">What your holdings paid, from the files you already use or by hand</p>
+            <PlainButton className="w-28 shrink-0 px-2" onClick={onOpenDividends} aria-label="Open dividends">Open</PlainButton>
+          </div>
+        </Panel>
         <Connections onOpen={(name) => { setNote(''); setScreen({ name: 'connection', connection: name }); }} />
       </div>
     </div>

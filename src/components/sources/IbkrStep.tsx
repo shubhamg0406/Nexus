@@ -4,6 +4,7 @@ import type { IbkrReport } from '../../lib/ibkrApi';
 import type { Person } from '../../lib/sources';
 import { readIbkrFlex } from '../../lib/statements/ibkr';
 import type { Statement } from '../../lib/statements/types';
+import { DividendGuide } from '../dividends/DividendGuide';
 import { Field, FIELD, MainButton, messageOf, Notice, PlainButton, Step, Steps } from './parts';
 
 const STEPS = [
@@ -70,6 +71,7 @@ export function IbkrStep({ person, isConnected, isEnding, back, onBack, onRead, 
           <PlainButton disabled={isBusy} onClick={() => setShowsForm(true)}>Use a new key</PlainButton>
           <PlainButton disabled={isBusy} onClick={() => void disconnect()}>Disconnect</PlainButton>
         </div>
+        <DividendGuide platformId="ibkr" method="direct" />
         <p className="text-sm text-mute">Disconnecting deletes the key from Nexus and keeps your holdings. To end the key itself, switch off Flex Web Service in the Client Portal.</p>
       </Step>
     );
@@ -78,6 +80,7 @@ export function IbkrStep({ person, isConnected, isEnding, back, onBack, onRead, 
   return (
     <Step back={back} onBack={onBack} title={`${isConnected ? 'Renew' : 'Connect'} Interactive Brokers, ${person.name}`} detail="About 10 minutes, once a year. After that, one tap.">
       <Steps steps={STEPS} />
+      <DividendGuide platformId="ibkr" method="direct" />
       <p className="text-sm text-mute">Some option names may differ slightly in your account. This key hands out reports; it is not your password and it cannot place orders.</p>
       <form className="space-y-4" autoComplete="off" onSubmit={(event) => { event.preventDefault(); void run(() => connectIbkr({ token, queryId, days })); }}>
         <Field label="Query ID"><input required inputMode="numeric" className={FIELD} value={queryId} onChange={(event) => setQueryId(event.target.value)} /></Field>

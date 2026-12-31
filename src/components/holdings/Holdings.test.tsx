@@ -68,7 +68,7 @@ describe('Holdings', () => {
     show({ currency, person });
     const shown = [total().textContent, total().title];
     cleanup();
-    render(<Home {...choices} currency={currency} person={person} onManageLimits={vi.fn()} onOpenHoldings={vi.fn()} />);
+    render(<Home {...choices} currency={currency} person={person} onManageLimits={vi.fn()} onOpenHoldings={vi.fn()} onOpenDividends={vi.fn()} />);
     expect(within(screen.getByRole('region', { name: 'Net worth' })).getByTitle(shown[1]!)).toHaveTextContent(shown[0]!);
     // 150.25 + 75 + 200 - 40.50 in Canadian dollars; the holding left out of net worth is in neither.
     if (currency === 'CAD' && person === 'Everyone') expect(shown[1]).toBe('$384.75');

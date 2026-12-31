@@ -1,13 +1,14 @@
 import type { Asset, AssetClassDef } from '../store/db';
 import { dayOf, readDays } from './dailyTotals';
 import type { DailyTotal } from './dailyTotals';
+import type { Dividend, DividendPeriod } from './dividends';
 import { convertAmount, getCurrentTotal } from './portfolioMetrics';
 import { buildHouseholdFinanceBaseline } from './householdFinance';
 import type { HouseholdFinanceState } from './householdFinance';
 import type { SourceRecord } from './sources';
 
 /** Invented households for trying the screens: `npm run dev:mock`, then `?scene=home`, `new` (no saved days), `empty`, `old`, `long` (long names), `loss`, `big` (eight digits), or a number of holdings. */
-export interface Scene { assets: Asset[]; sources: SourceRecord[]; assetClasses?: AssetClassDef[]; dailyTotals?: DailyTotal[]; householdFinance?: HouseholdFinanceState }
+export interface Scene { assets: Asset[]; sources: SourceRecord[]; assetClasses?: AssetClassDef[]; dailyTotals?: DailyTotal[]; householdFinance?: HouseholdFinanceState; dividends?: Dividend[]; dividendPeriods?: DividendPeriod[] }
 
 const DAY = 86_400_000;
 const now = Date.now();
@@ -128,6 +129,30 @@ function withHistory(scene: Scene, growth = 0.07, days = 400): Scene {
   return { ...scene, dailyTotals: readDays(dailyTotals) };
 }
 
+/** Invented dividends of this year and last, as if they came from files. */
+function withDividends(scene: Scene): Scene {
+  const today = dayOf(now, 'CAD');
+  const year = Number(today.slice(0, 4));
+  const find = (name: string, owner: string) => scene.assets.find((asset) => asset.name === name && asset.owner === owner);
+  const plans = [
+    { name: 'US Total Market ETF', owner: 'Alex', place: 'ibkr:a1b', currency: 'USD', amount: 286, tax: 0.15, months: [3, 6, 9, 12], day: 21 },
+    { name: 'US Total Market ETF', owner: 'Sam', place: 'ibkr:c2d', currency: 'USD', amount: 109, tax: 0.15, months: [3, 6, 9, 12], day: 21 },
+    { name: 'Canadian Market ETF', owner: 'Sam', place: 'wealthsimple:e3f', currency: 'CAD', amount: 512, tax: 0, months: [3, 6, 9, 12], day: 28, reinvested: true },
+    { name: 'Global Equity ETF', owner: 'Alex', place: 'wealthsimple:g4h', currency: 'CAD', amount: 348, tax: 0, months: [1, 4, 7, 10], day: 6 },
+    { name: 'Example Software Inc', owner: 'Alex', place: 'ibkr:a1b', currency: 'USD', amount: 44, tax: 0.15, months: [2, 5, 8, 11], day: 13 },
+    { name: 'Example Utilities Inc', owner: 'Sam', place: 'wealthsimple:e3f', currency: 'CAD', amount: 96, tax: 0, months: [2, 5], day: 17 },
+  ] as const;
+  const dividends = [year - 1, year].flatMap((each) => plans.flatMap((plan) => plan.months.map((month): Dividend => {
+    const amount = Math.round(plan.amount * (each === year ? 1.08 : 1) * (1 + month / 200) * 100) / 100;
+    return {
+      id: `${plan.place}:${each}${month}${plan.name.length}${plan.owner}`, holdingId: find(plan.name, plan.owner)?.id, name: plan.name, owner: plan.owner, day: `${each}-${String(month).padStart(2, '0')}-${String(plan.day).padStart(2, '0')}`, currency: plan.currency,
+      amount, ...(plan.tax ? { tax: Math.round(amount * plan.tax * 100) / 100 } : {}), ...('reinvested' in plan ? { reinvested: true } : {}), rates: { CAD: 1.35 + month / 400, INR: 84 + month / 10 },
+    };
+  }))).filter(({ day }) => day <= today).sort((left, right) => left.day.localeCompare(right.day));
+  const places = [...new Map(plans.map(({ place, owner }) => [place, owner]))];
+  return { ...scene, dividends, dividendPeriods: places.map(([place, owner]) => ({ platformId: place.split(':')[0], account: place.split(':')[1], owner, from: `${year - 1}-01-01`, to: today })) };
+}
+
 export function getScene(): Scene | null {
   const name = new URL(window.location.href).searchParams.get('scene');
   if (!name) return null;
@@ -136,6 +161,6 @@ export function getScene(): Scene | null {
   if (name === 'new') return home();
   if (name === 'long') return withLongNames();
   if (name === 'loss') return withHistory(timesPrice(home(), 0.55, 1.02), -0.2);
-  if (name === 'big') return withHistory(timesPrice(home(), 10));
-  return withHistory(Number(name) > 0 ? many(Number(name)) : home());
+  if (name === 'big') return withDividends(withHistory(timesPrice(home(), 10)));
+  return withDividends(withHistory(Number(name) > 0 ? many(Number(name)) : home()));
 }

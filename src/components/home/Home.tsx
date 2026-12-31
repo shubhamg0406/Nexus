@@ -13,6 +13,7 @@ import { useSampleMode } from '../../lib/samplePortfolio';
 import { cn } from '../../lib/utils';
 import { HoldingDetails } from '../holdings/HoldingPanel';
 import { HouseholdPendingNote } from '../HouseholdPendingNote';
+import { DividendLine } from '../dividends/DividendLine';
 import { MainButton } from '../sources/parts';
 import { Amount, CARD, Change, Choice, EVERYONE, LINK } from '../view/controls';
 import { HoldingLogo } from '../view/HoldingLogo';
@@ -25,6 +26,7 @@ export interface HomeProps extends PageChoices {
   onEditAsset: (asset: Asset) => void;
   onOpenUpdate: () => void;
   onManageLimits: () => void;
+  onOpenDividends: () => void;
   onOpenHoldings: (only?: { key: FilterKey; label: string }) => void;
 }
 
@@ -115,6 +117,7 @@ export function Home(props: HomeProps) {
           </div>
         )}
       </section>
+      {!isSample && <DividendLine household={household} currency={currency} onOpen={props.onOpenDividends} />}
       {priceNote && <p role="status" className="mt-3 text-[15px] text-mute">{priceNote}</p>}
       {reminders.length > 0 && (
         <ul aria-label="Reminders" className="mt-3 grid gap-2.5 lg:grid-cols-[repeat(auto-fit,minmax(26rem,1fr))]">

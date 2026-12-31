@@ -1,5 +1,7 @@
 import type { Asset } from '../store/db';
 import type { PortfolioDocument } from '../store/portfolioHelpers';
+import { applyDividends, describeDividends, hasDividendChange, reinvestedMoney, undoDividends } from './dividends';
+import type { DividendChange, DividendUndo } from './dividends';
 import type { PersonProfile } from './householdFinance';
 import { applyUpdate, describePlan, isSame, netBought, trimUndo, undoUpdate } from './holdingsUpdate';
 import type { HoldingChange, UpdateUndo } from './holdingsUpdate';
@@ -206,6 +208,7 @@ export function saveSource(portfolio: PortfolioDocument, record: SourceRecord): 
 
 export interface HoldingsUpdateInput {
   changes: HoldingChange[];
+  dividends?: DividendChange;
   source: SourceRecord;
   /** The other people the same statement brought up to date. */
   otherSources?: SourceRecord[];
@@ -228,7 +231,7 @@ export class UndoTooLargeError extends Error {
 /** What a backup can change besides holdings. */
 export type RestoredSettings = Partial<Pick<PortfolioDocument, 'assetClasses' | 'householdFinance' | 'baseCurrency' | 'primaryCurrency' | 'secondaryCurrency'>>;
 
-export interface HoldingsUndo {
+export interface HoldingsUndo extends DividendUndo {
   holdings: UpdateUndo;
   updateId: string;
   previousSource: SourceRecord | null;
@@ -240,12 +243,25 @@ export interface HoldingsUndo {
   addedDays?: string[];
 }
 
+/** What an update does, to holdings and to dividends. */
+export function describeUpdate(changes: HoldingChange[], dividends?: DividendChange) {
+  const paid = describeDividends(dividends);
+  return !paid ? describePlan(changes) : changes.some(({ kind }) => kind !== 'matched') ? `${describePlan(changes)}, ${paid}` : paid;
+}
+
 /** Applies an update and notes when it happened, as one change to the saved portfolio. */
-export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, source, otherSources = [], newMoney, summary = describePlan(changes), isSorting, withoutUndo }: HoldingsUpdateInput, now = Date.now()): { portfolio: PortfolioDocument; undo: HoldingsUndo } {
+export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, dividends, source, otherSources = [], newMoney, summary = describeUpdate(changes, dividends), isSorting, withoutUndo }: HoldingsUpdateInput, now = Date.now()): { portfolio: PortfolioDocument; undo: HoldingsUndo } {
   const { assets, undo } = applyUpdate(portfolio.assets, changes, now);
   // Bringing holdings over from a spreadsheet is not new money.
   const isSheet = source.platformId === SPREADSHEET_ID;
   const net = isSheet ? {} : netBought(changes);
+  const paid = dividends && hasDividendChange(dividends) ? applyDividends(portfolio, dividends) : null;
+  if (paid) {
+    // One that was removed, or is now known from a file instead, gives back what it took off.
+    for (const [list, sign] of [[paid.added, -1], [paid.removed, 1]] as const) {
+      for (const [currency, amount] of Object.entries(reinvestedMoney(portfolio, source, list)) as Array<[Asset['currency'], number]>) net[currency] = Math.round(((net[currency] ?? 0) + sign * amount) * 100) / 100;
+    }
+  }
   const record: HoldingsUpdateRecord = {
     id: crypto.randomUUID(), at: now, platformId: source.platformId, owner: source.owner, summary,
     ...(newMoney ? { newMoney } : {}), ...(Object.keys(net).length > 0 ? { net } : {}),
@@ -254,11 +270,12 @@ export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, sou
     const { remindAt: _done, ...checked } = { ...given, updatedAt: now };
     return { previousSource: (portfolio.sources ?? []).find((other) => keyOf(other) === keyOf(given)) ?? null, source: checked };
   });
-  const taken: HoldingsUndo = { holdings: undo, updateId: record.id, ...first, ...(others.length > 0 ? { otherSources: others } : {}) };
-  const dated = isSorting ? portfolio : [first, ...others].reduce((saved, each) => saveSource(saved, each.source), portfolio);
+  const taken: HoldingsUndo = { holdings: undo, updateId: record.id, ...first, ...(others.length > 0 ? { otherSources: others } : {}), ...paid?.undo };
+  const start = paid?.portfolio ?? portfolio;
+  const dated = isSorting ? start : [first, ...others].reduce((saved, each) => saveSource(saved, each.source), start);
   const next: PortfolioDocument = { ...dated, assets, holdingsUpdates: [...(portfolio.holdingsUpdates ?? []), record].slice(-MAX_UPDATES) };
   // Remembering which holding is which changes nothing anyone would want back.
-  if (changes.every((change) => change.kind === 'matched')) return { portfolio: next, undo: taken };
+  if (!paid?.added.length && !paid?.undo.replacedDividends && changes.every((change) => change.kind === 'matched')) return { portfolio: next, undo: taken };
   const point: RestorePoint = { at: now, summary, undo: { ...taken, holdings: trimUndo(undo) } };
   const fitted = fitRestorePoints({ ...next, restorePoints: [...listRestorePoints(portfolio.restorePoints, now), point] });
   if (!fitted.restorePoints!.includes(point) && !withoutUndo) throw new UndoTooLargeError();
@@ -325,6 +342,7 @@ export function undoHoldingsUpdate(portfolio: PortfolioDocument, undo: HoldingsU
     portfolio: {
       ...portfolio,
       ...Object.fromEntries(unchanged.map((name) => [name, undo.settings!.before[name]])),
+      ...undoDividends(portfolio, undo),
       ...(undo.addedDays ? { dailyTotals: (portfolio.dailyTotals ?? []).filter(({ day }) => !undo.addedDays!.includes(day)) } : {}),
       assets,
       sources,
