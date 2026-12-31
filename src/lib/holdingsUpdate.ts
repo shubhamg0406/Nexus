@@ -72,7 +72,7 @@ const REGION_BY_EXCHANGE: Record<string, Region> = {
 const regionOf = (exchange?: string): Region => (exchange ? REGION_BY_EXCHANGE[exchange] ?? 'other' : null);
 const plainSymbol = (symbol: string) => symbol.trim().toUpperCase().replace(/[-\s/]/g, '.');
 const plainName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-const same = (left: number, right: number) => Math.abs(left - right) <= 1e-6 * Math.max(1, Math.abs(left), Math.abs(right));
+export const same = (left: number, right: number) => Math.abs(left - right) <= 1e-6 * Math.max(1, Math.abs(left), Math.abs(right));
 
 /** What the platform calls this holding. Saved with the match, so an answer is only needed once. */
 export function getStatementIds(holding: StatementHolding): string[] {
@@ -86,7 +86,7 @@ export function getStatementIds(holding: StatementHolding): string[] {
 
 type Match = 'sure' | 'maybe' | 'no';
 
-function compare(asset: Asset, holding: StatementHolding): Match {
+export function compare(asset: Asset, holding: StatementHolding): Match {
   const ids = getStatementIds(holding);
   // An ISIN names one security. Two different ones on record are two different holdings.
   const savedIsin = asset.statementIds?.find((id) => id.startsWith('isin:'));
@@ -129,7 +129,7 @@ function compareNames(asset: Asset, holding: StatementHolding): Match {
   return shared >= 2 && shared / Math.min(left.size, right.size) >= 0.75 ? 'maybe' : 'no';
 }
 
-function isCash(asset: Asset) {
+export function isCash(asset: Asset) {
   return !asset.ticker?.trim() && /\b(cash|liquid|savings|chequing)\b/i.test(`${asset.name} ${asset.assetClass}`) && !/\betf\b/i.test(asset.name);
 }
 
@@ -172,7 +172,7 @@ function toTicker(holding: StatementHolding) {
 
 const titleCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-function mostCommon(values: string[]) {
+export function mostCommon(values: string[]) {
   const counts = new Map<string, number>();
   values.filter(Boolean).forEach((value) => counts.set(value, (counts.get(value) ?? 0) + 1));
   return [...counts].sort((left, right) => right[1] - left[1])[0]?.[0];
@@ -343,7 +343,7 @@ function mergeRows(holdings: StatementHolding[]) {
 
 type Changed = Pick<HoldingChange, 'kind' | 'costEstimated'> & { before: Asset; after: Asset };
 
-function changeSecurity(rows: Asset[], holding: StatementHolding, asOf: number | null, now: number): Changed | 'single_amount' | null {
+export function changeSecurity(rows: Asset[], holding: StatementHolding, asOf: number | null, now: number): Changed | 'single_amount' | null {
   const total = rows.reduce((sum, asset) => sum + asset.quantity, 0);
   if (same(total, holding.quantity)) {
     const [asset] = rows;
@@ -380,6 +380,7 @@ export function describePlan(changes: HoldingChange[]): string {
     count('missing') && `${count('missing')} no longer there`,
     count('price') && `${count('price')} ${count('price') === 1 ? 'value' : 'values'} updated`,
     count('cash') && 'cash updated',
+    count('details') && `${count('details')} ${count('details') === 1 ? 'cost' : 'costs'} updated`,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(', ') : 'Nothing has changed';
 }

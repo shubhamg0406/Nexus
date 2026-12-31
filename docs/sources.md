@@ -32,6 +32,19 @@ Upload the Excel copy of a Google Sheet (**File**, **Download**, **Microsoft Exc
 
 **Try in a separate test portfolio** applies the same changes to a copy of your saved holdings, in this browser only. Holdings from live connections such as Upstox are not in the copy. Clearing the browser's data deletes it.
 
+## Indian statement (CAS)
+
+One Consolidated Account Statement covers every broker and, for CDSL and NSDL, several people. `src/lib/indianStatement` reads it.
+
+- It reads the monthly CDSL and NSDL statement, and the "Detailed" statement of CAMS and KFintech. MFCentral, "Summary" statements, scans, and PDFs over 10 MB or 300 pages are refused with the reason.
+- PDF.js runs in the browser from Nexus's own files and gets no address to fetch from. The PDF, its password, the PAN, folio and account numbers, the address and the e-mail are not sent, saved or logged. The PAN is used while reading, to tell two people apart. The preview shows the last four digits of an account.
+- Every line has to fit: units times price gives the value. Every account and the whole statement are compared with the printed totals. If something differs, Apply waits for a separate yes, and nothing is offered for removal.
+- A holding is looked for by ISIN among everything Indian the person has, on any platform. A similar name is asked about once. If the same ISIN is saved in two places and the statement does not settle which one a line is, both are shown.
+- The saved cost stays unless the other one is ticked. An unknown cost is filled in where the statement has one, and stays "not known" where it has none.
+- An Upstox account that a connection brings in is left to the connection.
+
+`npm run samples:cas -- <folder>` writes invented statements to try it with.
+
 ## Interactive Brokers
 
 Interactive Brokers connects through its Flex Web Service, which only hands out reports. Each person connects their own login. The server needs `INTEGRATION_TOKEN_ENCRYPTION_KEY` (or `CONNECTED_ACCOUNTS_ENCRYPTION_KEY`) and Firebase Admin. The key is stored encrypted, and is deleted on Disconnect and when the account is deleted.

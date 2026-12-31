@@ -6,6 +6,7 @@ import type { HoldingChange, UpdateAnswers } from '../../lib/holdingsUpdate';
 import { getPlatform } from '../../lib/platforms';
 import type { HoldingsUndo, NewMoney, Person, SourceRecord } from '../../lib/sources';
 import type { AccountKind, Statement } from '../../lib/statements/types';
+import { cn } from '../../lib/utils';
 import { Answers, CanadianValue, formatMoney, formatQuantity, MainButton, messageOf, Notice, Panel, PlainButton, Step } from './parts';
 
 const KIND_LABELS: Partial<Record<AccountKind, string>> = { NON_REGISTERED: 'Non-registered' };
@@ -19,6 +20,7 @@ function ChangeRow({ change, isDone, children }: { key?: React.Key; change: Hold
   const asset = (after ?? before)!;
   const symbol = symbolOf(asset);
   const isMoney = kind === 'cash' || kind === 'price';
+  const isCost = kind === 'details';
   const show = (item: Asset | null) => (isMoney ? formatMoney(amount(item), asset.currency) : formatQuantity(item?.quantity ?? 0));
   const isRemoval = kind === 'missing' && !children;
   const difference = !isMoney && before && after ? after.quantity - before.quantity : 0;
@@ -29,11 +31,12 @@ function ChangeRow({ change, isDone, children }: { key?: React.Key; change: Hold
           <p className="font-semibold">{symbol ?? asset.name} <span className="font-normal text-mute">{change.accountLabel}</span></p>
           {symbol && symbol !== asset.name && <p className="text-sm text-mute">{asset.name}</p>}
         </div>
-        <div className="shrink-0 text-right tabular-nums">
-          <p className="font-semibold">{kind === 'added' ? show(after) : isRemoval ? (isDone ? 'Removed' : 'Will be removed') : kind === 'missing' ? show(before) : <>{show(before)} <span aria-hidden>→</span><span className="sr-only">to</span> {show(after)}</>}</p>
+        <div className="max-w-[55%] shrink-0 text-right tabular-nums">
+          <p className="font-semibold">{isCost ? null : kind === 'added' ? show(after) : isRemoval ? (isDone ? 'Removed' : 'Will be removed') : kind === 'missing' ? show(before) : <>{show(before)} <span aria-hidden>→</span><span className="sr-only">to</span> {show(after)}</>}</p>
           {isRemoval && <p className="text-sm text-mute">{isDone ? 'Was' : 'Now'} {show(before)}</p>}
           {difference !== 0 && <p className="text-sm text-mute">{difference > 0 ? '+' : '−'}{formatQuantity(Math.abs(difference))}</p>}
           {kind === 'added' && !isMoney && amount(after) > 0 && <p className="text-sm text-mute">{formatMoney(amount(after), asset.currency)}</p>}
+          {change.detail && <p className={cn(isCost ? 'font-semibold' : 'text-sm text-mute')}>{change.detail}</p>}
           {(isMoney || kind === 'added') && <CanadianValue value={amount(after ?? before)} currency={asset.currency} />}
         </div>
       </div>
@@ -43,12 +46,15 @@ function ChangeRow({ change, isDone, children }: { key?: React.Key; change: Hold
 }
 
 /** The changes themselves, the question about new money, and Apply. Every method ends here. */
-export function ReviewChanges({ changes, choices, onChoose, source, notes = [], onSaved, onCancel }: {
+export function ReviewChanges({ changes, choices, onChoose, source, notes = [], warning, children, onSaved, onCancel }: {
   changes: HoldingChange[];
   choices: Record<string, boolean>;
   onChoose: (id: string, remove: boolean) => void;
   source: SourceRecord;
   notes?: string[];
+  /** Something that speaks against saving. Apply then waits for a separate yes. */
+  warning?: { title: string; reasons: string[]; accept: string };
+  children?: React.ReactNode;
   onSaved: (undo: HoldingsUndo, applied: HoldingChange[]) => void;
   onCancel: () => void;
 }) {
@@ -56,11 +62,12 @@ export function ReviewChanges({ changes, choices, onChoose, source, notes = [], 
   const [newMoney, setNewMoney] = useState<NewMoney>();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState('');
+  const [isAccepted, setIsAccepted] = useState(false);
 
   const isChosen = (change: HoldingChange) => choices[change.id] ?? change.selected === true;
   const chosen = changes.filter(isChosen);
   const count = chosen.filter((change) => change.kind !== 'matched').length;
-  const changed = changes.filter((change) => ['quantity', 'cash', 'price'].includes(change.kind));
+  const changed = changes.filter((change) => ['quantity', 'cash', 'price', 'details'].includes(change.kind));
   const added = changes.filter((change) => change.kind === 'added');
   const missing = changes.filter((change) => change.kind === 'missing');
   const undecided = missing.filter((change) => choices[change.id] === undefined && change.selected === null).length;
@@ -99,6 +106,7 @@ export function ReviewChanges({ changes, choices, onChoose, source, notes = [], 
           ))}
         </Panel>
       )}
+      {children}
       {asksMoney && (
         <section>
           <h3 className="font-semibold">Did new money go in?</h3>
@@ -107,9 +115,18 @@ export function ReviewChanges({ changes, choices, onChoose, source, notes = [], 
         </section>
       )}
       {notes.length > 0 && <Notice tone="warn"><ul className="space-y-1">{notes.map((note) => <li key={note}>{note}</li>)}</ul></Notice>}
+      {warning && (
+        <Notice tone="warn">
+          <p className="font-semibold">{warning.title}</p>
+          <ul className="mt-1 space-y-1">{warning.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>
+          <label className="mt-2 flex min-h-11 items-center gap-3 font-semibold">
+            <input type="checkbox" className="h-5 w-5 shrink-0 accent-action" checked={isAccepted} onChange={(event) => setIsAccepted(event.target.checked)} />{warning.accept}
+          </label>
+        </Notice>
+      )}
       {error && <Notice tone="warn" role="alert">{error}</Notice>}
       <div className="flex flex-wrap items-center gap-3">
-        <MainButton onClick={() => void apply()} disabled={isSaving}>
+        <MainButton onClick={() => void apply()} disabled={isSaving || (warning !== undefined && !isAccepted)}>
           {isSaving ? 'Saving…' : count === 0 ? 'Mark as up to date' : `Apply ${count} ${count === 1 ? 'change' : 'changes'}`}
         </MainButton>
         <PlainButton onClick={onCancel} disabled={isSaving}>Cancel</PlainButton>

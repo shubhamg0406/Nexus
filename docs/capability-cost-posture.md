@@ -38,5 +38,6 @@ Each feature in Nexus belongs to one of five cost categories:
 - **AMFI** provides free India mutual fund NAV data (no key needed).
 - **Upstox system pricing** uses the configured Upstox app credentials for India stock prices (required for NSE/BSE tickers).
 - **AI credentials** can be set per-user via Settings (stored encrypted) or configured server-wide via `GEMINI_API_KEY` / `GOOGLE_API_KEY` env vars. User-stored credentials require Firebase Admin and an encryption key.
+- **Indian statements (CAS)** are read in the browser at no cost, without any of the settings below. The CAS parser is an older server route that no screen uses.
 - **CAS parser** can run as a self-hosted Docker service (`services/casparser-service/`) at no cost beyond infrastructure, or use the paid casparser.in cloud API.
 - **All OAuth tokens and user API keys** stored in Firestore are encrypted at rest with AES-256-GCM.

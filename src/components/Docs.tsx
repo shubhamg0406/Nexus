@@ -237,7 +237,7 @@ const sectionContent: Record<DocSection, { title: string; content: React.ReactNo
             'Shows your total net worth in your chosen currency, updated with live prices',
             'Breaks down wealth by country, asset type, and family member',
             'Lets multiple family members share one portfolio — each with their own login',
-            'Imports your Indian mutual fund holdings from a CAS PDF (a statement from CAMS or Karvy)',
+            'Imports Indian stocks, funds and bonds from a Consolidated Account Statement (CAS), read in your own browser',
             'Imports holdings from a broker screenshot using AI',
             'Reads your Upstox stock holdings when you sign in (Nexus cannot place trades)',
             'Lets you ask the AI assistant questions about your portfolio in plain English',
@@ -531,7 +531,7 @@ const sectionContent: Record<DocSection, { title: string; content: React.ReactNo
         <div>
           <h3 className="text-lg font-semibold text-ink mb-3">What Does Not Work in Self-Owned Mode</h3>
           <p className="text-mute text-sm leading-relaxed mb-3">
-            Server-side features (AI chat, Upstox, Splitwise, CAS import) use the hosted Nexus backend and cannot
+            Server-side features (AI chat, Upstox, Splitwise) use the hosted Nexus backend and cannot
             verify tokens from your own Firebase project. These features return errors in self-owned mode.
           </p>
           <Tip>To use all server features with your own Firebase, self-host the full Nexus backend with your Firebase Admin credentials. See the <strong>Firebase Setup</strong> doc.</Tip>
@@ -577,8 +577,8 @@ const sectionContent: Record<DocSection, { title: string; content: React.ReactNo
             { var: 'FINNHUB_API_KEY', description: 'Finnhub API key (server-only)', required: false },
             { var: 'ALPHA_VANTAGE_API_KEY', description: 'Alpha Vantage API key (server-only)', required: false },
             { var: 'LOGO_DEV_SECRET_KEY', description: 'Logo.dev API secret key (server-only)', required: false },
-            { var: 'CAS_PARSER_API_KEY', description: 'CAS parser service API key', required: false },
-            { var: 'CAS_PARSER_SERVICE_URL', description: 'Self-hosted CAS parser service URL', required: false },
+            { var: 'CAS_PARSER_API_KEY', description: 'Only for a CAS parser you set up yourself. No screen uses it', required: false },
+            { var: 'CAS_PARSER_SERVICE_URL', description: 'Address of a CAS parser you run yourself. No screen uses it', required: false },
             { var: 'VITE_GOOGLE_CLIENT_ID', description: 'Google OAuth client ID for Drive sync', required: false },
             { var: 'VITE_LOGO_DEV_PUBLISHABLE_KEY', description: 'Logo.dev publishable key (client-side)', required: false },
           ]} />
@@ -881,21 +881,26 @@ npm run test:run # Run tests once`}</CodeBlock>
         <div>
           <h3 className="text-lg font-semibold text-ink mb-3">
             <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-action text-on-action text-xs font-bold mr-2">7</span>
-            Import from a CAS PDF
+            Import an Indian statement (CAS)
           </h3>
           <p className="text-mute leading-relaxed mb-2">
-            A <strong>CAS PDF</strong> (Consolidated Account Statement) is a single document listing all your Indian
-            mutual fund holdings across all fund houses. You can download it from{' '}
-            <a href="https://www.camsonline.com/InvestorServices/MF_PORTFOLIO_CAS.aspx" target="_blank" rel="noopener noreferrer" className="text-link hover:underline">CAMS</a>
-            {' '}or{' '}
-            <a href="https://mfs.kfintech.com/investor/General/ConsolidatedAccountStatement" target="_blank" rel="noopener noreferrer" className="text-link hover:underline">Karvy/KFintech</a>.
+            A <strong>Consolidated Account Statement</strong> is one PDF with the Indian investments of a person, whichever broker or app they were bought with.
+            CDSL and NSDL e-mail one every month with stocks, funds and bonds. CAMS and KFintech send one about funds when you ask for it.
           </p>
           <Checklist items={[
-            'Download your CAS PDF from CAMS or Karvy using your PAN number.',
-            'Open Update, press Add a place and choose the statement.',
-            'Upload the PDF. Nexus reads all your folios, scheme names, units, and NAVs.',
-            'Review and confirm the import.',
+            'Save the PDF from the e-mail. From CAMS or KFintech, ask for the "Detailed" statement.',
+            'Open Update, press Add a place and choose "Indian statement (CAS)".',
+            'Choose the PDF and type its password. Your browser reads it; the PDF and the password are not sent or saved.',
+            'Say who each person in the statement is, and answer what Nexus cannot tell.',
+            'Look at the changes and save. You can undo it for 30 days.',
           ]} />
+          <ul className="mt-3 list-disc list-inside space-y-1 text-sm text-mute">
+            <li>A holding you already have, from Groww, Zerodha or your spreadsheet, is matched by its ISIN and not added again.</li>
+            <li>A cost that the statement does not show stays &quot;not known&quot;. CDSL and NSDL show none for stocks.</li>
+            <li>Nexus adds up what it read and compares it with the totals in the statement. If they differ, it says so before you save.</li>
+            <li>It cannot read MFCentral statements, the &quot;Summary&quot; statement, or scans.</li>
+            <li>The reader builds on work by others. <a href="/third-party-notices.txt" className="text-link hover:underline">See their licences</a>.</li>
+          </ul>
         </div>
 
         <div>

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { Asset } from '../../store/db';
 import { usePortfolio } from '../../store/PortfolioContext';
 import type { HoldingChange } from '../../lib/holdingsUpdate';
-import { getPlatform, PLATFORMS } from '../../lib/platforms';
+import { getPlatform, INDIAN_STATEMENT_ID, PLATFORMS } from '../../lib/platforms';
 import type { Person, SourceRecord } from '../../lib/sources';
 import { getCurrentTotal } from '../../lib/portfolioMetrics';
 import { CanadianValue, Field, FIELD, formatMoney, MainButton, messageOf, Notice, Panel, PlainButton, Step } from './parts';
@@ -60,7 +60,7 @@ export function PlatformStep({ person, holdings, source, onBack, onSaved }: { pe
           <Field label="Platform">
             <select className={FIELD} value={platformId} onChange={(event) => setPlatformId(event.target.value)}>
               <option value="">Choose…</option>
-              {[...PLATFORMS].sort((left, right) => left.name.localeCompare(right.name)).map((known) => <option key={known.id} value={known.id}>{known.name}</option>)}
+              {PLATFORMS.filter(({ id }) => id !== INDIAN_STATEMENT_ID).sort((left, right) => left.name.localeCompare(right.name)).map((known) => <option key={known.id} value={known.id}>{known.name}</option>)}
               <option value="other">Another platform</option>
             </select>
           </Field>

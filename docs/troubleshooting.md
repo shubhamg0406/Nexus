@@ -22,7 +22,15 @@ This page tracks setup issues that should eventually power in-app diagnostics.
 - User AI credentials require `INTEGRATION_TOKEN_ENCRYPTION_KEY`, `CONNECTED_ACCOUNTS_ENCRYPTION_KEY`, or `SETTINGS_ENCRYPTION_KEY`.
 - Server fallback reads `GEMINI_API_KEY` or `GOOGLE_API_KEY`.
 
+## Indian statement (CAS)
+
+- "This password does not open the PDF": for CDSL and NSDL it is usually the PAN in capital letters. For CAMS and KFintech it is the one you chose when you asked for the statement.
+- "The statement says" another total: Nexus read less or more than the statement adds up to. The preview names the account. Do not save unless you know why.
+- The PDF is read in the browser, so the server settings below make no difference to it.
+
 ## CAS Parser
+
+Only for the older server route, which no screen uses.
 
 - Prefer `CAS_PARSER_SERVICE_URL` for a self-hosted parser.
 - External fallback requires `CAS_PARSER_API_KEY` and `CAS_PARSER_ALLOW_EXTERNAL_FALLBACK=true`.
