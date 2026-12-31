@@ -3,6 +3,8 @@ import type { Asset } from '../store/db';
 import { normalizePortfolio } from '../store/portfolioHelpers';
 import type { PortfolioDocument } from '../store/portfolioHelpers';
 import { readBackup, countChanges, restoreBackup } from './backup';
+import { addUpPeriod, upToNow } from './changePeriods';
+import type { Period } from './changePeriods';
 import { addMonth, readMonths, saveChange, SPLIT_CURRENCIES } from './changeParts';
 import type { MonthParts } from './changeParts';
 import { buildExportPayload } from './dataPortability';
@@ -47,7 +49,7 @@ class Home {
   sum(owner = 'Alex', currency = 1) {
     const parts: Record<string, number> = {};
     for (const one of this.months.flatMap(({ owners }) => owners).filter((each) => each.owner === owner)) {
-      for (const [name, part] of Object.entries({ money: one.money, growth: one.growth, exchange: one.exchange, ...one.unknown })) if (part![currency]) parts[name] = Math.round(((parts[name] ?? 0) + part![currency]) * 100) / 100;
+      for (const [name, part] of Object.entries({ money: one.money, growth: one.growth, exchange: one.exchange, paid: one.paid ?? [0, 0, 0], ...one.unknown })) if (part![currency]) parts[name] = Math.round(((parts[name] ?? 0) + part![currency]) * 100) / 100;
     }
     return Object.fromEntries(Object.entries(parts).filter(([, value]) => value));
   }
@@ -134,6 +136,19 @@ describe('what a change is made of', () => {
       if (isCounted) expect(home.save().sum('Alex', 0)).toEqual({ money: 7300 });
       home.portfolio = undoHoldingsUpdate(home.portfolio, undo).portfolio;
       expect(home.save().sum('Alex', 0)).toEqual({});
+      expect(home.save().sum('Alex', 0)).toEqual({});
+    }
+  });
+
+  it('gives dividends a part of their own only where a balance rose by them, also when that is undone', () => {
+    const dividends = { add: [{ id: 'ibkr:x:1', holdingId: 'a', name: 'Example Company', owner: 'Alex', day: '2027-02-10', currency: 'CAD' as const, amount: 80, tax: 20 }] };
+    for (const [value, newMoney, parts] of [[150, 'no', { paid: 50, }], [400, 'yes', { paid: 60, money: 240 }], [90, 'yes', { money: -10 }], [100, 'yes', {}]] as const) {
+      const home = openHome([make(), cash(100)]);
+      home.update({}, {});
+      home.save(40);
+      const undo = home.update({ cash: { value } }, { newMoney, dividends });
+      expect(home.save().sum('Alex', 0)).toEqual(parts);
+      home.portfolio = undoHoldingsUpdate(home.portfolio, undo).portfolio;
       expect(home.save().sum('Alex', 0)).toEqual({});
     }
   });
@@ -226,7 +241,7 @@ it('always adds up to the change, for each person, to the cent and in each curre
       const target = pick(home.portfolio.assets);
       const own = target && !target.sourceManaged;
       pick([
-        () => { if (own) undo = home.update({ [target.id]: target.assetClass === 'Stocks' ? { quantity: Math.round(next() * 900) } : { value: next() * 5000 } }, { newMoney: pick(['yes', 'no', 'unsure', undefined]) }); },
+        () => { if (own) undo = home.update({ [target.id]: target.assetClass === 'Stocks' ? { quantity: Math.round(next() * 900) } : { value: next() * 5000 } }, { newMoney: pick(['yes', 'no', 'unsure', undefined]), ...(next() < 0.4 ? { dividends: { add: [{ id: `ibkr:x:${step}`, holdingId: target.id, name: target.name, owner: target.owner, day: new Date(home.now).toISOString().slice(0, 10), currency: target.currency, amount: next() * 400, ...(next() < 0.5 ? { reinvested: true } : {}) }] } } : {}) }); },
         () => { if (own) undo = home.update({ [target.id]: { remove: true } }); },
         () => { if (undo) { home.portfolio = undoHoldingsUpdate(home.portfolio, undo).portfolio; undo = null; } },
         () => { home.set((assets) => [...assets, invent()]); },
@@ -236,8 +251,16 @@ it('always adds up to the change, for each person, to the cent and in each curre
       ])();
       if (next() < 0.7) home.save(pick([0, 1, 1, 3, 45]));
     }
+    // What is not saved yet is on the page already.
+    const months = upToNow(home.portfolio, home.portfolio.assets, home.rates, 'CAD', home.now + DAY)!;
+    const live = home.totals();
     home.save();
     const end = home.totals();
+    for (const owner of [...Object.keys(live), ...Object.keys(home.first.total)]) {
+      const { change, money, growth, exchange, paid, unknown } = addUpPeriod(months, 'all', 'CAD', (name) => name === owner);
+      expect(Math.abs(change - ((live[owner]?.[0] ?? 0) - (home.first.total[owner]?.[0] ?? 0)))).toBeLessThan(0.03);
+      expect([money, growth, exchange, paid, ...unknown.map(({ value }) => value)].reduce((sum, value) => sum + value, 0)).toBeCloseTo(change, 6);
+    }
     for (const owner of ['Alex', 'Sam', 'Example Inc']) {
       SPLIT_CURRENCIES.forEach((_, index) => {
         const sum = Object.values(home.sum(owner, index)).reduce((total, value) => total + value, 0);
@@ -246,6 +269,34 @@ it('always adds up to the change, for each person, to the cent and in each curre
       });
     }
   }
+});
+
+describe('periods', () => {
+  const part = (amount: number): [number, number, number] => [amount, amount / 2, amount * 60];
+  const month = (name: string, since: string, until: string, growth: number, owner = 'Alex'): MonthParts => ({ month: name, since, until, owners: [{ owner, money: part(0), growth: part(growth), exchange: part(0), unknown: {} }] });
+  const months = [month('2025', '2024-11-30', '2025-12-31', 1), month('2026-01', '2025-12-31', '2026-01-31', 10), month('2026-02', '2026-01-31', '2026-02-20', 100), month('2026-04', '2026-02-20', '2026-04-30', 1000), month('2027-01', '2026-04-30', '2027-01-15', 10_000, 'Sam')];
+  const look = (list: MonthParts[], period: Period, who = '') => { const { since, change, start } = addUpPeriod(list, period, 'CAD', (owner) => !who || owner === who); return [since, change, start]; };
+
+  it('take the months they cover, and say when a gap from before is in them', () => {
+    expect(look(months, 'month')).toEqual(['2026-04-30', 10_000, 'early']);
+    expect(look(months, 'year')).toEqual(['2026-04-30', 10_000, 'early']);
+    expect(look(months, 'twelve')).toEqual(['2026-01-31', 11_100, 'fits']);
+    expect(look(months, 'all')).toEqual(['2024-11-30', 11_111, 'fits']);
+    expect(look(months, 'all', 'Sam')).toEqual(['2024-11-30', 10_000, 'fits']);
+  });
+
+  it('never reach over a break in the days, and say when they start late', () => {
+    expect(look([months[0], months[1], { ...months[3], since: '2026-03-10' }], 'all')).toEqual(['2026-03-10', 1000, 'fits']);
+    expect(look([months[0], months[1], { ...months[3], since: '2026-03-10' }], 'year')).toEqual(['2026-03-10', 1000, 'late']);
+    expect(look([month('2026-12', '2026-11-30', '2026-12-05', 5)], 'twelve')).toEqual(['2026-11-30', 5, 'late']);
+  });
+
+  it('are left out without a day to compare with or without rates', () => {
+    const { portfolio } = openHome();
+    expect(upToNow({}, portfolio.assets, RATES, 'CAD')).toBeNull();
+    expect(upToNow(portfolio, portfolio.assets, null, 'CAD')).toBeNull();
+    expect(upToNow(portfolio, portfolio.assets, { CAD: 1.4 }, 'CAD')).toBeNull();
+  });
 });
 
 it('stays small: ten years for three people with 200 holdings', () => {

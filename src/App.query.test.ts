@@ -34,6 +34,6 @@ describe('App query parsing', () => {
     expect(page('view=settings')).toBeUndefined();
     expect(['household', 'manage-members', 'workspace', 'preferences', 'data-management', 'cloud-sync', 'price-updates', 'asset-classes-overview', 'made-up'].map((name) => page(`view=settings&section=${name}`)))
       .toEqual(['people', 'people', 'people', 'currency', 'backup', 'backup', 'price-sources', 'asset-types', undefined]);
-    expect(page('view=charts')).toBe('estimate');
+    expect(['view=charts', 'view=settings&section=estimate', 'view=change'].map((address) => parseInitialViewFromQuery(`http://localhost/?${address}`))).toEqual([{ view: 'change', isAtBought: true }, { view: 'change', isAtBought: true }, { view: 'change' }]);
   });
 });

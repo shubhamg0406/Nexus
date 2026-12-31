@@ -3,7 +3,7 @@ import type { Move } from './changeParts';
 import type { Asset } from '../store/db';
 import type { PortfolioDocument } from '../store/portfolioHelpers';
 import { applyDividends, describeDividends, hasDividendChange, reinvestedMoney, undoDividends } from './dividends';
-import type { DividendChange, DividendUndo } from './dividends';
+import type { Dividend, DividendChange, DividendUndo } from './dividends';
 import { applyTrades, describeTrades, hasTradeChange, keepYoungUndo, touchedBy, undoTrades } from './trades';
 import type { TradeChange, TradeUndo } from './trades';
 import type { PersonProfile } from './householdFinance';
@@ -261,6 +261,12 @@ export function describeUpdate(changes: HoldingChange[], dividends?: DividendCha
   return !paid ? describePlan(changes) : changes.some(({ kind }) => kind !== 'matched') ? `${describePlan(changes)}, ${paid}` : paid;
 }
 
+/** A dividend from before Nexus knew this place is in the units and balances it started with. */
+function paidSince(updates: HoldingsUpdateRecord[] = [], platformId: string, dividends: Dividend[] = []) {
+  const first = Math.min(...updates.filter((update) => update.platformId === SPREADSHEET_ID || update.platformId === platformId).map(({ at }) => at));
+  return Number.isFinite(first) ? dividends.filter(({ day }) => day > new Date(first).toISOString().slice(0, 10)) : [];
+}
+
 /** Applies an update and notes when it happened, as one change to the saved portfolio. */
 export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, dividends, trades, source, otherSources = [], newMoney, summary = describeUpdate(changes, dividends, trades), isSorting, withoutUndo }: HoldingsUpdateInput, now = Date.now()): { portfolio: PortfolioDocument; undo: HoldingsUndo } {
   const { assets, undo } = applyUpdate(portfolio.assets, changes, now);
@@ -275,10 +281,7 @@ export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, div
     }
   }
   const traded = trades && hasTradeChange(trades) ? applyTrades(paid?.portfolio ?? portfolio, trades, now) : null;
-  const earlier = portfolio.holdingsUpdates ?? [];
-  // A dividend from before Nexus knew this place is in the units it started with.
-  const since = Math.min(...earlier.filter((update) => update.platformId === SPREADSHEET_ID || update.platformId === source.platformId).map(({ at }) => at));
-  const moved = movesOf(undo.steps, (paid?.added ?? []).filter(({ day }) => Number.isFinite(since) && day > new Date(since).toISOString().slice(0, 10)));
+  const moved = movesOf(undo.steps, paidSince(portfolio.holdingsUpdates, source.platformId, paid?.added));
   const record: HoldingsUpdateRecord = {
     id: crypto.randomUUID(), at: now, platformId: source.platformId, owner: source.owner, summary,
     ...(newMoney ? { newMoney } : {}), ...(Object.keys(net).length > 0 ? { net } : {}), ...(moved.length > 0 ? { moved } : {}),
@@ -358,7 +361,10 @@ export function undoHoldingsUpdate(portfolio: PortfolioDocument, undo: HoldingsU
     return previousSource ? [...others, previousSource] : others;
   }, portfolio.sources ?? []);
   const base = readBase(portfolio.changeBase);
-  const addedDividends = (portfolio.dividends ?? []).filter(({ id }) => undo.addedDividends?.includes(id));
+  const updates = portfolio.holdingsUpdates ?? [];
+  const added = paidSince(updates.slice(0, Math.max(updates.findIndex(({ id }) => id === undo.updateId), 0)), undo.source.platformId, (portfolio.dividends ?? []).filter(({ id }) => undo.addedDividends?.includes(id)));
+  // Undo data leaves out what the update did not change, such as the currency.
+  const whole = (asset: Asset | null) => asset && { ...portfolio.assets.find(({ id }) => id === asset.id), ...asset };
   return {
     portfolio: {
       ...portfolio,
@@ -367,7 +373,7 @@ export function undoHoldingsUpdate(portfolio: PortfolioDocument, undo: HoldingsU
       ...undoTrades(portfolio, undo),
       ...(undo.addedDays ? { dailyTotals: (portfolio.dailyTotals ?? []).filter(({ day }) => !undo.addedDays!.includes(day)) } : {}),
       ...(undo.addedMonths ? { changeMonths: (portfolio.changeMonths ?? []).filter(({ since }) => !undo.addedMonths!.includes(since)) } : {}),
-      ...(base ? { changeBase: undo.addedBase === base.at ? null : undoInBase(base, portfolio.holdingsUpdates ?? [], undo.updateId, movesOf(undo.holdings.steps.map(({ before, after }) => ({ before: after, after: before })), addedDividends)) } : {}),
+      ...(base ? { changeBase: undo.addedBase === base.at ? null : undoInBase(base, updates, undo.updateId, movesOf(undo.holdings.steps.map(({ before, after }) => ({ before: whole(after), after: whole(before) })), added, true)) } : {}),
       assets,
       sources,
       holdingsUpdates: (portfolio.holdingsUpdates ?? []).filter((record) => record.id !== undo.updateId),

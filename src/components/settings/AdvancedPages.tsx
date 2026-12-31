@@ -20,12 +20,12 @@ import { AskFirst, RowList, SettingsStep, useSaving } from './parts';
 interface PageProps { onBack: () => void }
 const isThisDevice = () => ['localhost', '127.0.0.1'].includes(window.location.hostname);
 
-export function AdvancedPage({ onPage, onStartSetupWizard, onBack }: PageProps & { onPage: (page: SettingsPage) => void; onStartSetupWizard: () => void }) {
+export function AdvancedPage({ onPage, onOpenSinceBought, onStartSetupWizard, onBack }: PageProps & { onPage: (page: SettingsPage) => void; onOpenSinceBought: () => void; onStartSetupWizard: () => void }) {
   const row = (id: SettingsPage, label: string, detail: string) => ({ id, label, detail, onPress: () => onPage(id) });
   return (
     <SettingsStep title="Advanced" detail="Most people never need these." onBack={onBack}>
       <RowList label="Advanced" rows={[
-        row('estimate', 'Estimate: why your total changed', 'What you paid, prices and exchange rates'),
+        { id: 'since-bought', label: 'Since you bought', detail: 'What you paid, prices and exchange rates', onPress: onOpenSinceBought },
         row('asset-types', 'Asset types', 'The kinds of holdings you can choose from'),
         row('price-sources', 'Where prices come from', 'The order, and your own keys'),
         row('keys', 'Key for reading screenshots', 'For adding holdings from a picture'),

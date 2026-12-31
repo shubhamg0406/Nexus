@@ -15,7 +15,7 @@ export function DividendLine({ household, currency, onOpen }: { household: House
   const { total, leftOut, count } = addUp(year);
   const change = year === thisYear ? compare(year) : null;
   return (
-    <button type="button" onClick={onOpen} className="mt-2 flex min-h-11 w-full items-center gap-1 px-1 text-left text-mute hover:text-ink">
+    <button type="button" onClick={onOpen} className="flex min-h-11 w-full items-center gap-1 px-1 text-left text-mute hover:text-ink">
       <span>
         {year === thisYear ? 'Dividends this year' : `Dividends in ${year}`}: <span className="font-semibold text-ink">{count === 0 ? 'not known yet' : <Amount value={total} currency={currency} />}</span>
         {count > 0 && leftOut.length > 0 && `, without ${leftOut.length} that ${leftOut.length === 1 ? 'has' : 'have'} no exchange rate`}
