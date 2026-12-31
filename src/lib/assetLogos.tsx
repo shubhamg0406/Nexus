@@ -1,6 +1,6 @@
 import React from 'react';
 import { Asset } from '../store/db';
-import { AssetClassLogo } from './assetClassBranding';
+import { AssetClassLogo, resolveAssetClassBranding } from './assetClassBranding';
 
 type AssetLogoResolution =
   | {
@@ -21,6 +21,12 @@ type AssetLogoResolution =
 
 const LOGO_DEV_TOKEN = import.meta.env.VITE_LOGO_DEV_PUBLISHABLE_KEY?.trim() || '';
 const failedLogoKeys = new Set<string>();
+
+/**
+ * Off: asking Logo.dev for the logo of a bank or broker tells it which ones this household uses.
+ * Pictures a person uploaded and logos by ticker do not depend on this.
+ */
+export const ASK_FOR_PLACE_LOGOS: boolean = false;
 
 const INSTITUTION_DOMAIN_RULES: Array<{ matchers: string[]; domain: string }> = [
   { matchers: ['wealthsimple'], domain: 'wealthsimple.com' },
@@ -98,6 +104,20 @@ export function resolveAssetLogo(asset: Asset): AssetLogoResolution {
   return { kind: 'fallback' };
 }
 
+const getInstitutionDomain = (name: string) => {
+  const normalized = name.trim().toLowerCase();
+  return INSTITUTION_DOMAIN_RULES.find((rule) => rule.matchers.some((matcher) => normalized.includes(matcher)))?.domain;
+};
+const HAS_NO_INSTITUTION = ['gold', 'silver', 'commodity', 'real-estate'];
+
+/** Best first: its own logo, the picture chosen for its type, then the bank or broker that holds a balance. */
+export function listLogos(asset: Asset, chosen?: string, withPlaces = ASK_FOR_PLACE_LOGOS): string[] {
+  const own = resolveAssetLogo(asset);
+  const isBalance = !asset.ticker?.trim() && !HAS_NO_INSTITUTION.includes(resolveAssetClassBranding(asset.assetClass));
+  const domain = LOGO_DEV_TOKEN && withPlaces && isBalance ? getInstitutionDomain(asset.holdingPlatform ?? '') : undefined;
+  return [own.kind === 'fallback' ? undefined : own.src, chosen, domain && buildDomainLogoUrl(domain)].filter((url): url is string => Boolean(url));
+}
+
 export function AssetMarketLogo({
   asset,
   className = '',
@@ -123,7 +143,7 @@ export function AssetMarketLogo({
   }
 
   return (
-    <div className={`overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 ${className}`}>
+    <div className={`overflow-hidden rounded-lg border border-line bg-logo-back ${className}`}>
       <img
         src={resolution.src}
         alt={resolution.alt}
@@ -148,8 +168,8 @@ export function InstitutionLogo({
   className?: string;
 }) {
   const normalized = institutionName.trim().toLowerCase();
-  const domain = INSTITUTION_DOMAIN_RULES.find((rule) => rule.matchers.some((matcher) => normalized.includes(matcher)))?.domain;
-  const resolution = LOGO_DEV_TOKEN && normalized && normalized !== 'unspecified'
+  const domain = getInstitutionDomain(institutionName);
+  const resolution = LOGO_DEV_TOKEN && ASK_FOR_PLACE_LOGOS && normalized && normalized !== 'unspecified'
     ? {
         src: domain ? buildDomainLogoUrl(domain) : buildNameLogoUrl(institutionName),
         cacheKey: domain ? `domain:${domain}` : `name:${normalized}`,
@@ -162,11 +182,11 @@ export function InstitutionLogo({
   }, [resolution?.cacheKey]);
 
   if (!resolution || failed) {
-    return <div className={`flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 ${className}`}>{fallback}</div>;
+    return <div className={`flex items-center justify-center rounded-lg border border-line bg-page text-mute ${className}`}>{fallback}</div>;
   }
 
   return (
-    <div className={`overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 ${className}`}>
+    <div className={`overflow-hidden rounded-lg border border-line bg-logo-back ${className}`}>
       <img
         src={resolution.src}
         alt={`${institutionName} logo`}

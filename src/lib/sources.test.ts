@@ -33,8 +33,8 @@ describe('listSources', () => {
   });
   it('asks only when the usual time has passed', () => {
     const state = (days: number) => listSources({ assets: [], records: [record({ updatedAt: NOW - days * DAY })], now: NOW })[0];
-    expect(state(29)).toMatchObject({ state: 'fine' });
-    expect(state(30)).toMatchObject({ state: 'due', headline: 'Last updated 30 days ago' });
+    expect(state(34)).toMatchObject({ state: 'fine' });
+    expect(state(35)).toMatchObject({ state: 'due', headline: 'Last updated 35 days ago' });
   });
   it('says when access ends before it does', () => {
     const headline = (days: number) => listSources({ assets: [], records: [record({ platformId: 'ibkr', platformName: 'Interactive Brokers', method: 'direct', updatedAt: NOW, accessEndsAt: NOW + days * DAY })], now: NOW })[0].headline;
@@ -50,6 +50,24 @@ describe('listSources', () => {
     expect(people).toHaveLength(1);
     expect(people[0].name).toBe('Person A');
     expect(listSources({ assets, records: [], people, now: NOW })).toHaveLength(1);
+  });
+});
+
+describe('listPeople', () => {
+  const members = [{ email: 'asha@example.com' }, { email: 'ravi@example.com' }];
+  const owned = (...owners: string[]) => owners.map((owner, index) => asset(String(index), { owner }));
+  const names = [{ email: 'asha@example.com', name: 'Asha Example' }, { email: 'ravi@example.com', name: 'ravi' }];
+
+  it('shows a member once when the name they sign in with is the owner of holdings', () => {
+    expect(listPeople(owned('Asha', 'Ravi', 'Asha Holdings Inc'), [], members, names)).toMatchObject([
+      { name: 'Asha', memberEmail: 'asha@example.com', aliases: ['Asha', 'asha@example.com'] }, { name: 'Ravi', memberEmail: 'ravi@example.com' }, { name: 'Asha Holdings Inc', memberEmail: undefined },
+    ]);
+  });
+  it('does not link a name that fits two labels or two members, or a member who is linked already', () => {
+    const emails = (...given: Parameters<typeof listPeople>) => listPeople(...given).filter((person) => !person.name.includes('@')).map((person) => person.memberEmail);
+    expect(emails(owned('Asha', 'Asha Example'), [], members, names)).toEqual([undefined, undefined]);
+    expect(emails(owned('Asha'), [], members, [names[0], { email: 'ravi@example.com', name: 'Asha Other' }])).toEqual([undefined]);
+    expect(emails(owned('Asha', 'A'), [{ sourceOwnerLabel: 'A', displayName: 'A', linkedMemberEmail: 'asha@example.com' }] as never, members, names)).toEqual([undefined, 'asha@example.com']);
   });
 });
 

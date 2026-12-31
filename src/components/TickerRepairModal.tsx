@@ -184,9 +184,9 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogHeader className="border-b border-slate-200 pb-4">
-        <DialogTitle className="text-xl font-semibold text-slate-950 dark:text-slate-50">{isGoldAsset ? 'Gold Price Settings' : 'Edit Ticker'}</DialogTitle>
-        <DialogDescription className="max-w-2xl text-sm leading-6 text-slate-600 dark:text-slate-400">
+      <DialogHeader className="border-b border-line pb-4">
+        <DialogTitle className="text-xl font-semibold text-ink">{isGoldAsset ? 'Gold Price Settings' : 'Edit Ticker'}</DialogTitle>
+        <DialogDescription className="max-w-2xl text-sm leading-6 text-mute">
           {isGoldAsset
             ? `Gold uses the system source automatically for ${asset.name}. Adjust only the saved currency, unit conversion, or formula.`
             : `Update the live price source for ${asset.name}. Most assets only need a ticker and provider.`}
@@ -195,15 +195,15 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
 
       <div className="min-h-0 flex-1 overflow-y-auto py-4">
         <div className="space-y-4">
-          <section className="rounded-3xl border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900/60">
+          <section className="rounded-box border border-line bg-page p-5">
             {isGoldAsset ? (
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div className="space-y-2">
                   <FieldLabel>System Source</FieldLabel>
-                  <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-200">
+                  <div className="rounded-box border border-line bg-card px-4 py-3 text-sm text-ink">
                     Gold API live gold feed
                   </div>
-                  <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">
+                  <p className="text-xs leading-5 text-mute">
                     Gold uses the shared system source. No ticker is needed.
                   </p>
                 </div>
@@ -232,7 +232,7 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
                   {routingInfo.kind === 'system' ? (
                     <div className="space-y-2">
                       <FieldLabel>System Source</FieldLabel>
-                      <div className="flex h-11 items-center rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100">
+                      <div className="flex h-11 items-center rounded-control border border-line bg-card px-3 text-sm text-ink">
                         {routingInfo.label}
                       </div>
                     </div>
@@ -252,25 +252,25 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
                     Check quote
                   </Button>
                 </div>
-                <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">{recommendation}</p>
+                <p className="mt-3 text-xs leading-5 text-mute">{recommendation}</p>
               </>
             )}
           </section>
 
           <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
-            <div className="rounded-3xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
+            <div className="rounded-box border border-line bg-card p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <div className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">Latest Quote</div>
-                  <div className="mt-1 text-2xl font-semibold tracking-tight text-slate-950 dark:text-slate-50">
+                  <div className="text-xs font-semibold uppercase tracking-[0.2em] text-mute">Latest Quote</div>
+                  <div className="mt-1 text-2xl font-semibold tracking-tight text-ink">
                     {result?.price != null ? formatDecimal(result.price) : '--'}
                   </div>
-                  <div className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                  <div className="mt-1 text-sm text-mute">
                     {result?.price != null ? `${quoteCurrency} per ${unitMode === 'ounce-to-gram' ? 'ounce' : 'unit'}` : 'Run a quote check to preview the live price.'}
                   </div>
                 </div>
                 {result?.price != null ? (
-                  <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                  <span className="inline-flex items-center gap-2 rounded-full bg-soft px-3 py-1 text-xs font-medium text-link">
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     Quote found
                   </span>
@@ -278,17 +278,17 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
               </div>
 
               {(result?.normalizedTicker || result?.price != null || result?.sourceUrl) ? (
-                <div className="mt-4 grid gap-2 text-sm text-slate-600 dark:text-slate-300 sm:grid-cols-2">
+                <div className="mt-4 grid gap-2 text-sm text-mute sm:grid-cols-2">
                   {result?.normalizedTicker ? (
-                    <div className="rounded-2xl bg-slate-50 px-3 py-2 dark:bg-slate-900">
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">Symbol</div>
-                      <div className="mt-1 font-medium text-slate-900 dark:text-slate-100">{result.normalizedTicker}</div>
+                    <div className="rounded-box bg-page px-3 py-2">
+                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-mute">Symbol</div>
+                      <div className="mt-1 font-medium text-ink">{result.normalizedTicker}</div>
                     </div>
                   ) : null}
                   {result?.price != null ? (
-                    <div className="rounded-2xl bg-slate-50 px-3 py-2 dark:bg-slate-900">
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">Source</div>
-                      <div className="mt-1 font-medium text-slate-900 dark:text-slate-100">{labelForProvider(result.provider)}</div>
+                    <div className="rounded-box bg-page px-3 py-2">
+                      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-mute">Source</div>
+                      <div className="mt-1 font-medium text-ink">{labelForProvider(result.provider)}</div>
                     </div>
                   ) : null}
                 </div>
@@ -299,14 +299,14 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
                   href={result.sourceUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-3 inline-flex text-sm font-medium text-slate-600 underline decoration-slate-300 underline-offset-4 hover:text-slate-950 dark:text-slate-300 dark:hover:text-slate-50"
+                  className="mt-3 inline-flex text-sm font-medium text-mute underline decoration-line underline-offset-4 hover:text-ink"
                 >
                   Open provider page
                 </a>
               ) : null}
 
               {result?.error ? (
-                <div className="mt-4 flex items-start gap-2 rounded-2xl bg-amber-50 px-3 py-3 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                <div className="mt-4 flex items-start gap-2 rounded-box bg-warn-soft px-3 py-3 text-sm text-warn">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{result.candidates?.length ? 'Direct and Regular plans have different NAVs. Pick the fund you hold.' : result.error}</span>
                 </div>
@@ -319,10 +319,10 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
                       <button
                         type="button"
                         onClick={() => confirmFund(fund)}
-                        className="w-full rounded-2xl border border-slate-200 px-3 py-2 text-left text-sm hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600"
+                        className="w-full rounded-box border border-line px-3 py-2 text-left text-sm hover:border-mute"
                       >
-                        <span className="block font-medium text-slate-900 dark:text-slate-100">{fund.name}</span>
-                        <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
+                        <span className="block font-medium text-ink">{fund.name}</span>
+                        <span className="mt-0.5 block text-xs text-mute">
                           NAV ₹{formatDecimal(fund.nav)} on {fund.date} · AMFI {fund.schemeCode}
                         </span>
                       </button>
@@ -332,12 +332,12 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
               ) : null}
             </div>
 
-            <aside className="rounded-3xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/60">
-              <div className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500 dark:text-slate-400">Saved Price</div>
-              <div className="mt-1 text-2xl font-semibold tracking-tight text-slate-950 dark:text-slate-50">
+            <aside className="rounded-box border border-line bg-page p-4">
+              <div className="text-xs font-semibold uppercase tracking-[0.2em] text-mute">Saved Price</div>
+              <div className="mt-1 text-2xl font-semibold tracking-tight text-ink">
                 {finalConvertedPrice != null ? `${currencySymbol(toCurrency)}${formatDecimal(finalConvertedPrice)}` : '--'}
               </div>
-              <div className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+              <div className="mt-1 text-sm text-mute">
                 {buildLiveMath({
                   calculationMode,
                   sourcePrice,
@@ -349,18 +349,18 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
                 }) || 'The saved price updates after a successful quote check.'}
               </div>
 
-              <div className="mt-3 rounded-2xl bg-white p-3 text-sm text-slate-600 dark:bg-slate-950 dark:text-slate-300">
+              <div className="mt-3 rounded-box bg-card p-3 text-sm text-mute">
                 <div className="grid gap-2">
                   <div>
-                    <span className="text-slate-500 dark:text-slate-400">Asset:</span>{' '}
-                    <span className="font-medium text-slate-900 dark:text-slate-100">{asset.name}</span>
+                    <span className="text-mute">Asset:</span>{' '}
+                    <span className="font-medium text-ink">{asset.name}</span>
                   </div>
                   <div>
-                    <span className="text-slate-500 dark:text-slate-400">Currency:</span>{' '}
+                    <span className="text-mute">Currency:</span>{' '}
                     <span className="font-medium">{toCurrency}</span>
                   </div>
                   <div>
-                    <span className="text-slate-500 dark:text-slate-400">Qty:</span>{' '}
+                    <span className="text-mute">Qty:</span>{' '}
                     <span className="font-medium">{formatDecimal(asset.quantity, 4)}</span>
                   </div>
                 </div>
@@ -368,10 +368,10 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
             </aside>
           </section>
 
-          <details className="group rounded-3xl border border-slate-200 bg-white px-5 py-4 dark:border-slate-800 dark:bg-slate-950">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium text-slate-900 dark:text-slate-100">
+          <details className="group rounded-box border border-line bg-card px-5 py-4">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium text-ink">
               Advanced pricing
-              <ChevronDown className="h-4 w-4 text-slate-400 transition-transform group-open:rotate-180" />
+              <ChevronDown className="h-4 w-4 text-mute transition-transform group-open:rotate-180" />
             </summary>
 
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -437,17 +437,17 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
                       onChange={(event) => setPriceFormula(event.target.value)}
                       placeholder="({price} / {unit}) * {fx}"
                     />
-                    <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">
+                    <p className="text-xs leading-5 text-mute">
                       Available values: <code>{'{price}'}</code>, <code>{'{unit}'}</code>, and <code>{'{fx}'}</code>.
                     </p>
                     {formulaResult?.error ? (
-                      <div className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                      <div className="rounded-control bg-warn-soft px-3 py-2 text-sm text-warn">
                         {formulaResult.error}
                       </div>
                     ) : null}
                   </div>
                 ) : (
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                  <div className="rounded-box border border-line bg-page p-4 text-sm text-mute">
                     Guided mode calculates <code>(price / unit) * fx</code> using the quote you just checked.
                   </div>
                 )}
@@ -457,8 +457,8 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3 border-t border-slate-200 pt-3 dark:border-slate-800">
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+      <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
+        <p className="text-sm text-mute">
           Keep advanced pricing collapsed unless this asset needs conversion or a custom formula.
         </p>
         <div className="flex items-center gap-3">
@@ -476,7 +476,7 @@ export function TickerRepairModal({ asset, open, onOpenChange }: TickerRepairMod
 }
 
 function FieldLabel({ children }: React.PropsWithChildren) {
-  return <label className="text-sm font-medium text-slate-900 dark:text-slate-100">{children}</label>;
+  return <label className="text-sm font-medium text-ink">{children}</label>;
 }
 
 function getRoutingInfo(asset: Asset | undefined, ticker: string) {

@@ -92,6 +92,10 @@ export default defineConfig(({ mode }) => {
           enabled: false,
         },
         workbox: {
+          // Without these an open or restored tab keeps the old version, even after a reload, until every
+          // Nexus tab is closed. The plugin only sets them when it registers the service worker itself.
+          skipWaiting: true,
+          clientsClaim: true,
           // Sign-in and OAuth callbacks must reach the server, not the cached app shell.
           navigateFallbackDenylist: [/^\/api\//, /^\/__\//],
         },
@@ -99,8 +103,8 @@ export default defineConfig(({ mode }) => {
           name: 'Nexus Portfolio',
           short_name: 'Nexus',
           description: 'A private, multi-currency global wealth tracker.',
-          theme_color: '#00875A',
-          background_color: '#F8F9FA',
+          theme_color: '#12141D',
+          background_color: '#ECEEF4',
           display: 'standalone',
           start_url: '/',
           scope: '/',

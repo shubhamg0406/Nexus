@@ -56,9 +56,9 @@ vi.mock('./lib/workspaceOwnershipApi', () => ({
 const mockGetOnboardingState = vi.hoisted(() => vi.fn());
 vi.mock('./lib/onboardingApi', () => ({ getOnboardingState: mockGetOnboardingState }));
 
-vi.mock('./components/Dashboard', () => ({ Dashboard: () => <div data-testid="dashboard-view" /> }));
-vi.mock('./components/Ledger', () => ({ Ledger: () => <div>Ledger</div> }));
-vi.mock('./components/Settings', () => ({ Settings: () => <div>Settings</div> }));
+vi.mock('./components/sources/useSources', () => ({ useSources: () => ({ people: [], live: [], rows: [], personFor: (name: string) => ({ name, label: name }), isMe: () => true, isWaiting: () => false }) }));
+vi.mock('./components/home/Home', () => ({ Home: () => <div data-testid="dashboard-view" /> }));
+vi.mock('./components/holdings/Holdings', () => ({ Holdings: () => <div>Holdings list</div> }));
 vi.mock('./components/AddAssetModal', () => ({ AddAssetModal: () => null }));
 vi.mock('./components/ImportProgressOverlay', () => ({ ImportProgressOverlay: () => null }));
 vi.mock('./components/GettingStartedChecklist', () => ({ GettingStartedChecklist: () => <div>GettingStartedChecklist</div> }));

@@ -3,10 +3,15 @@ import { useAuth } from '../../store/AuthContext';
 import { getSetting, saveSetting } from '../../store/db';
 import { usePortfolio } from '../../store/PortfolioContext';
 import { buildExportPayload, downloadExportFile } from '../../lib/dataPortability';
+import { downloadCsv, emptyTemplate, exampleList } from '../../lib/holdingsCsv';
+import type { ListCountry } from '../../lib/holdingsCsv';
 import { findPerson, SPREADSHEET_ID, UndoTooLargeError } from '../../lib/sources';
 import type { HoldingsUndo, Person } from '../../lib/sources';
 import type { HoldingField, HoldingsTab, SheetAnswers, SheetProblem, SheetQuestion, SheetReading } from '../../lib/spreadsheet/readHoldings';
 import { findHoldingsTabs, readHoldings } from '../../lib/spreadsheet/readHoldings';
+import type { Asset } from '../../store/db';
+import { readCsv } from '../../lib/spreadsheet/csv';
+import type { CsvFile } from '../../lib/spreadsheet/csv';
 import { openWorkbook } from '../../lib/spreadsheet/xlsx';
 import type { Workbook } from '../../lib/spreadsheet/xlsx';
 import { compareTotals, describeSheetPlan, listChanges, mayHaveMissed, planSheet } from '../../lib/spreadsheet/planSheet';
@@ -14,10 +19,10 @@ import type { Connection, MatchAnswers, MatchQuestion, OnlyInNexus, PersonTotal,
 import type { StatementCurrency } from '../../lib/statements/types';
 import type { SheetTab } from '../../lib/tables/types';
 import { cn } from '../../lib/utils';
-import { Answers, Field, FIELD, formatMoney, formatQuantity, MainButton, messageOf, Notice, Panel, PlainButton, Step, Steps } from './parts';
+import { Answers, CanadianValue, Field, FIELD, formatMoney, formatQuantity, MainButton, messageOf, Notice, Panel, PlainButton, Step, Steps } from './parts';
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
-const MUTED = 'text-slate-500 dark:text-slate-400';
+const MUTED = 'text-mute';
 const FIRST_ROWS = 8;
 const count = (number: number, one: string, many = `${one}s`) => `${number} ${number === 1 ? one : many}`;
 
@@ -31,6 +36,9 @@ export function SpreadsheetStep({ people, onBack, onSaved }: { people: Person[];
   const [error, setError] = useState('');
   const [file, setFile] = useState<{ name: string; workbook: Workbook; tabs: HoldingsTab[]; chosen: Set<string> } | null>(null);
   const [tabs, setTabs] = useState<SheetTab[] | null>(null);
+  /** A CSV that does not say which country it is about. */
+  const [asking, setAsking] = useState<{ name: string; csv: CsvFile } | null>(null);
+  const [isCsv, setIsCsv] = useState(false);
 
   const run = async (work: () => Promise<void>) => {
     setError('');
@@ -45,8 +53,27 @@ export function SpreadsheetStep({ people, onBack, onSaved }: { people: Person[];
     }
   };
 
+  const openCsv = async (name: string, csv: CsvFile, country: ListCountry) => {
+    const workbook = csv.open(country);
+    const found = await findHoldingsTabs(workbook);
+    if (found.length === 0) throw new Error('This file does not look like a list of holdings. Nexus looks for headings such as Holding Name, Owner, Qty and Current Value.');
+    const read = await Promise.all(found.map((tab) => workbook.read(tab.info)));
+    if (readHoldings(read).lots.length === 0 && readHoldings(read).questions.length === 0) throw new Error('This list has headings but no holdings under them.');
+    setAsking(null);
+    setFile({ name, workbook, tabs: found, chosen: new Set(found.map((tab) => tab.title)) });
+    setTabs(read);
+  };
+
   const open = (picked: File | undefined) => picked && run(async () => {
     if (picked.size > MAX_FILE_BYTES) throw new Error('This file is larger than 25 MB. Remove tabs you do not need from a copy, and choose that.');
+    const isText = /\.(csv|tsv|txt)$/i.test(picked.name);
+    setIsCsv(isText);
+    if (isText) {
+      const csv = readCsv(picked.name, await picked.text());
+      if (csv.country) await openCsv(picked.name, csv, csv.country);
+      else setAsking({ name: picked.name, csv });
+      return;
+    }
     const workbook = await openWorkbook(await picked.arrayBuffer());
     const found = await findHoldingsTabs(workbook);
     if (found.length === 0) throw new Error('No tab in this file looks like a list of holdings. Nexus looks for headings such as Holding Name, Owner, Qty and Current Value.');
@@ -59,7 +86,17 @@ export function SpreadsheetStep({ people, onBack, onSaved }: { people: Person[];
     setTabs(read);
   });
 
-  if (file && tabs) return <SheetPreview fileName={file.name} tabs={tabs} people={people} onBack={() => setTabs(null)} onCancel={onBack} onSaved={onSaved} />;
+  if (file && tabs) return <SheetPreview fileName={file.name} tabs={tabs} people={people} isCsv={isCsv} onBack={() => { setTabs(null); if (isCsv) setFile(null); }} onCancel={onBack} onSaved={onSaved} />;
+
+  if (asking) {
+    return (
+      <Step back="Choose another file" onBack={() => { setAsking(null); setError(''); }} title="Which holdings are these?" detail={asking.name}>
+        <Answers label="Which holdings are these?" value={undefined} options={[{ value: 'Canada', label: 'Canadian, in dollars' }, { value: 'India', label: 'Indian, in rupees' }]}
+          onChange={(country: ListCountry) => void run(() => openCsv(asking.name, asking.csv, country))} />
+        {error && <Notice tone="warn" role="alert">{error}</Notice>}
+      </Step>
+    );
+  }
 
   if (file) {
     const others = file.workbook.tabs.length - file.tabs.length;
@@ -73,7 +110,7 @@ export function SpreadsheetStep({ people, onBack, onSaved }: { people: Person[];
         <Panel>
           {file.tabs.map((tab) => (
             <label key={tab.title} className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2">
-              <input type="checkbox" className="h-5 w-5 accent-[#1f6f50]" checked={file.chosen.has(tab.title)} onChange={() => toggle(tab.title)} />
+              <input type="checkbox" className="h-5 w-5 accent-action" checked={file.chosen.has(tab.title)} onChange={() => toggle(tab.title)} />
               <span className="font-medium">{tab.title}</span>
               {tab.hidden && <span className={cn('text-sm', MUTED)}>Hidden in your file</span>}
             </label>
@@ -87,19 +124,34 @@ export function SpreadsheetStep({ people, onBack, onSaved }: { people: Person[];
   }
 
   return (
-    <Step back="Sources" onBack={onBack} title="My spreadsheet" detail="Brings your whole sheet into Nexus. Upload a newer copy any time to update what changed.">
+    <Step back="Update" onBack={onBack} title="My spreadsheet" detail="Brings your whole sheet into Nexus. Upload a newer copy any time to update what changed.">
       <Steps steps={['Open your sheet in Google Sheets.', 'Choose **File**, **Download**, then **Microsoft Excel (.xlsx)**.', 'Choose that file here.']} />
       <div
         onDragOver={(event) => { event.preventDefault(); setIsOver(true); }} onDragLeave={() => setIsOver(false)}
         onDrop={(event) => { event.preventDefault(); setIsOver(false); void open(event.dataTransfer.files[0]); }}
-        className={cn('rounded-xl border-2 border-dashed p-8 text-center', isOver ? 'border-[#1f6f50] bg-[#e8f2ed] dark:bg-[#20372d]' : 'border-slate-300 bg-white dark:border-slate-700 dark:bg-[#151816]')}
+        className={cn('rounded-control border-2 border-dashed p-8 text-center', isOver ? 'border-action bg-soft' : 'border-line bg-card')}
       >
         <p className="mb-3 hidden font-semibold sm:block">Drop the file here</p>
-        <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" aria-label="Excel file" tabIndex={-1} onChange={(event) => void open(event.target.files?.[0])} />
+        <input ref={input} type="file" accept=".xlsx,.csv,.tsv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="sr-only" aria-label="Excel or CSV file" tabIndex={-1} onChange={(event) => void open(event.target.files?.[0])} />
         <MainButton disabled={isReading} onClick={() => input.current?.click()}>{isReading ? 'Reading…' : 'Choose file'}</MainButton>
       </div>
       {error && <Notice tone="warn" role="alert">{error}</Notice>}
       <p className={cn('text-sm', MUTED)}>The file stays on this device. Tabs about taxes, pay or transactions are not opened, and nothing is saved until you say so.</p>
+      <details>
+        <summary className="flex min-h-11 cursor-pointer items-center font-medium text-link">No spreadsheet yet? Start from a list</summary>
+        <p className={cn('mb-3 text-sm', MUTED)}>Fill one in and choose it above. A CSV file of your Canadian or Indian holdings works too.</p>
+        <Panel>
+          {(['Canada', 'India'] as const).map((country) => (
+            <div key={country} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+              <span className="font-medium">{country}</span>
+              <span className="flex gap-2">
+                <PlainButton aria-label={`Empty list for ${country}`} onClick={() => downloadCsv(emptyTemplate(country), `${country.toLowerCase()}_holdings_template.csv`)}>Empty</PlainButton>
+                <PlainButton aria-label={`Example list for ${country}`} onClick={() => downloadCsv(exampleList(country), `${country.toLowerCase()}_holdings_example.csv`)}>Example</PlainButton>
+              </span>
+            </div>
+          ))}
+        </Panel>
+      </details>
     </Step>
   );
 }
@@ -149,11 +201,14 @@ function QuestionCard({ question, people, onSheetAnswer, onMatchAnswer }: {
     );
   }
   if (question.kind === 'owner') {
+    // An address nothing belongs to is someone who is, or can be added, under their name.
+    const named = people.filter((person) => !person.name.includes('@') || person.hasHoldings);
+    const choices = named.length > 0 ? named : people;
     return (
       <>
         <p>{question.owner ? <>Who is <strong>{question.owner}</strong> in Nexus?</> : <>Who owns the {count(question.count, 'purchase')} without an owner?</>}</p>
         <Answers label={`Owner ${question.owner}`} value={undefined}
-          options={[...people.map((person) => ({ value: person.label, label: person.name })), ...(question.owner ? [{ value: 'new', label: `Add ${question.owner}` }] : [])]}
+          options={[...choices.map((person) => ({ value: person.label, label: person.name })), ...(question.owner ? [{ value: 'new', label: `Add ${question.owner}` }] : [])]}
           onChange={(owner) => onMatchAnswer((given) => ({ ...given, owners: { ...given.owners, [question.owner]: owner } }))} />
       </>
     );
@@ -173,9 +228,9 @@ function Totals({ totals, hasLeftOut }: { totals: PersonTotal[]; hasLeftOut: boo
   return (
     <section>
       <h3 className="mb-2 font-semibold">Totals</h3>
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-[#151816]">
+      <div className="overflow-x-auto rounded-control border border-line bg-card">
         <table className="w-full text-sm">
-          <thead className={MUTED}><tr className="border-b border-slate-200 dark:border-slate-800">
+          <thead className={MUTED}><tr className="border-b border-line">
             <th scope="col" className={cn(cell, 'pb-2.5 text-left font-medium')}>Person</th>
             <th scope="col" className={cn(cell, 'hidden pb-2.5 font-medium sm:table-cell')}>Nexus now</th>
             <th scope="col" className={cn(cell, 'pb-2.5 font-medium')}>Your sheet</th>
@@ -184,7 +239,7 @@ function Totals({ totals, hasLeftOut }: { totals: PersonTotal[]; hasLeftOut: boo
           {totals.map((total) => {
             const whole = (value: number) => (Number.isFinite(value) ? value.toLocaleString('en-CA', { style: 'currency', currency: total.currency, currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }) : 'No rate');
             return (
-              <tbody key={`${total.person}|${total.currency}`} className="border-b border-slate-200 last:border-0 dark:border-slate-800">
+              <tbody key={`${total.person}|${total.currency}`} className="border-b border-line last:border-0">
                 <tr>
                   <th scope="row" className={cn(cell, 'text-left font-medium')}>{total.person} <span className={cn('font-normal', MUTED)}>{total.currency}</span></th>
                   <td className={cn(cell, 'hidden sm:table-cell', MUTED)}>{whole(total.before)}</td>
@@ -208,16 +263,16 @@ function Rows<T>({ title, items, render }: { title?: string; items: T[]; render:
   return (
     <Panel title={title && `${title} (${items.length})`}>
       {(isAll ? items : items.slice(0, FIRST_ROWS)).map(render)}
-      {!isAll && items.length > FIRST_ROWS && <button type="button" onClick={() => setIsAll(true)} className="min-h-11 w-full px-4 text-left text-sm font-medium text-[#185c43] hover:underline dark:text-emerald-300">Show all {items.length}</button>}
+      {!isAll && items.length > FIRST_ROWS && <button type="button" onClick={() => setIsAll(true)} className="min-h-11 w-full px-4 text-left text-sm font-medium text-link hover:underline">Show all {items.length}</button>}
     </Panel>
   );
 }
 
-function Line({ title, note, right, rightNote, children }: { key?: React.Key; title: string; note: string; right?: React.ReactNode; rightNote?: string; children?: React.ReactNode }) {
+function Line({ title, note, right, rightNote, value, children }: { key?: React.Key; title: string; note: string; right?: React.ReactNode; rightNote?: string; value?: { amount: number; currency: string }; children?: React.ReactNode }) {
   return (
     <div className="flex items-start justify-between gap-4 px-4 py-2.5">
       <div className="min-w-0"><p className="break-words font-semibold">{title}</p><p className={cn('text-sm', MUTED)}>{note}</p>{children}</div>
-      {right && <div className="max-w-[45%] shrink-0 text-right tabular-nums sm:max-w-none"><p>{right}</p>{rightNote && <p className={cn('text-sm', MUTED)}>{rightNote}</p>}</div>}
+      {right && <div className="max-w-[45%] shrink-0 text-right tabular-nums sm:max-w-none"><p>{right}</p>{rightNote && <p className={cn('text-sm', MUTED)}>{rightNote}</p>}{value && <CanadianValue value={value.amount} currency={value.currency} />}</div>}
     </div>
   );
 }
@@ -231,19 +286,20 @@ function HoldingLine({ holding }: { key?: React.Key; holding: SheetHolding }) {
   const purchases = holding.purchases > 1 ? `, ${holding.purchases} purchases` : '';
   return (
     <Line
-      title={holding.symbol && holding.symbol !== holding.name.toUpperCase() ? `${holding.symbol} · ${holding.name}` : holding.name}
+      title={holding.symbol && holding.symbol !== holding.name.toUpperCase() ? `${holding.symbol}, ${holding.name}` : holding.name}
       note={`${holding.personName}, ${holding.place}${purchases}`}
       right={isNew ? show('sheet') : isMoved ? <>{show('nexus')} <span aria-hidden>→</span><span className="sr-only">to</span> <strong>{show('sheet')}</strong></> : `Adds ${holding.detail}`}
       rightNote={isNew ? (isAmount(holding) ? '' : formatMoney(holding.value.sheet, holding.currency)) : isMoved && holding.detail ? `Also ${holding.detail}` : ''}
+      value={isNew || (isMoved && isAmount(holding)) ? { amount: holding.value.sheet, currency: holding.currency } : undefined}
     />
   );
 }
 
-function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
-  fileName: string; tabs: SheetTab[]; people: Person[]; onBack: () => void; onCancel: () => void; onSaved: (result: SheetResult) => void;
+function SheetPreview({ fileName, tabs, people, isCsv, onBack, onCancel, onSaved }: {
+  fileName: string; tabs: SheetTab[]; people: Person[]; isCsv: boolean; onBack: () => void; onCancel: () => void; onSaved: (result: SheetResult) => void;
 }) {
   const {
-    assets, savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, rates, sources, sharedIntegrationMembers,
+    assets, savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, dailyTotals, rates, sources, sharedIntegrationMembers,
     applyHoldingsUpdate, tryInTestPortfolio, isTestPortfolio,
   } = usePortfolio();
   const [sheetAnswers, setSheetAnswers] = useState<SheetAnswers>({});
@@ -269,11 +325,16 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
   const connected = useMemo(() => assets.filter((asset) => asset.sourceManaged), [assets]);
   const connections = useMemo(() => sharedIntegrationMembers.flatMap(({ member, splitwise }): Connection[] => (
     splitwise.summary || splitwise.status.connected ? [{ provider: 'splitwise', owner: (findPerson(people, member.label) ?? findPerson(people, member.email))?.label ?? member.label }] : [])), [sharedIntegrationMembers, people]);
-  const plan: SheetPlan = useMemo(
-    () => planSheet({ lots: reading.lots, assets: savedAssets, connected, connections, people, rates, answers: matchAnswers }),
-    [reading, savedAssets, connected, connections, people, rates, matchAnswers],
-  );
-  const totals = useMemo(() => compareTotals({ plan, assets: savedAssets, connected, removed, people, rates }), [plan, savedAssets, connected, removed, people, rates]);
+  // A CSV is about one country, so it says nothing about holdings in the other.
+  const isAbout = useMemo(() => {
+    const countries = new Set<string>(reading.lots.map((lot) => lot.country));
+    return (asset: Asset) => !isCsv || countries.has(asset.country);
+  }, [reading, isCsv]);
+  const plan: SheetPlan = useMemo(() => {
+    const whole = planSheet({ lots: reading.lots, assets: savedAssets, connected, connections, people, rates, answers: matchAnswers });
+    return { ...whole, onlyInNexus: whole.onlyInNexus.filter(({ change }) => isAbout(change.before!)) };
+  }, [reading, savedAssets, connected, connections, people, rates, matchAnswers, isAbout]);
+  const totals = useMemo(() => compareTotals({ plan, assets: savedAssets.filter(isAbout), connected: connected.filter(isAbout), removed, people, rates }), [plan, savedAssets, connected, removed, people, rates, isAbout]);
   const questions = [...reading.questions, ...plan.questions];
   const answered = [...Object.values(sheetAnswers.columns ?? {}).flatMap((columns) => Object.keys(columns ?? {})), ...Object.keys(sheetAnswers.usCurrency ?? {}), ...Object.keys(sheetAnswers.cash ?? {}), ...Object.keys(matchAnswers.owners ?? {}), ...Object.keys(matchAnswers.places ?? {})].length;
   const isAsking = questions.length > 0;
@@ -300,7 +361,7 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
     }
   };
   const downloadBackup = () => {
-    downloadExportFile(buildExportPayload({ assets: savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance }));
+    downloadExportFile(buildExportPayload({ assets: savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, dailyTotals }));
     setBackup('done');
   };
 
@@ -320,9 +381,9 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
   const testButton = <TestButton disabled={saving !== null} onClick={() => void save('test')}>{saving === 'test' ? 'Copying…' : 'Try in a separate test portfolio'}</TestButton>;
 
   return (
-    <Step back="Choose tabs" onBack={onBack} title={isAsking ? 'A quick question' : 'Check the changes'} detail={`${fileName}: ${count(reading.lots.length, 'purchase')}, ${count(plan.holdings.length, 'holding')}`}>
+    <Step back={isCsv ? 'Choose another file' : 'Choose tabs'} onBack={onBack} title={isAsking ? 'A quick question' : 'Check the changes'} detail={`${fileName}: ${count(reading.lots.length, 'purchase')}, ${count(plan.holdings.length, 'holding')}`}>
       {isAsking ? (
-        <section className="space-y-3 rounded-xl border-2 border-[#1f6f50] bg-white p-5 dark:bg-[#151816]">
+        <section className="space-y-3 rounded-control border-2 border-action bg-card p-5">
           <p className={cn('text-sm', MUTED)}>{questions.length === 1 ? 'Last question' : `${questions.length} questions left`}</p>
           <QuestionCard key={questions[0].id} question={questions[0]} people={people} onSheetAnswer={setSheetAnswers} onMatchAnswer={setMatchAnswers} />
         </section>
@@ -347,10 +408,10 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
                 </button>
               )}
               <Rows items={plan.onlyInNexus} render={(item: OnlyInNexus) => (
-                <Line key={item.change.id} title={item.change.name} note={[`${item.personName}, ${item.place}`, item.note].filter(Boolean).join('. ')} right={formatMoney(item.value, item.change.before!.currency)}>
+                <Line key={item.change.id} title={item.change.name} note={[`${item.personName}, ${item.place}`, item.note].filter(Boolean).join('. ')} right={formatMoney(item.value, item.change.before!.currency)} value={{ amount: item.value, currency: item.change.before!.currency }}>
                   {isPicking && (
                     <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
-                      <input type="checkbox" className="h-5 w-5 accent-[#1f6f50]" checked={removed.has(item.change.id)} onChange={() => toggle(item)} />Remove from Nexus
+                      <input type="checkbox" className="h-5 w-5 accent-action" checked={removed.has(item.change.id)} onChange={() => toggle(item)} />Remove from Nexus
                     </label>
                   )}
                 </Line>
@@ -365,13 +426,13 @@ function SheetPreview({ fileName, tabs, people, onBack, onCancel, onSaved }: {
       {answered > 0 && <button type="button" className="min-h-11 text-sm font-medium underline" onClick={() => { setSheetAnswers({}); setMatchAnswers({}); }}>Change my answers</button>}
       {error && <Notice tone="warn" role="alert">{error}</Notice>}
       {!isAsking && (
-        <div className="sticky bottom-0 -mx-4 border-t border-slate-200 bg-[#f7f8f6]/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-[#0f1110]/95 sm:mx-0 sm:px-0">
+        <div className="sticky bottom-0 -mx-4 border-t border-line bg-page/95 px-4 py-3 backdrop-blur sm:mx-0 sm:px-0">
           {backup !== 'none' && (
             <div className="mb-3">
               <Notice tone="warn" role="alert">
                 {backup === 'needed'
                   ? <>This import is too large to keep an Undo for, so nothing was changed. Download a backup of your holdings first. You can bring it back in Settings. <button type="button" className="min-h-11 font-medium underline" onClick={downloadBackup}>Download backup</button></>
-                  : 'Backup downloaded. You can go ahead now. This import cannot be undone from Sources.'}
+                  : 'Backup downloaded. You can go ahead now. This import cannot be undone from Update.'}
               </Notice>
             </div>
           )}
@@ -408,7 +469,7 @@ export function SheetSaved({ result, onDone, onOpenHoldings }: { result: SheetRe
   };
   const isUndone = state === 'undone';
   return (
-    <Step back="Sources" onBack={onDone} title={isUndone ? 'Undone' : result.isTest ? 'Your test portfolio is ready' : 'Saved'} detail="My spreadsheet">
+    <Step back="Update" onBack={onDone} title={isUndone ? 'Undone' : result.isTest ? 'Your test portfolio is ready' : 'Saved'} detail="My spreadsheet">
       <p role="status" className="text-lg font-semibold">
         {isUndone ? `Your holdings are back as they were${kept > 0 ? `, except ${kept} you edited since` : ''}.` : result.summary}
       </p>

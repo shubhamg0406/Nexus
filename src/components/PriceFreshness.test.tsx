@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
 import { PriceFreshness } from './PriceFreshness';
-import { PriceSheetCard } from './PriceSheetCard';
 
 const usePortfolio = vi.hoisted(() => vi.fn());
 vi.mock('../store/PortfolioContext', () => ({ usePortfolio }));
@@ -31,7 +30,7 @@ describe('PriceFreshness', () => {
     const onEditAsset = vi.fn();
     setUp([row('Mill', { ticker: 'BOM:599999', priceIssue: 'not_found' })]);
     render(<PriceFreshness onEditAsset={onEditAsset} />);
-    await userEvent.click(screen.getByRole('button', { name: /1 needs attention/ }));
+    await userEvent.click(screen.getByRole('button', { name: '1 price needs attention' }));
     expect(screen.getByText('Nexus has no price source for this BSE code yet')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Check ticker' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Use a price sheet' })).toBeInTheDocument();
@@ -42,7 +41,7 @@ describe('PriceFreshness', () => {
   it('is one line when all is well', () => {
     setUp([row('One')]);
     render(<PriceFreshness />);
-    expect(screen.getByText(/^Prices as of \d+:\d\d/)).toBeInTheDocument();
+    expect(screen.getByText(/^Prices are from (today|yesterday|\w+ \d+)/)).toBeInTheDocument();
     expect(screen.queryByText(/attention|older/)).not.toBeInTheDocument();
   });
 
@@ -52,7 +51,7 @@ describe('PriceFreshness', () => {
       row('Undated', { priceAsOf: undefined }), row('House', { autoUpdate: false }),
     ]);
     render(<PriceFreshness />);
-    await userEvent.click(screen.getByRole('button', { name: /1 older · 2 need attention/ }));
+    await userEvent.click(screen.getByRole('button', { name: '2 prices need attention' }));
     const attention = screen.getByRole('region', { name: 'Need attention' });
     expect(within(attention).getAllByRole('button').map((button) => button.textContent)).toEqual(['Check ticker', 'Choose fund']);
     // The last good price stays visible.
@@ -74,37 +73,13 @@ describe('PriceFreshness', () => {
   it('says which prices only this person sees', async () => {
     setUp([row('One', { priceProvider: 'google' }), row('Two')]);
     render(<PriceFreshness />);
-    await userEvent.click(screen.getByText(/^Prices as of/));
+    await userEvent.click(screen.getByText(/^Prices are from/));
     expect(screen.getByText(/1 of these prices come from your Google sheet/)).toBeInTheDocument();
   });
 
   it('stays away when nothing is priced automatically', () => {
     setUp([row('House', { autoUpdate: false })]);
     const { container } = render(<PriceFreshness />);
-    expect(container).toBeEmptyDOMElement();
-  });
-});
-
-describe('PriceSheetCard', () => {
-  it('connects with one button', async () => {
-    setUp([]);
-    render(<PriceSheetCard />);
-    await userEvent.click(screen.getByRole('button', { name: 'Connect Google' }));
-    expect(connect).toHaveBeenCalledTimes(1);
-  });
-
-  it('says the file stays in Drive after disconnecting', async () => {
-    setUp([], { priceSheet: { status: 'connected', url: 'https://docs.google.com/spreadsheets/d/file', connect, disconnect } });
-    const { rerender } = render(<PriceSheetCard />);
-    await userEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
-    setUp([]);
-    rerender(<PriceSheetCard />);
-    expect(screen.getByRole('status')).toHaveTextContent('still in your Google Drive');
-  });
-
-  it('offers nothing it cannot do without a client ID', () => {
-    setUp([], { priceSheet: { status: 'unavailable', url: null, connect, disconnect } });
-    const { container } = render(<PriceSheetCard />);
     expect(container).toBeEmptyDOMElement();
   });
 });

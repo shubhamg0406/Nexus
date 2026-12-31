@@ -440,6 +440,8 @@ export function planByHand(assets: Asset[], edits: Record<string, HandEdit>, now
 export interface UpdateUndo {
   appliedAt: number;
   steps: Array<{ before: Asset | null; after: Asset | null }>;
+  /** From a backup, which can change every field and not only what a statement says. */
+  isWhole?: boolean;
 }
 
 export class StaleUpdateError extends Error {
@@ -492,6 +494,20 @@ export function applyUpdate(saved: Asset[], changes: HoldingChange[], now = Date
   return { assets: [...byId.values()], undo: { appliedAt: now, steps } };
 }
 
+/** The same content, whatever the order of the fields. A field without a value counts as missing. */
+export function isSame(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
+  return Object.keys({ ...left, ...right }).every((field) => isSame(left[field as keyof typeof left], right[field as keyof typeof right]));
+}
+
+/** What goes back, field by field: one that changed again since, such as a price or a note, stays. */
+function takeBackFields(current: Asset, before: Asset, after: Asset): Asset {
+  const fields = Object.keys({ ...before, ...after }) as Array<keyof Asset>;
+  const back = fields.filter((field) => !isSame(before[field], after[field]) && isSame(current[field], after[field]));
+  return { ...current, ...Object.fromEntries(back.map((field) => [field, before[field]])) };
+}
+
 /** Takes an update back. A holding edited since then keeps the edit and is counted in `kept`. */
 export function undoUpdate(saved: Asset[], undo: UpdateUndo): { assets: Asset[]; kept: number } {
   const byId = new Map(saved.map((asset) => [asset.id, asset]));
@@ -504,6 +520,7 @@ export function undoUpdate(saved: Asset[], undo: UpdateUndo): { assets: Asset[];
     const current = byId.get(after.id);
     if (!current) continue;
     if (!isUntouched(current, after)) kept += 1;
+    else if (before && undo.isWhole) byId.set(before.id, takeBackFields(current, before, after));
     else if (before) byId.set(before.id, { ...current, ...changedFields(after, before) });
     else byId.delete(after.id);
   }

@@ -417,3 +417,16 @@ describe('asset field safety', () => {
     }
   });
 });
+
+describe('saved days', () => {
+  const day = { day: '2026-12-16', currency: 'CAD' as const, net: 5, owed: 0, owners: [], rates: { CAD: 1.4, INR: 90 }, oldShare: 0 };
+  const backup = (dailyTotals?: Array<typeof day>) => JSON.parse(JSON.stringify(buildExportPayload({ assets: [makeAsset()], assetClasses: [], baseCurrency: 'CAD', dailyTotals }))) as NexusExportData;
+  it('go into the backup and come back with it', () => {
+    expect(getImportPreview(backup([day])).savedDays).toBe(1);
+    expect(computeImportResult(backup([day]), 'replace', [], []).dailyTotals).toEqual([day]);
+  });
+  it('stay as they are for an older backup, and when merging', () => {
+    expect(computeImportResult(backup(), 'replace', [], []).dailyTotals).toBeUndefined();
+    expect(computeImportResult(backup([day]), 'merge', [], []).dailyTotals).toBeUndefined();
+  });
+});

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
@@ -59,9 +59,9 @@ vi.mock('./lib/workspaceOwnershipApi', () => ({
   saveServerWorkspaceOwnership: vi.fn(async (mode: string) => ({ mode, savedAt: Date.now() })),
 }));
 
-vi.mock('./components/Dashboard', () => ({ Dashboard: () => <div>Dashboard</div> }));
-vi.mock('./components/Ledger', () => ({ Ledger: () => <div>Ledger</div> }));
-vi.mock('./components/Settings', () => ({ Settings: () => <div>Settings</div> }));
+vi.mock('./components/sources/useSources', () => ({ useSources: () => ({ people: [], live: [], rows: [], personFor: (name: string) => ({ name, label: name }), isMe: () => true, isWaiting: () => false }) }));
+vi.mock('./components/home/Home', () => ({ Home: () => <div>Dashboard</div> }));
+vi.mock('./components/holdings/Holdings', () => ({ Holdings: () => <div>Holdings list</div> }));
 vi.mock('./components/AddAssetModal', () => ({ AddAssetModal: () => null }));
 vi.mock('./components/ImportProgressOverlay', () => ({ ImportProgressOverlay: () => null }));
 vi.mock('./components/GettingStartedChecklist', () => ({ GettingStartedChecklist: () => <div>GettingStartedChecklist</div> }));
@@ -78,6 +78,7 @@ describe('App setup tab', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    window.history.replaceState({}, '', '/');
     mockGetServerWorkspaceOwnership.mockResolvedValue(null);
     mockGetOnboardingState.mockResolvedValue({ uid: 'test-uid', status: 'completed' });
     mockUseSetupTabVisibility.mockReturnValue({ visible: true });
@@ -112,6 +113,7 @@ describe('App setup tab', () => {
       accessError: null,
       isPortfolioLoading: false,
       assets: [],
+      householdFinancePreview: { people: [] },
       refreshPrices: vi.fn(),
       isRefreshing: false,
       portfolios: [],
@@ -138,7 +140,7 @@ describe('App setup tab', () => {
     expect(screen.queryByText('NextActionPanel')).not.toBeInTheDocument();
   });
 
-  it('shows Setup checklist in the account menu when setup is incomplete', async () => {
+  it('shows Setup checklist in Settings when setup is incomplete', async () => {
     const user = userEvent.setup();
     setupAuthUser();
     storeOwnership('test-uid', 'hosted');
@@ -147,13 +149,14 @@ describe('App setup tab', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Open account menu' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
     });
-    await user.click(screen.getByRole('button', { name: 'Open account menu' }));
-    expect(screen.getByRole('button', { name: 'Setup checklist' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await user.click(screen.getByRole('button', { name: 'Help' }));
+    expect(screen.getByRole('button', { name: /^Setup checklist/ })).toBeInTheDocument();
   });
 
-  it('hides Setup checklist from the account menu when setup is complete', async () => {
+  it('hides Setup checklist from Settings when setup is complete', async () => {
     const user = userEvent.setup();
     setupAuthUser();
     storeOwnership('test-uid', 'hosted');
@@ -164,8 +167,9 @@ describe('App setup tab', () => {
     await waitFor(() => {
       expect(screen.getAllByText('Dashboard').length).toBeGreaterThanOrEqual(1);
     });
-    await user.click(screen.getByRole('button', { name: 'Open account menu' }));
-    expect(screen.queryByRole('button', { name: 'Setup checklist' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await user.click(screen.getByRole('button', { name: 'Help' }));
+    expect(screen.queryByRole('button', { name: /^Setup checklist/ })).not.toBeInTheDocument();
   });
 
   it('renders GettingStartedChecklist and NextActionPanel on the setup tab', async () => {
@@ -177,11 +181,12 @@ describe('App setup tab', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Open account menu' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: 'Open account menu' }));
-    await user.click(screen.getByRole('button', { name: 'Setup checklist' }));
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await user.click(screen.getByRole('button', { name: 'Help' }));
+    await user.click(screen.getByRole('button', { name: /^Setup checklist/ }));
 
     expect(screen.getByText('GettingStartedChecklist')).toBeInTheDocument();
     expect(screen.getByText('NextActionPanel')).toBeInTheDocument();
@@ -195,24 +200,26 @@ describe('App setup tab', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Open account menu' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
     });
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Open account menu' }));
-    await user.click(screen.getByRole('button', { name: 'Setup checklist' }));
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await user.click(screen.getByRole('button', { name: 'Help' }));
+    await user.click(screen.getByRole('button', { name: /^Setup checklist/ }));
 
     expect(screen.getByText('GettingStartedChecklist')).toBeInTheDocument();
 
     mockUseSetupTabVisibility.mockReturnValue({ visible: false });
-    await user.click(screen.getByRole('button', { name: 'Overview' }));
+    await user.click(within(screen.getByRole('navigation', { name: 'Primary' })).getByRole('button', { name: 'Home' }));
 
     await waitFor(() => {
       expect(screen.getAllByText('Dashboard').length).toBeGreaterThanOrEqual(1);
     });
     expect(screen.queryByText('GettingStartedChecklist')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Open account menu' }));
-    expect(screen.queryByRole('button', { name: 'Setup checklist' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await user.click(screen.getByRole('button', { name: 'Help' }));
+    expect(screen.queryByRole('button', { name: /^Setup checklist/ })).not.toBeInTheDocument();
   });
 
   it('does not redirect from dashboard to setup when app loads', async () => {

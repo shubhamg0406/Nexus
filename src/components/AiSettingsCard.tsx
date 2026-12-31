@@ -12,7 +12,6 @@ import {
   deleteAiCredentials,
   testAiCredentials,
 } from '../lib/aiCredentialsApi';
-import type { SetupStatusResponse } from '../lib/setupStatusApi';
 
 const PROVIDER_LABELS: Record<AiProvider, string> = {
   gemini: 'Google Gemini',
@@ -104,7 +103,7 @@ export function AiSettingsCard() {
   const handleSave = useCallback(async () => {
     const trimmedKey = apiKey.trim();
     if (!trimmedKey && !savedConfig?.provider) {
-      setStatus({ type: 'error', message: 'Enter an API key first.' });
+      setStatus({ type: 'error', message: 'Enter a key first.' });
       return;
     }
 
@@ -119,9 +118,9 @@ export function AiSettingsCard() {
       setSavedConfig(result);
       setApiKey('');
       setShowKey(false);
-      setStatus({ type: 'success', message: `AI configuration saved. Using ${PROVIDER_LABELS[provider]} (${model}).` });
+      setStatus({ type: 'success', message: `Saved. Using ${PROVIDER_LABELS[provider]} (${model}).` });
     } catch (error) {
-      setStatus({ type: 'error', message: error instanceof Error ? error.message : 'Failed to save AI configuration.' });
+      setStatus({ type: 'error', message: error instanceof Error ? error.message : 'Failed to save the key.' });
     } finally {
       setSaving(false);
     }
@@ -137,9 +136,9 @@ export function AiSettingsCard() {
       setShowKey(false);
       setProvider('gemini');
       setModel(DEFAULT_MODEL.gemini);
-      setStatus({ type: 'info', message: 'AI configuration cleared. Falling back to server default key if configured.' });
+      setStatus({ type: 'info', message: 'Your key is removed.' });
     } catch (error) {
-      setStatus({ type: 'error', message: error instanceof Error ? error.message : 'Failed to remove AI configuration.' });
+      setStatus({ type: 'error', message: error instanceof Error ? error.message : 'Failed to remove the key.' });
     } finally {
       setSaving(false);
     }
@@ -162,40 +161,32 @@ export function AiSettingsCard() {
     }
   }, []);
 
-  const [setupStatus, setSetupStatus] = useState<SetupStatusResponse | null>(null);
-
-  useEffect(() => {
-    void import('../lib/setupStatusApi').then(({ fetchSetupStatus }) =>
-      fetchSetupStatus().then(setSetupStatus).catch(() => {})
-    );
-  }, []);
-
   const isDirty = hasChanges;
   const hasSavedKey = Boolean(savedConfig?.provider && savedConfig?.apiKeyLast4);
   const source = savedConfig?.source;
 
   return (
-    <Card className="border-none shadow-sm rounded-2xl">
+    <Card className="rounded-control">
       <CardHeader>
         <div className="flex items-center gap-2">
-          <Key className="h-5 w-5 text-slate-700 dark:text-slate-300" />
-          <CardTitle>AI Provider & API Key</CardTitle>
+          <Key className="h-5 w-5 text-ink" />
+          <CardTitle>AI service and key</CardTitle>
         </div>
         <CardDescription>
-          Configure which AI provider the app uses for portfolio Q&A and screenshot OCR.
+          Nexus sends your screenshots to this service, which reads the holdings in them.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         {loading ? (
           <div className="flex items-center justify-center py-6">
-            <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+            <Loader2 className="h-6 w-6 animate-spin text-mute" />
           </div>
         ) : (
           <>
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                  AI Provider
+                <label className="text-sm font-medium text-ink">
+                  AI service
                 </label>
                 <Select value={provider} onChange={(e) => handleProviderChange(e.target.value)}>
                   {(Object.keys(PROVIDER_MODELS) as AiProvider[]).map((p) => (
@@ -204,7 +195,7 @@ export function AiSettingsCard() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                <label className="text-sm font-medium text-ink">
                   Model
                 </label>
                 <Select value={model} onChange={(e) => setModel(e.target.value)}>
@@ -216,8 +207,8 @@ export function AiSettingsCard() {
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                API Key
+              <label className="text-sm font-medium text-ink">
+                Key
               </label>
               <div className="relative">
                 <Input
@@ -227,87 +218,59 @@ export function AiSettingsCard() {
                   placeholder={
                     hasSavedKey
                       ? `${'•'.repeat(20)}${savedConfig!.apiKeyLast4}`
-                      : `Enter your ${PROVIDER_LABELS[provider]} API key`
+                      : `Your ${PROVIDER_LABELS[provider]} key`
                   }
-                  className="pr-10 font-mono text-sm"
+                  className="pr-10 text-sm"
                   aria-label="AI API Key"
                 />
                 <button
                   type="button"
                   onClick={() => setShowKey(!showKey)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
+                  className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center text-mute hover:text-mute"
                   aria-label={showKey ? 'Hide API key' : 'Show API key'}
                 >
                   {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
               {hasSavedKey && !apiKey && (
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Key ending in <span className="font-mono">{savedConfig!.apiKeyLast4}</span> is saved. Enter a new key to replace it.
+                <p className="text-[13px] text-mute">
+                  Key ending in <span className="">{savedConfig!.apiKeyLast4}</span> is saved. Enter a new key to replace it.
                 </p>
               )}
             </div>
 
             {source === 'server-default' && !hasSavedKey && (
-              <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-700 dark:border-sky-900/40 dark:bg-sky-950/20 dark:text-sky-300">
+              <div className="rounded-control border border-line bg-soft p-3 text-[13px] text-link">
                 <div className="flex items-center gap-2 mb-1">
                   <Info className="h-4 w-4 shrink-0" />
-                  <span className="font-medium">Using server default key</span>
+                  <span className="font-medium">You are using the shared key of this Nexus</span>
                 </div>
-                <p>Nexus/server default key is configured. A shared usage cap may apply.</p>
+                <p>It may stop for the month when it has been used a lot.</p>
                 {savedConfig?.defaultUsageCap && (
-                  <p className="mt-1">Monthly cap: {savedConfig.defaultUsageCap}</p>
+                  <p className="mt-1">Monthly limit: {savedConfig.defaultUsageCap}</p>
                 )}
               </div>
             )}
 
             {source === 'none' && !hasSavedKey && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+              <div className="rounded-control border border-line bg-page p-3 text-[13px] text-mute">
                 <div className="flex items-center gap-2 mb-1">
                   <Info className="h-4 w-4 shrink-0" />
-                  <span className="font-medium">{savedConfig?.serverKeyRestricted ? 'You cannot use the shared AI key' : 'No API key configured'}</span>
+                  <span className="font-medium">{savedConfig?.serverKeyRestricted ? 'You cannot use the shared AI key' : 'No key yet'}</span>
                 </div>
                 <p>{savedConfig?.serverKeyRestricted
                   ? 'The shared AI key is limited to approved people, and your email is not on the list. Add your own key above, or ask whoever runs this Nexus to add you.'
-                  : 'Add your own API key above, or configure a server default key via environment variables to enable all AI features.'}</p>
+                  : 'Add your own key above to read screenshots.'}</p>
               </div>
             )}
 
-            {setupStatus?.mode !== 'hosted' && (
-              <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-700 dark:border-sky-900/40 dark:bg-sky-950/20 dark:text-sky-300">
-                <div className="flex items-center gap-2 mb-1">
-                  <Info className="h-4 w-4 shrink-0" />
-                  <span className="font-medium">Recommended: Gemini (Free Tier)</span>
-                </div>
-                <p>Gemini 2.5 Flash offers the best free tier for portfolio Q&amp;A and OCR. Get a key at Google AI Studio. DeepSeek is a paid alternative if you prefer their models.</p>
-              </div>
-            )}
-
-            {setupStatus?.mode === 'hosted' && (
-              <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-700 dark:border-sky-900/40 dark:bg-sky-950/20 dark:text-sky-300">
-                <div className="flex items-center gap-2 mb-1">
-                  <Info className="h-4 w-4 shrink-0" />
-                  <span className="font-medium">Hosted AI options</span>
-                </div>
-                <p>Nexus Hosted provides a shared default key with a usage cap. For full control, bring your own Gemini or DeepSeek API key — encrypted at rest per user.</p>
-              </div>
-            )}
-
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-500">
-              <div className="flex items-center gap-2 mb-1">
-                <Info className="h-4 w-4 shrink-0" />
-                <span className="font-medium">Hosted AI billing</span>
-              </div>
-              <p>Charging AI usage to your Nexus Hosted subscription is in development. For now, bring your own API key or use the server default key if configured.</p>
-            </div>
-
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Your key — used for your AI requests, encrypted at rest, never shown again after save.
+            <p className="text-[13px] text-mute">
+              Your key is saved encrypted, only for you, and never shown again. The service bills you directly; Google Gemini has a free plan.
             </p>
 
             <div className="flex flex-wrap items-center gap-3">
               <Button
-                className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]"
+                className="rounded-full bg-action text-on-action hover:bg-action-strong"
                 disabled={saving || testing || (!isDirty && !apiKey.trim())}
                 onClick={handleSave}
               >
@@ -317,7 +280,7 @@ export function AiSettingsCard() {
                     Saving...
                   </>
                 ) : (
-                  'Save Configuration'
+                  'Save'
                 )}
               </Button>
 
@@ -333,30 +296,30 @@ export function AiSettingsCard() {
                   ) : (
                     <RefreshCw className="mr-2 h-4 w-4" />
                   )}
-                  Test Connection
+                  Test it
                 </Button>
               )}
 
               {hasSavedKey && (
                 <Button
                   variant="outline"
-                  className="rounded-full text-red-600 hover:text-red-700 hover:border-red-300 dark:text-red-400 dark:hover:border-red-800"
+                  className="rounded-full text-loss hover:text-loss hover:border-loss/30"
                   disabled={saving || testing}
                   onClick={handleRemove}
                 >
                   <Trash2 className="mr-2 h-4 w-4" />
-                  Remove Key
+                  Remove the key
                 </Button>
               )}
             </div>
 
             {status.type && (
-              <div className={`rounded-xl border px-3 py-2 text-sm ${
+              <div className={`rounded-control border px-3 py-2 text-sm ${
                 status.type === 'success'
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-200'
+                  ? 'border-line bg-soft text-link '
                   : status.type === 'error'
-                    ? 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300'
-                    : 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-900/40 dark:bg-sky-950/20 dark:text-sky-300'
+                    ? 'border-loss/30 bg-loss-soft text-loss '
+                    : 'border-line bg-soft text-link '
               }`}>
                 <div className="flex items-center gap-2">
                   {status.type === 'success' && <CheckCircle className="h-4 w-4 shrink-0" />}
@@ -366,15 +329,6 @@ export function AiSettingsCard() {
               </div>
             )}
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
-              <ul className="space-y-1.5 list-disc list-inside">
-                <li><strong>Your own key (BYOK):</strong> You pay the provider directly. Full control over which model and provider you use.</li>
-                <li><strong>Nexus default key:</strong> Convenience fallback provided by the server. Limited/experimental — shared usage cap may apply.</li>
-                <li>The API key is encrypted at rest and never exposed to the client after save.</li>
-                <li>Portfolio Q&amp;A uses the selected provider for all responses.</li>
-                <li>Screenshot import uses the selected provider for OCR extraction. For reliable OCR, Gemini is recommended.</li>
-              </ul>
-            </div>
           </>
         )}
       </CardContent>

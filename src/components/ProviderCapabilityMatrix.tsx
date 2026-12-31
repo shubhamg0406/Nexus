@@ -15,7 +15,7 @@ import {
 
 function SetupStatusBadge({ status }: { status: ProviderCapabilityDisplayRow['setupStatus'] }) {
   return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${statusBadgeStyle(status)}`}>
+    <span className={`inline-flex rounded-full px-2 py-0.5 text-[13px] font-medium ${statusBadgeStyle(status)}`}>
       {statusLabel(status)}
     </span>
   );
@@ -23,7 +23,7 @@ function SetupStatusBadge({ status }: { status: ProviderCapabilityDisplayRow['se
 
 function CostPostureBadge({ posture }: { posture: ProviderCapabilityDisplayRow['costPosture'] }) {
   return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${postureBadgeStyle(posture)}`}>
+    <span className={`inline-flex rounded-full px-2 py-0.5 text-[13px] font-medium ${postureBadgeStyle(posture)}`}>
       {postureLabel(posture)}
     </span>
   );
@@ -32,14 +32,14 @@ function CostPostureBadge({ posture }: { posture: ProviderCapabilityDisplayRow['
 function BooleanBadge({ value }: { value: boolean }) {
   if (value) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
+      <span className="inline-flex items-center gap-1 rounded-full bg-soft px-2 py-0.5 text-[13px] font-medium text-link">
         <CheckCircle className="h-3 w-3" />
         Yes
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+    <span className="inline-flex items-center gap-1 rounded-full bg-page px-2 py-0.5 text-[13px] font-medium text-mute">
       <XCircle className="h-3 w-3" />
       No
     </span>
@@ -71,30 +71,24 @@ export function ProviderCapabilityMatrix() {
   const rows = data ? getProviderCapabilityRows(data) : [];
 
   return (
-    <Card className="border-none shadow-sm rounded-2xl">
+    <Card className="rounded-control">
       <CardHeader>
         <div className="flex items-center gap-2">
-          <Grid3X3 className="h-5 w-5 text-slate-700 dark:text-slate-300" />
-          <CardTitle>Provider Capability Matrix</CardTitle>
+          <Grid3X3 className="h-5 w-5 text-ink" />
+          <CardTitle>Services</CardTitle>
         </div>
-        <CardDescription>
-          {data?.mode === 'hosted'
-            ? 'Hosted Mode — providers with "Yes" in Hosted Available are pre-configured. Self-hosted instances need their own keys.'
-            : data?.mode === 'self-hosted'
-            ? 'Self-Hosted Mode — each provider needs its own API key. Focus on free-tier options for pricing and logos.'
-            : 'Development Mode — configure providers via .env.local for server providers, or enter keys in the credentials panel.'}
-        </CardDescription>
+        <CardDescription>What each service does, what it costs, and whether this Nexus has it.</CardDescription>
       </CardHeader>
       <CardContent>
         {loading && (
           <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+            <Loader2 className="h-6 w-6 animate-spin text-mute" />
           </div>
         )}
 
         {error && (
           <div className="flex flex-col items-center gap-3 py-6">
-            <div className="flex items-center gap-2 text-sm text-rose-600 dark:text-rose-400">
+            <div className="flex items-center gap-2 text-sm text-loss">
               <AlertCircle className="h-4 w-4" />
               <span>{error}</span>
             </div>
@@ -105,24 +99,24 @@ export function ProviderCapabilityMatrix() {
         )}
 
         {!loading && !error && rows.length > 0 && (
-          <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+          <div className="overflow-hidden rounded-control border border-line">
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="pl-4">Capability</TableHead>
-                  <TableHead>Hosted Available</TableHead>
-                  <TableHead>User Key Supported</TableHead>
-                  <TableHead>Cost Posture</TableHead>
-                  <TableHead>Setup Status</TableHead>
-                  <TableHead className="pr-4 text-right">Docs / Setup</TableHead>
+                  <TableHead className="pl-4">Service</TableHead>
+                  <TableHead>Shared here</TableHead>
+                  <TableHead>Your own key</TableHead>
+                  <TableHead>Cost</TableHead>
+                  <TableHead>Now</TableHead>
+                  <TableHead className="pr-4 text-right">Guide</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map((row) => (
                   <TableRow key={row.key}>
                     <TableCell className="pl-4">
-                      <div className="font-semibold text-slate-900 dark:text-white">{row.capability}</div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{row.description}</div>
+                      <div className="font-semibold text-ink">{row.capability}</div>
+                      <div className="text-[13px] text-mute mt-0.5">{row.description}</div>
                     </TableCell>
                     <TableCell>
                       <BooleanBadge value={row.hostedAvailable} />
@@ -136,7 +130,7 @@ export function ProviderCapabilityMatrix() {
                     <TableCell>
                       <div className="space-y-1">
                         <SetupStatusBadge status={row.setupStatus} />
-                        <div className="text-xs text-slate-500 dark:text-slate-400">{row.setupHint}</div>
+                        <div className="text-[13px] text-mute">{row.setupHint}</div>
                       </div>
                     </TableCell>
                     <TableCell className="pr-4 text-right">
@@ -144,7 +138,7 @@ export function ProviderCapabilityMatrix() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-7 text-xs rounded-full"
+                          className="min-h-11 text-[13px] rounded-full"
                           onClick={() => {
                             window.location.href = '/?view=docs';
                           }}
@@ -154,7 +148,7 @@ export function ProviderCapabilityMatrix() {
                         </Button>
                       )}
                       {!row.docsPath && (
-                        <span className="text-xs text-slate-400">—</span>
+                        <span className="text-[13px] text-mute">—</span>
                       )}
                     </TableCell>
                   </TableRow>
@@ -165,8 +159,8 @@ export function ProviderCapabilityMatrix() {
         )}
 
         {!loading && !error && rows.length === 0 && (
-          <div className="flex items-center justify-center py-8 text-sm text-slate-500 dark:text-slate-400">
-            No provider data available.
+          <div className="flex items-center justify-center py-8 text-sm text-mute">
+            Nothing to show.
           </div>
         )}
       </CardContent>

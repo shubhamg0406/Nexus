@@ -71,7 +71,7 @@ Env vars:
 
 Keep `UPSTOX_CLIENT_SECRET`, encryption keys, and state secrets server-only.
 
-Upstox ends every login at 3:30 AM India time and has no refresh token. Settings then shows **Reconnect needed**, and Nexus keeps showing the last holdings it read until you reconnect.
+Every refresh asks you to sign in on Upstox's own page. Nexus reads the holdings and signs out straight away, even when reading fails. The key is never stored. A sign-out that fails is tried three times, and Nexus tells you if Upstox may still hold the session open. Upstox ends it at 3:30 AM India time in any case. The refresh carries on and signs out if you close the tab. Only you can refresh your Upstox: the others see on Sources when it was last updated and that you have to sign in. A key stored by an earlier version is signed out and deleted the next time you refresh, sign in or disconnect.
 
 More detail: [Capability and Cost Posture](capability-cost-posture.md#current-capabilities), [Troubleshooting](troubleshooting.md#oauth-integrations).
 
@@ -151,7 +151,7 @@ Google Drive supports Drive sync, backup, or export workflows when configured.
 
 ### Prices from Google
 
-With the same client ID, a user can connect a price sheet in **Settings → Connections**. Nexus creates a spreadsheet called **Nexus Prices** in that user's own Drive, writes ticker symbols and `GOOGLEFINANCE` formulas to it, and reads the results.
+With the same client ID, a user can connect a price sheet in **Update → Connections**. Nexus creates a spreadsheet called **Nexus Prices** in that user's own Drive, writes ticker symbols and `GOOGLEFINANCE` formulas to it, and reads the results.
 
 - Enable the **Google Drive API** and the **Google Sheets API** in the Google Cloud project that owns the client ID. Both are free.
 - The only permission is `drive.file`, which reaches files Nexus created and nothing else.

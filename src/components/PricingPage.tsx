@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Wallet, ArrowRight, CheckCircle2, Sparkles, ChevronDown, Github, BookOpen, ExternalLink, Server, Cloud, Building2, Download, Shield } from 'lucide-react';
 import { Button } from './ui/button';
+import { SignInNotice, useSignInButtons } from './SignInNotice';
 import { Dialog, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
 
 interface PricingPageProps {
+  authError?: string | null;
   onLaunch: () => void;
 }
 
@@ -97,73 +99,75 @@ function FaqItem({ question, answer }: { question: string; answer: string }) {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="border-b border-slate-200/60 last:border-b-0">
+    <div className="border-b border-line last:border-b-0">
       <button
         onClick={() => setOpen(!open)}
         className="flex w-full items-center justify-between gap-4 py-5 text-left"
       >
-        <span className="text-sm font-medium text-slate-900">{question}</span>
+        <span className="text-sm font-medium text-ink">{question}</span>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+          className={`h-4 w-4 shrink-0 text-mute transition-transform duration-200 ${
             open ? 'rotate-180' : ''
           }`}
         />
       </button>
       {open && (
         <div className="pb-5">
-          <p className="text-sm leading-7 text-slate-600">{answer}</p>
+          <p className="text-sm leading-7 text-mute">{answer}</p>
         </div>
       )}
     </div>
   );
 }
 
-export function PricingPage({ onLaunch }: PricingPageProps) {
+export function PricingPage({ authError, onLaunch }: PricingPageProps) {
+  const { launchFrom, messageAt } = useSignInButtons('header', authError, onLaunch);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-emerald-50/80 via-white to-sky-50/40 text-slate-900">
-      <header className="border-b border-slate-200/60 bg-white/70 backdrop-blur-md">
+    <div className="min-h-screen bg-page text-ink">
+      <header className="border-b border-line bg-card/70 backdrop-blur-md">
         <div className="container mx-auto flex items-center justify-between px-4 py-4">
           <a href="/" className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#00875A] shadow-sm">
-              <Wallet className="h-5 w-5 text-white" />
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-action shadow-sm">
+              <Wallet className="h-5 w-5 text-on-action" />
             </div>
             <div className="hidden sm:block">
               <div className="text-lg font-bold tracking-tight">Nexus Portfolio</div>
-              <div className="text-xs font-medium text-slate-500">Shared family wealth tracking</div>
+              <div className="text-xs font-medium text-mute">Shared family wealth tracking</div>
             </div>
           </a>
           <nav className="flex items-center gap-6">
-            <a href="/docs" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+            <a href="/docs" className="text-sm font-medium text-mute hover:text-ink">
               Docs
             </a>
-            <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-slate-600 hover:text-slate-900">
+            <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-mute hover:text-ink">
               GitHub
             </a>
-            <Button onClick={onLaunch} className="rounded-full bg-[#00875A] px-5 text-white hover:bg-[#007A51]">
+            <Button onClick={launchFrom('header')} className="rounded-full bg-action px-5 text-on-action hover:bg-action-strong">
               Get Started
             </Button>
           </nav>
         </div>
+        <SignInNotice message={messageAt('header')} className="mb-3 max-w-[calc(100%-2rem)] sm:max-w-2xl" />
       </header>
 
       <main>
         <section className="container mx-auto px-4 pt-16 pb-8 lg:pt-24">
           <div className="mx-auto max-w-3xl text-center">
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-white/80 px-4 py-2 text-sm font-medium text-emerald-800 shadow-sm">
+            <div className="inline-flex items-center gap-2 rounded-full border border-line bg-card/80 px-4 py-2 text-sm font-medium text-link shadow-sm">
               <Sparkles className="h-4 w-4" />
               Simple, transparent pricing
             </div>
-            <h1 className="mt-6 text-4xl font-black leading-[1.08] tracking-tight text-slate-950 sm:text-5xl lg:text-6xl">
+            <h1 className="mt-6 text-4xl font-title leading-[1.08] tracking-tight text-ink sm:text-5xl lg:text-6xl">
               Self-host free forever.
               <br />
               Hosted for the cost of a coffee.
             </h1>
-            <p className="mt-5 mx-auto max-w-2xl text-lg leading-8 text-slate-600">
+            <p className="mt-5 mx-auto max-w-2xl text-lg leading-8 text-mute">
               Nexus Portfolio is built to be accessible. Run it yourself at no cost, or let us handle the infrastructure for a small monthly fee.
             </p>
-            <a href="/" className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-700">
+            <a href="/" className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-mute hover:text-ink">
               <ArrowRight className="h-3.5 w-3.5 rotate-180" />
               Back to home
             </a>
@@ -176,45 +180,45 @@ export function PricingPage({ onLaunch }: PricingPageProps) {
               {TIERS.map((tier, idx) => (
                 <div
                   key={idx}
-                  className={`relative rounded-3xl border bg-white/90 p-8 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition-shadow hover:shadow-[0_12px_40px_rgba(15,23,42,0.08)] ${
+                  className={`relative rounded-3xl border bg-card/90 p-8 shadow-[0_8px_30px_rgba(15,23,42,0.04)] transition-shadow hover:shadow-[0_12px_40px_rgba(15,23,42,0.08)] ${
                     tier.popular
-                      ? 'border-emerald-200 ring-1 ring-emerald-200'
-                      : 'border-slate-200/80'
+                      ? 'border-line ring-1 ring-action'
+                      : 'border-line'
                   }`}
                 >
                   {tier.popular && (
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-emerald-600 px-4 py-1 text-xs font-semibold text-white shadow-sm">
+                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-action px-4 py-1 text-xs font-semibold text-on-action shadow-sm">
                       Most accessible
                     </div>
                   )}
                   <div
                     className={`mb-4 flex h-11 w-11 items-center justify-center rounded-xl ${
                       tier.accent === 'emerald'
-                        ? 'bg-emerald-50 text-emerald-600'
+                        ? 'bg-soft text-link'
                         : tier.accent === 'sky'
-                          ? 'bg-sky-50 text-sky-600'
-                          : 'bg-violet-50 text-violet-600'
+                          ? 'bg-soft text-link'
+                          : 'bg-soft text-link'
                     }`}
                   >
                     <tier.icon className="h-5 w-5" />
                   </div>
-                  <h3 className="text-lg font-semibold text-slate-900">{tier.name}</h3>
+                  <h3 className="text-lg font-semibold text-ink">{tier.name}</h3>
                   <div className="mt-3">
-                    <span className="text-3xl font-black text-slate-950">{tier.price}</span>
+                    <span className="text-3xl font-title text-ink">{tier.price}</span>
                     {tier.period && (
-                      <span className="ml-1 text-sm text-slate-500">{tier.period}</span>
+                      <span className="ml-1 text-sm text-mute">{tier.period}</span>
                     )}
                   </div>
-                  <p className="mt-2 text-sm leading-6 text-slate-600">{tier.description}</p>
+                  <p className="mt-2 text-sm leading-6 text-mute">{tier.description}</p>
                   <ul className="mt-6 space-y-3">
                     {tier.features.map((feature, fi) => (
-                      <li key={fi} className="flex items-start gap-2.5 text-sm text-slate-700">
+                      <li key={fi} className="flex items-start gap-2.5 text-sm text-ink">
                         <CheckCircle2 className={`mt-0.5 h-4 w-4 shrink-0 ${
                           tier.accent === 'emerald'
-                            ? 'text-emerald-500'
+                            ? 'text-link'
                             : tier.accent === 'sky'
-                              ? 'text-sky-500'
-                              : 'text-violet-500'
+                              ? 'text-link'
+                              : 'text-link'
                         }`} />
                         {feature}
                       </li>
@@ -223,8 +227,8 @@ export function PricingPage({ onLaunch }: PricingPageProps) {
                   <div className="mt-8">
                     {'onClick' in tier ? (
                       <Button
-                        onClick={onLaunch}
-                        className="w-full rounded-full bg-[#00875A] text-white hover:bg-[#007A51]"
+                        onClick={launchFrom('plan')}
+                        className="w-full rounded-full bg-action text-on-action hover:bg-action-strong"
                       >
                         {tier.cta}
                         <ArrowRight className="ml-2 h-4 w-4" />
@@ -234,18 +238,19 @@ export function PricingPage({ onLaunch }: PricingPageProps) {
                         href={tier.href}
                         target={tier.external ? '_blank' : undefined}
                         rel={tier.external ? 'noopener noreferrer' : undefined}
-                        className="inline-flex w-full items-center justify-center rounded-full border border-slate-300 bg-white px-6 py-2.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                        className="inline-flex w-full items-center justify-center rounded-full border border-field bg-card px-6 py-2.5 text-sm font-medium text-ink transition-colors hover:bg-page"
                       >
                         {tier.cta}
                         <ExternalLink className="ml-2 h-4 w-4" />
                       </a>
                     )}
+                    {'onClick' in tier && <SignInNotice message={messageAt('plan')} className="mt-4" />}
                   </div>
                   {tier.popular && (
                     <div className="mt-4 text-center">
                       <button
                         onClick={() => setCancelDialogOpen(true)}
-                        className="text-xs font-medium text-slate-400 underline underline-offset-2 hover:text-slate-600 transition-colors"
+                        className="text-xs font-medium text-mute underline underline-offset-2 hover:text-mute transition-colors"
                       >
                         Cancel anytime
                       </button>
@@ -259,10 +264,10 @@ export function PricingPage({ onLaunch }: PricingPageProps) {
 
         <section className="container mx-auto px-4 py-10 lg:py-16">
           <div className="mx-auto max-w-3xl">
-            <h2 className="text-center text-2xl font-bold text-slate-900">
+            <h2 className="text-center text-2xl font-bold text-ink">
               Frequently asked questions
             </h2>
-            <div className="mt-8 divide-y divide-slate-200/60 rounded-2xl border border-slate-200/80 bg-white/90 px-6">
+            <div className="mt-8 divide-y divide-line rounded-2xl border border-line bg-card/90 px-6">
               {FAQS.map((faq) => (
                 <div key={faq.q}>
                   <FaqItem question={faq.q} answer={faq.a} />
@@ -274,42 +279,43 @@ export function PricingPage({ onLaunch }: PricingPageProps) {
 
         <section className="container mx-auto px-4 py-10 lg:py-16">
           <div className="mx-auto max-w-2xl text-center">
-            <h2 className="text-2xl font-bold text-slate-900">Ready to get started?</h2>
-            <p className="mt-3 text-base text-slate-600">
+            <h2 className="text-2xl font-bold text-ink">Ready to get started?</h2>
+            <p className="mt-3 text-base text-mute">
               Create a Nexus account, then choose hosted or self-owned setup. No credit card required.
             </p>
             <div className="mt-6 flex flex-col items-center gap-4 sm:flex-row sm:justify-center">
-              <Button onClick={onLaunch} className="h-12 rounded-full bg-[#00875A] px-7 text-base text-white hover:bg-[#007A51]">
+              <Button onClick={launchFrom('bottom')} className="h-12 rounded-full bg-action px-7 text-base text-on-action hover:bg-action-strong">
                 Get Started
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             </div>
+            <SignInNotice message={messageAt('bottom')} className="mt-6" />
           </div>
         </section>
       </main>
 
-      <footer className="border-t border-slate-200/60 bg-white/50">
+      <footer className="border-t border-line bg-card/50">
         <div className="container mx-auto px-4 py-8">
           <div className="flex flex-col items-center gap-4 sm:flex-row sm:justify-between">
-            <div className="flex items-center gap-2 text-sm text-slate-500">
+            <div className="flex items-center gap-2 text-sm text-mute">
               <Wallet className="h-4 w-4" />
               <span>Nexus Portfolio &mdash; open-source, self-hostable</span>
             </div>
-            <div className="flex items-center gap-4 text-sm text-slate-500">
-              <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className="hover:text-slate-700">
+            <div className="flex items-center gap-4 text-sm text-mute">
+              <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className="hover:text-ink">
                 GitHub
               </a>
-              <a href="/docs" className="hover:text-slate-700">
+              <a href="/docs" className="hover:text-ink">
                 Docs
               </a>
-              <a href="/pricing" className="hover:text-slate-700">
+              <a href="/pricing" className="hover:text-ink">
                 Pricing
               </a>
-              <a href="/privacy" className="hover:text-slate-700">
+              <a href="/privacy" className="hover:text-ink">
                 Privacy
               </a>
-              <span className="text-slate-300">|</span>
-              <span className="text-slate-400">MIT License</span>
+              <span className="text-mute">|</span>
+              <span className="text-mute">MIT License</span>
             </div>
           </div>
         </div>
@@ -324,13 +330,13 @@ export function PricingPage({ onLaunch }: PricingPageProps) {
             </DialogDescription>
           </DialogHeader>
           <div className="mt-4 space-y-4">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600 space-y-3">
+            <div className="rounded-xl border border-line bg-page p-4 text-sm text-mute space-y-3">
               <div className="flex items-start gap-3">
-                <Download className="h-4 w-4 mt-0.5 text-slate-500 shrink-0" />
+                <Download className="h-4 w-4 mt-0.5 text-mute shrink-0" />
                 <span>Export your portfolio data (CSV) before cancelling so you have a copy of your records.</span>
               </div>
               <div className="flex items-start gap-3">
-                <Shield className="h-4 w-4 mt-0.5 text-slate-500 shrink-0" />
+                <Shield className="h-4 w-4 mt-0.5 text-mute shrink-0" />
                 <span>Once cancelled, your portfolio data, connected accounts, and API credentials are permanently deleted from Nexus servers.</span>
               </div>
             </div>
@@ -338,7 +344,7 @@ export function PricingPage({ onLaunch }: PricingPageProps) {
               <Button variant="outline" onClick={() => setCancelDialogOpen(false)} className="rounded-full">
                 Keep my account
               </Button>
-              <Button className="rounded-full bg-red-600 text-white hover:bg-red-700">
+              <Button className="rounded-full bg-loss text-page hover:opacity-90">
                 Request cancellation
               </Button>
             </div>

@@ -1,4 +1,4 @@
-import { doc, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
+import { deleteField, doc, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
 import { addDay, isWorthSaving } from '../lib/dailyTotals';
 import type { DailyTotal } from '../lib/dailyTotals';
@@ -11,15 +11,21 @@ import { mergeRefreshedPrices, withoutSheetPrices } from './priceRefresh';
 /** Every write of holdings to the saved portfolio. */
 const refOf = (db: Firestore, id: string) => doc(db, 'portfolios', id);
 
+const OTHER_FIELDS = ['assetClasses', 'householdFinance', 'baseCurrency', 'primaryCurrency', 'secondaryCurrency', 'dailyTotals'] as const satisfies ReadonlyArray<keyof PortfolioDocument>;
+
 /** Changes holdings as they are on the server now, so another person's edit is never overwritten. Fails offline. */
 export function changeSavedPortfolio<T>(db: Firestore, id: string, change: (current: PortfolioDocument) => { portfolio: PortfolioDocument; result: T }): Promise<T> {
   return runTransaction(db, async (transaction) => {
     const saved = (await transaction.get(refOf(db, id))).data() as Partial<PortfolioDocument> | undefined;
     if (!saved || !Array.isArray(saved.assets)) throw new Error('This portfolio could not be read.');
-    const { portfolio: next, result } = change(normalizePortfolio(saved));
+    const current = normalizePortfolio(saved);
+    const { portfolio: next, result } = change(current);
+    // Only a backup changes these.
+    const others = OTHER_FIELDS.filter((field) => next[field] !== current[field]);
     const { restorePoints } = fitRestorePoints(next);
     transaction.set(refOf(db, id), {
       ...stripUndefinedDeep({ assets: next.assets, sources: next.sources ?? [], holdingsUpdates: next.holdingsUpdates ?? [], ...(restorePoints ? { restorePoints } : {}) }),
+      ...Object.fromEntries(others.map((field) => [field, next[field] === undefined ? deleteField() : stripUndefinedDeep(next[field])])),
       updatedAt: serverTimestamp(),
     }, { merge: true });
     return result;
@@ -28,7 +34,7 @@ export function changeSavedPortfolio<T>(db: Firestore, id: string, change: (curr
 
 /** An ordinary edit. Works offline. Old undo data makes room when the portfolio has grown too large for it. */
 export function savePortfolio(db: Firestore, id: string, next: PortfolioDocument, shown: PortfolioDocument): Promise<void> {
-  const { sources, holdingsUpdates, restorePoints: _points, dailyTotals: _days, ...rest } = next;
+  const { sources, holdingsUpdates, restorePoints: _points, dailyTotals, ...rest } = next;
   const { restorePoints } = fitRestorePoints(next);
   return setDoc(refOf(db, id), {
     ...stripUndefinedDeep({
@@ -37,6 +43,7 @@ export function savePortfolio(db: Firestore, id: string, next: PortfolioDocument
       ...(sources !== shown.sources ? { sources } : {}),
       ...(holdingsUpdates !== shown.holdingsUpdates ? { holdingsUpdates } : {}),
       ...(restorePoints !== shown.restorePoints ? { restorePoints } : {}),
+      ...(dailyTotals !== shown.dailyTotals ? { dailyTotals } : {}),
       assets: withoutSheetPrices(next.assets, shown.assets),
       memberEmails: next.members.map((member) => member.email.toLowerCase()),
       currencySettingsVersion: 1 as const,

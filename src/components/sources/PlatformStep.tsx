@@ -5,7 +5,7 @@ import type { HoldingChange } from '../../lib/holdingsUpdate';
 import { getPlatform, PLATFORMS } from '../../lib/platforms';
 import type { Person, SourceRecord } from '../../lib/sources';
 import { getCurrentTotal } from '../../lib/portfolioMetrics';
-import { Field, FIELD, formatMoney, MainButton, messageOf, Notice, Panel, PlainButton, Step } from './parts';
+import { CanadianValue, Field, FIELD, formatMoney, MainButton, messageOf, Notice, Panel, PlainButton, Step } from './parts';
 
 /** Says for several holdings at once which platform they are on. */
 export function PlatformStep({ person, holdings, source, onBack, onSaved }: { person: Person; holdings: Asset[]; source: SourceRecord; onBack: () => void; onSaved: (note: string) => void }) {
@@ -42,20 +42,20 @@ export function PlatformStep({ person, holdings, source, onBack, onSaved }: { pe
   };
 
   return (
-    <Step back="Sources" onBack={onBack} title={`Set the platform · ${person.name}`} detail="Tick the holdings that are on the same platform, then choose it.">
+    <Step back="Update" onBack={onBack} title={`Set the platform, ${person.name}`} detail="Tick the holdings that are on the same platform, then choose it.">
       <Panel>
         <label className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2 font-medium">
-          <input type="checkbox" className="h-5 w-5 accent-[#1f6f50]" checked={isAll} onChange={() => setChosen(isAll ? new Set() : new Set(holdings.map((asset) => asset.id)))} />All {holdings.length}
+          <input type="checkbox" className="h-5 w-5 accent-action" checked={isAll} onChange={() => setChosen(isAll ? new Set() : new Set(holdings.map((asset) => asset.id)))} />All {holdings.length}
         </label>
         {holdings.map((asset) => (
           <label key={asset.id} className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-2">
-            <input type="checkbox" className="h-5 w-5 shrink-0 accent-[#1f6f50]" checked={chosen.has(asset.id)} onChange={() => toggle(asset.id)} />
-            <span className="min-w-0 flex-1"><span className="block break-words font-medium">{asset.name}</span><span className="text-sm text-slate-500 dark:text-slate-400">{asset.assetClass}</span></span>
-            <span className="shrink-0 tabular-nums">{formatMoney(getCurrentTotal(asset), asset.currency)}</span>
+            <input type="checkbox" className="h-5 w-5 shrink-0 accent-action" checked={chosen.has(asset.id)} onChange={() => toggle(asset.id)} />
+            <span className="min-w-0 flex-1"><span className="block break-words font-medium">{asset.name}</span><span className="text-sm text-mute">{asset.assetClass}</span></span>
+            <div className="shrink-0 text-right tabular-nums">{formatMoney(getCurrentTotal(asset), asset.currency)}<CanadianValue value={getCurrentTotal(asset)} currency={asset.currency} /></div>
           </label>
         ))}
       </Panel>
-      <div className="sticky bottom-0 -mx-4 space-y-3 border-t border-slate-200 bg-[#f7f8f6]/95 px-4 py-3 backdrop-blur dark:border-slate-800 dark:bg-[#0f1110]/95 sm:mx-0 sm:px-0">
+      <div className="sticky bottom-0 -mx-4 space-y-3 border-t border-line bg-page/95 px-4 py-3 backdrop-blur sm:mx-0 sm:px-0">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Platform">
             <select className={FIELD} value={platformId} onChange={(event) => setPlatformId(event.target.value)}>

@@ -157,7 +157,7 @@ describe('ProviderCapabilityMatrix', () => {
   it('shows loading state initially', () => {
     mockFetch.mockReturnValue(new Promise(() => {}));
     render(<ProviderCapabilityMatrix />);
-    expect(screen.getByText('Provider Capability Matrix')).toBeTruthy();
+    expect(screen.getByText('Services')).toBeTruthy();
   });
 
   it('renders all provider rows when loaded with full status', async () => {
@@ -179,7 +179,7 @@ describe('ProviderCapabilityMatrix', () => {
     expect(screen.getByText('Logo.dev')).toBeTruthy();
     expect(screen.getByText('Upstox')).toBeTruthy();
     expect(screen.getByText('Splitwise')).toBeTruthy();
-    expect(screen.getByText('CAS Parser')).toBeTruthy();
+    expect(screen.getByText('Indian statements')).toBeTruthy();
   });
 
   it('shows correct number of rows', async () => {
@@ -307,9 +307,9 @@ describe('ProviderCapabilityMatrix', () => {
     });
 
     expect(screen.getByText('Free')).toBeTruthy();
-    const byoBadges = screen.getAllByText('BYO Key');
+    const byoBadges = screen.getAllByText('Your own key');
     expect(byoBadges.length).toBeGreaterThanOrEqual(3);
-    expect(screen.getByText('Paid 3rd Party')).toBeTruthy();
+    expect(screen.getByText('Paid service')).toBeTruthy();
   });
 
   it('shows error state and retry button', async () => {
@@ -474,9 +474,9 @@ describe('ProviderCapabilityMatrix', () => {
     render(<ProviderCapabilityMatrix />);
 
     await waitFor(() => {
-      expect(screen.getByText('CAS Parser')).toBeTruthy();
+      expect(screen.getByText('Indian statements')).toBeTruthy();
     });
 
-    expect(screen.getByText('Paid 3rd Party')).toBeTruthy();
+    expect(screen.getByText('Paid service')).toBeTruthy();
   });
 });

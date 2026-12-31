@@ -4,7 +4,6 @@ import {
   sanitizeExternalConnection,
   upsertExternalConnection,
   updateExternalConnectionStatus,
-  clearExternalConnectionToken,
 } from '../../connections/connectionStore.js';
 import {
   deactivateMissingExternalAccounts,
@@ -21,7 +20,7 @@ import {
   upsertExternalHoldings,
 } from '../../connections/holdingStore.js';
 import { finishExternalSyncRun, listLatestSyncRuns, startExternalSyncRun } from '../../connections/syncRunStore.js';
-import { decryptJson, encryptJson } from '../../security/encryption.js';
+import { decryptJson } from '../../security/encryption.js';
 import { UserFacingError } from '../../http/userFacingError.js';
 import { getStorageAdapter } from '../../storage/index.js';
 import type { ExternalAccount, ExternalAssetOverride, ExternalConnection, ExternalConnectionStatus, ExternalHolding } from '../types.js';
@@ -30,13 +29,19 @@ import { UpstoxAdapter } from './upstoxAdapter.js';
 
 const OAUTH_STATE_COLLECTION = 'external_oauth_states';
 const PROVIDER = 'upstox' as const;
-const SESSION_EXPIRED_MESSAGE = 'Upstox ends every session at 3:30 AM India time. Reconnect to refresh your holdings.';
+const SIGN_IN_MESSAGE = 'Sign in to Upstox to refresh. Nexus signs out after every refresh.';
+const STILL_SIGNED_IN_MESSAGE = 'Nexus could not sign out of Upstox. It has not kept the key, and that access ends at 3:30 AM India time.';
+const SIGN_OUT_ATTEMPTS = 3;
 
 type SignedStatePayload = {
   uid: string;
   nonce: string;
   exp: number;
+  from?: LoginOrigin;
 };
+
+/** The screen a login was started on, so the person returns to it. */
+export type LoginOrigin = 'sources';
 
 type PersistedOAuthState = {
   provider: typeof PROVIDER;
@@ -44,14 +49,6 @@ type PersistedOAuthState = {
   nonce: string;
   expiresAt: number;
   createdAt: number;
-};
-
-type StoredTokenBlob = {
-  accessToken: string;
-  refreshToken?: string;
-  tokenType?: string;
-  scopes?: string[];
-  expiresIn?: number;
 };
 
 function now() {
@@ -92,11 +89,12 @@ function safeError(error: unknown) {
   return 'Unknown error';
 }
 
-export function createSignedState(input: { uid: string; nonce: string; ttlMs?: number }) {
+export function createSignedState(input: { uid: string; nonce: string; ttlMs?: number; from?: LoginOrigin }) {
   const payload: SignedStatePayload = {
     uid: input.uid,
     nonce: input.nonce,
     exp: now() + (input.ttlMs ?? 10 * 60 * 1000),
+    ...(input.from ? { from: input.from } : {}),
   };
 
   const encoded = base64UrlEncode(JSON.stringify(payload));
@@ -154,18 +152,27 @@ export function getUpstoxSessionEnd(connectedAt: number) {
   return end.getTime();
 }
 
-/** What the user can do next, rather than how the last sync ended. */
-export function getEffectiveStatus(connection: ExternalConnection): ExternalConnectionStatus {
-  const { status } = connection;
-  if (status === 'disconnected' || status === 'revoked' || status === 'reconnect_needed') return status;
-  if (!connection.tokenBlob) return 'error';
-  return now() >= getUpstoxSessionEnd(connection.connectedAt) ? 'reconnect_needed' : 'connected';
+/** Nexus is signed in only during a refresh, so "connected" means that a refresh has worked. */
+export function getEffectiveStatus({ status, lastSuccessfulSyncAt }: ExternalConnection): ExternalConnectionStatus {
+  if (status === 'disconnected' || status === 'revoked') return status;
+  return lastSuccessfulSyncAt ? 'connected' : 'error';
 }
 
-export function buildSettingsRedirect(params: Record<string, string | undefined>) {
+function describeProblem(connection: ExternalConnection) {
+  // Older versions saved "reconnect needed" when a session ended, which is now normal.
+  const lastError = connection.status === 'reconnect_needed' ? undefined : connection.lastError;
+  const mayBeSignedIn = (connection.accessEndsAt ?? 0) > now();
+  return [lastError, mayBeSignedIn && STILL_SIGNED_IN_MESSAGE].filter(Boolean).join(' ') || undefined;
+}
+
+export function buildLoginRedirect(params: Record<string, string | undefined>, from?: LoginOrigin) {
   const target = new URL('/', process.env.APP_BASE_URL || 'http://localhost:6868');
-  target.searchParams.set('view', 'settings');
-  target.searchParams.set('section', 'integrations');
+  if (from === 'sources') {
+    target.searchParams.set('view', 'sources');
+  } else {
+    target.searchParams.set('view', 'settings');
+    target.searchParams.set('section', 'integrations');
+  }
   for (const [key, value] of Object.entries(params)) {
     if (value) {
       target.searchParams.set(key, value);
@@ -174,16 +181,40 @@ export function buildSettingsRedirect(params: Record<string, string | undefined>
   return target.toString();
 }
 
-function parseScopes(scope: string | undefined) {
-  if (!scope) return [];
-  return scope.split(/[\s,]+/).map((entry) => entry.trim()).filter(Boolean);
+/** Earlier versions stored the key. Returns it while Upstox still accepts it, so it can be signed out. */
+function readStoredToken(connection: ExternalConnection) {
+  if (!connection.tokenBlob || now() >= getUpstoxSessionEnd(connection.connectedAt)) return null;
+  try {
+    return decryptJson<{ accessToken?: string }>(connection.tokenBlob).accessToken || null;
+  } catch {
+    return null;
+  }
 }
 
-function readToken(connection: ExternalConnection): StoredTokenBlob {
-  if (!connection.tokenBlob) {
-    throw new Error('Connection token missing. Reconnect Upstox and try again.');
+/** Ends an Upstox session, trying again if Upstox does not answer. Returns whether it has ended. */
+async function signOut(client: UpstoxClient, accessToken: string) {
+  for (let attempt = 1; attempt <= SIGN_OUT_ATTEMPTS; attempt += 1) {
+    try {
+      await client.logout(accessToken);
+      return true;
+    } catch (error) {
+      if (error instanceof UpstoxApiError && error.isSessionExpired) return true;
+      console.warn(`Upstox sign-out failed (attempt ${attempt} of ${SIGN_OUT_ATTEMPTS}):`, safeError(error));
+      if (attempt < SIGN_OUT_ATTEMPTS) await new Promise((resolve) => setTimeout(resolve, 300 * attempt));
+    }
   }
-  return decryptJson<StoredTokenBlob>(connection.tokenBlob);
+  return false;
+}
+
+/** Deletes a key stored by an earlier version and signs it out. */
+async function endStoredSession(connection: ExternalConnection | null) {
+  if (!connection?.tokenBlob) return;
+  const token = readStoredToken(connection);
+  const hasEnded = !token || await signOut(new UpstoxClient(), token);
+  await updateExternalConnectionStatus(connection.uid, PROVIDER, connection.status, {
+    tokenBlob: undefined,
+    accessEndsAt: hasEnded ? undefined : getUpstoxSessionEnd(connection.connectedAt),
+  });
 }
 
 function toConnectionDisplayName(profile: { user_name?: string; email?: string }) {
@@ -238,57 +269,53 @@ export function detectPossibleDuplicates(holdings: ExternalHolding[]) {
   });
 }
 
-export async function finalizeConnectionFromOAuth(input: {
-  uid: string;
-  code: string;
-  client?: UpstoxClient;
-}) {
+/**
+ * Signs in, reads the holdings and signs out again, whether or not the reading worked.
+ * The key is only ever held in memory.
+ */
+export async function refreshFromLogin(input: { uid: string; code: string; client?: UpstoxClient }) {
+  const { uid } = input;
   const client = input.client || new UpstoxClient();
-  const token = await client.exchangeCodeForToken(input.code);
-  const profile = await client.getProfile(token.access_token);
+  const { access_token: accessToken } = await client.exchangeCodeForToken(input.code);
+  const signedInAt = now();
+  let status: ExternalConnectionStatus = 'error';
 
-  const encryptedToken = encryptJson({
-    accessToken: token.access_token,
-    refreshToken: token.refresh_token,
-    tokenType: token.token_type,
-    scopes: parseScopes(token.scope),
-    expiresIn: token.expires_in,
-  } satisfies StoredTokenBlob);
-
-  const connection = await upsertExternalConnection({
-    uid: input.uid,
-    provider: PROVIDER,
-    status: 'connected',
-    displayName: toConnectionDisplayName(profile),
-    externalUserId: profile.user_id,
-    externalUserLabel: profile.email || profile.user_name,
-    tokenBlob: encryptedToken,
-    scopes: parseScopes(token.scope),
-    connectedAt: now(),
-    lastError: undefined,
-  });
-
-  await runUpstoxSync(input.uid, connection.id);
-  return connection;
+  try {
+    // Noted first, so that a refresh cut short still says that Nexus may be signed in.
+    await updateExternalConnectionStatus(uid, PROVIDER, status, {
+      connectedAt: signedInAt,
+      accessEndsAt: getUpstoxSessionEnd(signedInAt),
+    });
+    const profile = await client.getProfile(accessToken);
+    const connection = await upsertExternalConnection({
+      uid,
+      provider: PROVIDER,
+      status,
+      displayName: toConnectionDisplayName(profile),
+      externalUserId: profile.user_id,
+      externalUserLabel: profile.email || profile.user_name,
+      connectedAt: signedInAt,
+      lastError: undefined,
+    });
+    await saveHoldings(connection, new UpstoxAdapter(accessToken, client));
+    status = 'connected';
+    return connection;
+  } finally {
+    if (await signOut(client, accessToken)) {
+      await updateExternalConnectionStatus(uid, PROVIDER, status, { accessEndsAt: undefined })
+        .catch((error) => console.warn('Could not note the Upstox sign-out:', safeError(error)));
+    }
+  }
 }
 
-async function ensureConnectionForSync(uid: string, connectionId?: string) {
-  const connection = await getExternalConnection(uid, PROVIDER);
-  if (!connection || (connectionId && connection.id !== connectionId)) {
-    throw new UserFacingError('Upstox connection not found. Connect Upstox first.', 409);
-  }
-  const status = getEffectiveStatus(connection);
-  if (status === 'reconnect_needed') {
-    throw new UserFacingError(SESSION_EXPIRED_MESSAGE, 409);
-  }
-  if (status !== 'connected') {
-    throw new UserFacingError('Upstox is not connected. Connect it and try again.', 409);
-  }
-  return connection;
+/** Nexus keeps no key, so only a new sign-in refreshes. Also ends a session kept by an earlier version. */
+export async function refuseRefreshWithoutLogin(uid: string): Promise<never> {
+  await endStoredSession(await getExternalConnection(uid, PROVIDER));
+  throw new UserFacingError(SIGN_IN_MESSAGE, 409);
 }
 
-export async function runUpstoxSync(uid: string, connectionId?: string) {
-  const connection = await ensureConnectionForSync(uid, connectionId);
+async function saveHoldings(connection: ExternalConnection, adapter: UpstoxAdapter) {
+  const { uid } = connection;
   const syncRun = await startExternalSyncRun({
     uid,
     provider: PROVIDER,
@@ -296,7 +323,6 @@ export async function runUpstoxSync(uid: string, connectionId?: string) {
   });
 
   try {
-    const adapter = new UpstoxAdapter();
     const accounts = await adapter.fetchAccounts(connection);
     const rawHoldings = await adapter.fetchHoldings(connection);
     const enrichedAccounts = mergeAccountMetrics(accounts, rawHoldings);
@@ -325,28 +351,12 @@ export async function runUpstoxSync(uid: string, connectionId?: string) {
       lastError: undefined,
     });
 
-    const metrics = {
-      accountsUpserted,
-      holdingsUpserted,
-      holdingsDeactivated,
-    };
-
     await finishExternalSyncRun(syncRun.id, {
       status: 'success',
-      metrics,
+      metrics: { accountsUpserted, holdingsUpserted, holdingsDeactivated },
     });
-
-    return {
-      status: 'success' as const,
-      metrics,
-    };
   } catch (error) {
-    const sessionExpired = error instanceof UpstoxApiError && error.isSessionExpired;
-    const reason = sessionExpired ? SESSION_EXPIRED_MESSAGE : safeError(error);
-    await updateExternalConnectionStatus(uid, PROVIDER, sessionExpired ? 'reconnect_needed' : 'connected', {
-      lastError: reason,
-    });
-
+    const reason = safeError(error);
     await finishExternalSyncRun(syncRun.id, {
       status: 'failed',
       metrics: {
@@ -357,7 +367,7 @@ export async function runUpstoxSync(uid: string, connectionId?: string) {
       errorSummary: reason,
     });
 
-    throw new UserFacingError(reason, sessionExpired ? 409 : 502);
+    throw new UserFacingError(reason, 502);
   }
 }
 
@@ -409,7 +419,7 @@ export async function getUpstoxStatus(uid: string) {
     }),
     provider: PROVIDER,
     status,
-    lastError: status === 'reconnect_needed' ? SESSION_EXPIRED_MESSAGE : connection.lastError,
+    lastError: describeProblem(connection),
     accounts: accounts
       .filter((account) => account.isActive)
       .map((account) => ({
@@ -443,13 +453,11 @@ export async function disconnectUpstox(uid: string) {
     return { success: true, deactivatedHoldings: 0 };
   }
 
-  if (getEffectiveStatus(connection) === 'connected') {
-    // Best effort: the token stops working by itself within a day.
-    await (async () => new UpstoxClient().logout(readUpstoxAccessToken(connection)))().catch(() => undefined);
-  }
-  await clearExternalConnectionToken(uid, PROVIDER);
+  await endStoredSession(connection);
   const deactivatedHoldings = await deactivateAllExternalHoldings(uid, connection.id);
   await updateExternalConnectionStatus(uid, PROVIDER, 'disconnected', {
+    lastSyncAt: undefined,
+    lastSuccessfulSyncAt: undefined,
     lastError: undefined,
   });
 
@@ -497,9 +505,10 @@ export async function saveUpstoxHoldingOverride(
   return upsertExternalAssetOverride(uid, holdingId, patch);
 }
 
-export async function buildUpstoxAuthorizeUrl(uid: string, client?: UpstoxClient) {
+export async function buildUpstoxAuthorizeUrl(uid: string, from?: LoginOrigin) {
+  await endStoredSession(await getExternalConnection(uid, PROVIDER));
   const nonce = crypto.randomUUID();
-  const state = createSignedState({ uid, nonce });
+  const state = createSignedState({ uid, nonce, from });
   await saveOAuthState({
     provider: PROVIDER,
     uid,
@@ -508,7 +517,7 @@ export async function buildUpstoxAuthorizeUrl(uid: string, client?: UpstoxClient
     createdAt: now(),
   });
 
-  return { authorizeUrl: (client || new UpstoxClient()).getAuthorizeUrl(state), nonce };
+  return { authorizeUrl: new UpstoxClient().getAuthorizeUrl(state), nonce };
 }
 
 export async function completeUpstoxCallback(params: {
@@ -522,19 +531,9 @@ export async function completeUpstoxCallback(params: {
     throw new Error('OAuth state user mismatch.');
   }
 
-  const connection = await finalizeConnectionFromOAuth({
+  return refreshFromLogin({
     uid: persisted.uid,
     code: params.code,
     client: params.client,
   });
-
-  return connection;
-}
-
-export function readUpstoxAccessToken(connection: ExternalConnection) {
-  const token = readToken(connection);
-  if (!token.accessToken) {
-    throw new Error('Upstox access token missing. Reconnect the account.');
-  }
-  return token.accessToken;
 }

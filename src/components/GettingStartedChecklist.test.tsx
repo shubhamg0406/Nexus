@@ -146,12 +146,12 @@ describe('GettingStartedChecklist', () => {
     expect(onNavigateToSettings).toHaveBeenCalledWith('integrations');
   });
 
-  it('navigates to settings for import-holdings', async () => {
+  it('opens Update for import-holdings', async () => {
     const onNavigateToSettings = vi.fn();
     const user = userEvent.setup();
     renderChecklist({ onNavigateToSettings });
     await user.click(screen.getByTestId('action-go-import-holdings'));
-    expect(onNavigateToSettings).toHaveBeenCalledWith('data-management');
+    expect(onNavigateToSettings).toHaveBeenCalledWith('integrations');
   });
 
   it('navigates to settings for add-ai-key', async () => {
@@ -162,12 +162,12 @@ describe('GettingStartedChecklist', () => {
     expect(onNavigateToSettings).toHaveBeenCalledWith('price-providers');
   });
 
-  it('navigates to settings for add-first-asset', async () => {
+  it('opens Update for add-first-asset', async () => {
     const onNavigateToSettings = vi.fn();
     const user = userEvent.setup();
     renderChecklist({ onNavigateToSettings });
     await user.click(screen.getByTestId('action-go-add-first-asset'));
-    expect(onNavigateToSettings).toHaveBeenCalledWith('data-management');
+    expect(onNavigateToSettings).toHaveBeenCalledWith('integrations');
   });
 
   it('navigates to settings for configure-price-providers', async () => {
@@ -226,7 +226,7 @@ describe('GettingStartedChecklist', () => {
       'configure-price-providers': 'done',
     }));
     renderChecklist();
-    const bar = document.querySelector('.bg-\\[\\#00875A\\]');
+    const bar = document.querySelector('.bg-action');
     expect(bar).toBeTruthy();
   });
 

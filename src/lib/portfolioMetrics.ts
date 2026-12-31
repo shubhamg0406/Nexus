@@ -1,5 +1,6 @@
 import { Asset } from '../store/db';
 import { getFxRate } from './fx';
+import { areAmountsHidden, HIDDEN_DIGITS } from './hideAmounts';
 
 export type DisplayCurrency = 'CAD' | 'INR' | 'USD';
 
@@ -126,6 +127,7 @@ export function getAssetXirr(
 
 export function formatCurrency(value: number, currency: DisplayCurrency) {
   if (!Number.isFinite(value)) return '—';
+  if (areAmountsHidden()) return `${currency === 'INR' ? '₹' : currency === 'CAD' ? 'CA$' : '$'} ${HIDDEN_DIGITS}`;
   return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : 'en-US', {
     style: 'currency',
     currency,

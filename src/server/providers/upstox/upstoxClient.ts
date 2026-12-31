@@ -24,10 +24,6 @@ export class UpstoxApiError extends Error {
 
 export type UpstoxTokenResponse = {
   access_token: string;
-  refresh_token?: string;
-  token_type?: string;
-  scope?: string;
-  expires_in?: number;
 };
 
 export type UpstoxProfileResponse = {
@@ -70,10 +66,10 @@ export type UpstoxPosition = {
 
 type UpstoxErrorDetail = { message?: string; error_code?: string; errorCode?: string };
 
-async function request<T>(path: string, init: RequestInit): Promise<T> {
+async function request<T>(path: string, init: RequestInit, timeoutMs?: number): Promise<T> {
   let response: Response;
   try {
-    response = await fetchWithTimeout(`${UPSTOX_BASE_URL}${path}`, init);
+    response = await fetchWithTimeout(`${UPSTOX_BASE_URL}${path}`, init, timeoutMs);
   } catch {
     throw new UpstoxApiError('Upstox could not be reached. Please try again later.', 503);
   }
@@ -147,6 +143,6 @@ export class UpstoxClient {
   }
 
   async logout(accessToken: string) {
-    await request<unknown>('/logout', { ...withToken(accessToken), method: 'DELETE' });
+    await request<unknown>('/logout', { ...withToken(accessToken), method: 'DELETE' }, 5_000);
   }
 }

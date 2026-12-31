@@ -48,11 +48,11 @@ const ITEM_LABELS: Record<ChecklistItemId, { title: string; description: string 
 
 const ITEM_ACTIONS: Record<ChecklistItemId, { label: string; target: 'settings' | 'docs' | null; section?: string } | null> = {
   [CHECKLIST_ITEM_IDS.SIGN_IN]: null,
-  [CHECKLIST_ITEM_IDS.ADD_FIRST_ASSET]: { label: 'Go', target: 'settings', section: 'data-management' },
+  [CHECKLIST_ITEM_IDS.ADD_FIRST_ASSET]: { label: 'Go', target: 'settings', section: 'integrations' },
   [CHECKLIST_ITEM_IDS.CONFIGURE_ADMIN]: { label: 'Go', target: 'docs', section: undefined },
   [CHECKLIST_ITEM_IDS.CONFIGURE_PRICE_PROVIDERS]: { label: 'Go', target: 'settings', section: 'price-providers' },
   [CHECKLIST_ITEM_IDS.CONNECT_PROVIDER]: { label: 'Go', target: 'settings', section: 'integrations' },
-  [CHECKLIST_ITEM_IDS.IMPORT_HOLDINGS]: { label: 'Go', target: 'settings', section: 'data-management' },
+  [CHECKLIST_ITEM_IDS.IMPORT_HOLDINGS]: { label: 'Go', target: 'settings', section: 'integrations' },
   [CHECKLIST_ITEM_IDS.ADD_AI_KEY]: { label: 'Go', target: 'settings', section: 'price-providers' },
   [CHECKLIST_ITEM_IDS.REVIEW_DOCS]: { label: 'Open Docs', target: 'docs', section: undefined },
 };
@@ -186,16 +186,16 @@ export function GettingStartedChecklist({
       <CardHeader>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Rocket className="h-5 w-5 text-[#00875A]" />
+            <Rocket className="h-5 w-5 text-link" />
             <CardTitle>Getting Started</CardTitle>
           </div>
-          <span className="text-sm text-slate-500 dark:text-slate-400">
+          <span className="text-sm text-mute">
             {doneCount} of {CHECKLIST_ITEMS.length} complete
           </span>
         </div>
-        <div className="mt-3 h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800">
+        <div className="mt-3 h-2 w-full rounded-full bg-track">
           <div
-            className="h-2 rounded-full bg-[#00875A] transition-all duration-500"
+            className="h-2 rounded-full bg-action transition-all duration-500"
             style={{ width: `${(doneCount / CHECKLIST_ITEMS.length) * 100}%` }}
           />
         </div>
@@ -212,35 +212,35 @@ export function GettingStartedChecklist({
               data-testid={`checklist-item-${id}`}
               className={`flex items-start gap-3 rounded-xl border p-3 transition-colors ${
                 state === 'done'
-                  ? 'border-emerald-200 bg-emerald-50/50 dark:border-emerald-900/40 dark:bg-emerald-950/10'
+                  ? 'border-line bg-soft '
                   : state === 'skipped'
-                    ? 'border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-900/30'
-                    : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950'
+                    ? 'border-line bg-page '
+                    : 'border-line bg-card '
               }`}
             >
               <div className="mt-0.5 shrink-0">
                 {state === 'done' ? (
-                  <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" data-testid="icon-done" />
+                  <CheckCircle2 className="h-5 w-5 text-link" data-testid="icon-done" />
                 ) : state === 'skipped' ? (
-                  <XCircle className="h-5 w-5 text-slate-400" data-testid="icon-skipped" />
+                  <XCircle className="h-5 w-5 text-mute" data-testid="icon-skipped" />
                 ) : (
-                  <Circle className="h-5 w-5 text-slate-300 dark:text-slate-600" data-testid="icon-pending" />
+                  <Circle className="h-5 w-5 text-mute" data-testid="icon-pending" />
                 )}
               </div>
               <div className="min-w-0 flex-1">
                 <div className={`text-sm font-semibold ${
                   state === 'done'
-                    ? 'text-emerald-800 dark:text-emerald-200'
+                    ? 'text-link '
                     : state === 'skipped'
-                      ? 'text-slate-400 dark:text-slate-500'
-                      : 'text-slate-900 dark:text-white'
+                      ? 'text-mute '
+                      : 'text-ink '
                 }`}>
                   {labels.title}
                 </div>
                 <div className={`text-xs ${
                   state === 'skipped'
-                    ? 'text-slate-400 dark:text-slate-500'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? 'text-mute '
+                    : 'text-mute '
                 }`}>
                   {labels.description}
                 </div>
@@ -249,7 +249,7 @@ export function GettingStartedChecklist({
                 {state === 'pending' && action && (
                   <Button
                     size="sm"
-                    className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51] h-8 px-3 text-xs"
+                    className="rounded-full bg-action text-on-action hover:bg-action-strong h-8 px-3 text-xs"
                     onClick={() => handleGo(id)}
                     data-testid={`action-go-${id}`}
                   >
@@ -266,7 +266,7 @@ export function GettingStartedChecklist({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-8 px-2 text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+                      className="h-8 px-2 text-xs text-mute hover:text-ink"
                       onClick={() => handleSkip(id)}
                       data-testid={`action-skip-${id}`}
                     >
@@ -276,7 +276,7 @@ export function GettingStartedChecklist({
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-8 px-2 text-xs text-slate-500 hover:text-emerald-700 dark:text-slate-400 dark:hover:text-emerald-200"
+                        className="h-8 px-2 text-xs text-mute hover:text-link"
                         onClick={() => handleDone(id)}
                         data-testid={`action-done-${id}`}
                       >
@@ -289,7 +289,7 @@ export function GettingStartedChecklist({
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-8 px-2 text-xs text-slate-500 dark:text-slate-400"
+                    className="h-8 px-2 text-xs text-mute"
                     onClick={() => handleDone(id)}
                     data-testid={`action-undo-skip-${id}`}
                   >
@@ -305,7 +305,7 @@ export function GettingStartedChecklist({
             <Button
               variant="ghost"
               size="sm"
-              className="text-xs text-slate-500 dark:text-slate-400"
+              className="text-xs text-mute"
               onClick={handleReset}
               data-testid="action-reset"
             >

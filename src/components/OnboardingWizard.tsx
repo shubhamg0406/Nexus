@@ -328,10 +328,10 @@ export function OnboardingWizard({ onComplete, onLogout }: OnboardingWizardProps
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8F9FA] dark:bg-slate-900">
+      <div className="flex min-h-screen items-center justify-center bg-page">
         <div className="text-center">
-          <Loader2 className="mx-auto h-8 w-8 animate-spin text-[#00875A]" />
-          <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">Loading your setup...</p>
+          <Loader2 className="mx-auto h-8 w-8 animate-spin text-link" />
+          <p className="mt-4 text-sm text-mute">Loading your setup...</p>
         </div>
       </div>
     );
@@ -339,7 +339,7 @@ export function OnboardingWizard({ onComplete, onLogout }: OnboardingWizardProps
 
   if (serverError && !form.primaryCountry && currentStep === 0) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8F9FA] dark:bg-slate-900 px-4">
+      <div className="flex min-h-screen items-center justify-center bg-page px-4">
         <Card className="w-full max-w-md">
           <CardHeader>
             <CardTitle>Unable to load setup</CardTitle>
@@ -356,17 +356,17 @@ export function OnboardingWizard({ onComplete, onLogout }: OnboardingWizardProps
   }
 
   return (
-    <div className="min-h-screen bg-[#F8F9FA] dark:bg-slate-900">
-      <header className="bg-white dark:bg-slate-950 border-b border-slate-100 dark:border-slate-800 sticky top-0 z-10">
+    <div className="min-h-screen bg-page">
+      <header className="bg-card border-b border-line sticky top-0 z-10">
         <div className="container mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-[#00875A] rounded-lg flex items-center justify-center">
-              <Wallet className="h-4 w-4 text-white" />
+            <div className="w-8 h-8 bg-action rounded-lg flex items-center justify-center">
+              <Wallet className="h-4 w-4 text-on-action" />
             </div>
-            <span className="font-bold text-sm text-slate-900 dark:text-white">Nexus Portfolio Setup</span>
+            <span className="font-bold text-sm text-ink">Nexus Portfolio Setup</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-400">{currentStep + 1} of {totalSteps}</span>
+            <span className="text-xs text-mute">{currentStep + 1} of {totalSteps}</span>
             {onLogout && (
               <Button variant="ghost" size="icon" onClick={onLogout} className="h-8 w-8" title="Sign out">
                 <LogOut className="h-4 w-4" />
@@ -374,8 +374,8 @@ export function OnboardingWizard({ onComplete, onLogout }: OnboardingWizardProps
             )}
           </div>
         </div>
-        <div className="h-1 bg-slate-100 dark:bg-slate-800">
-          <div className="h-1 bg-[#00875A] transition-all duration-500" style={{ width: `${progressPercent}%` }} />
+        <div className="h-1 bg-track">
+          <div className="h-1 bg-action transition-all duration-500" style={{ width: `${progressPercent}%` }} />
         </div>
       </header>
 
@@ -386,15 +386,15 @@ export function OnboardingWizard({ onComplete, onLogout }: OnboardingWizardProps
               <React.Fragment key={step.id}>
                 <div className={`flex items-center justify-center w-8 h-8 rounded-full text-xs font-medium transition-colors shrink-0 ${
                   i < currentStep
-                    ? 'bg-[#00875A] text-white'
+                    ? 'bg-action text-on-action'
                     : i === currentStep
-                    ? 'bg-[#00875A]/10 text-[#00875A] border-2 border-[#00875A]'
-                    : 'bg-slate-100 text-slate-400 dark:bg-slate-800'
+                    ? 'bg-soft text-link border-2 border-action'
+                    : 'bg-track text-mute '
                 }`}>
                   {i < currentStep ? <Check className="h-4 w-4" /> : i + 1}
                 </div>
                 {i < totalSteps - 1 && (
-                  <div className={`h-0.5 flex-1 ${i < currentStep ? 'bg-[#00875A]' : 'bg-slate-200 dark:bg-slate-700'}`} />
+                  <div className={`h-0.5 flex-1 ${i < currentStep ? 'bg-action' : 'bg-track '}`} />
                 )}
               </React.Fragment>
             ))}
@@ -410,14 +410,14 @@ export function OnboardingWizard({ onComplete, onLogout }: OnboardingWizardProps
             {currentStep === 0 && (
               <div className="space-y-8">
                 {renderPrimaryCountryStep(form, dispatch)}
-                <div className="border-t border-slate-200 pt-6 dark:border-slate-800">{renderSecondaryCountryStep(form, dispatch, allCountries)}</div>
+                <div className="border-t border-line pt-6">{renderSecondaryCountryStep(form, dispatch, allCountries)}</div>
               </div>
             )}
             {currentStep === 1 && renderMembersStep(form, dispatch, memberErrors)}
             {currentStep === 2 && renderReviewStep(form)}
 
             {serverError && (
-              <p className="text-sm text-red-500 dark:text-red-400 bg-red-50 dark:bg-red-950 rounded-lg p-3">
+              <p className="text-sm text-loss bg-loss-soft rounded-lg p-3">
                 {serverError}
               </p>
             )}
@@ -433,7 +433,7 @@ export function OnboardingWizard({ onComplete, onLogout }: OnboardingWizardProps
               </Button>
             )}
             {currentStep === 1 && (
-              <Button variant="ghost" size="sm" onClick={handleNext} className="text-slate-500">
+              <Button variant="ghost" size="sm" onClick={handleNext} className="text-mute">
                 Skip
               </Button>
             )}
@@ -444,7 +444,7 @@ export function OnboardingWizard({ onComplete, onLogout }: OnboardingWizardProps
               size="sm"
               onClick={handleSave}
               disabled={saving}
-              className="text-slate-500"
+              className="text-mute"
             >
               {saving ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Save className="h-3 w-3 mr-1" />}
               Save
@@ -458,7 +458,7 @@ export function OnboardingWizard({ onComplete, onLogout }: OnboardingWizardProps
               <Button
                 onClick={handleFinish}
                 disabled={completing}
-                className="bg-[#00875A] hover:bg-emerald-700 text-white"
+                className="bg-action hover:bg-action-strong text-on-action"
               >
                 {completing ? (
                   <Loader2 className="h-4 w-4 animate-spin mr-1" />
@@ -486,7 +486,7 @@ function renderPrimaryCountryStep(
   return (
     <div className="space-y-6">
       <div>
-        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+        <label className="block text-sm font-medium text-ink mb-2">
           Primary reporting country
         </label>
         <Select
@@ -502,14 +502,14 @@ function renderPrimaryCountryStep(
       </div>
 
       {form.primaryCountry && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950 p-4">
+        <div className="rounded-lg border border-line bg-soft p-4">
           <div className="flex items-center gap-3">
-            <Globe className="h-5 w-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <Globe className="h-5 w-5 text-link shrink-0" />
             <div>
-              <p className="text-sm font-medium text-emerald-800 dark:text-emerald-200">
+              <p className="text-sm font-medium text-link">
                 {COUNTRY_LABELS[form.primaryCountry as OnboardingCountry]}
               </p>
-              <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-0.5">
+              <p className="text-xs text-link mt-0.5">
                 Currency auto-set: {CURRENCY_LABELS[form.primaryCurrency as keyof typeof CURRENCY_LABELS] || form.primaryCurrency}
               </p>
             </div>
@@ -517,8 +517,8 @@ function renderPrimaryCountryStep(
         </div>
       )}
 
-      <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-4 bg-slate-50 dark:bg-slate-800/50">
-        <p className="text-sm text-slate-600 dark:text-slate-400">
+      <div className="rounded-lg border border-line p-4 bg-page">
+        <p className="text-sm text-mute">
           Nexus will use this currency for household totals. Every holding still keeps its native currency.
         </p>
       </div>
@@ -534,7 +534,7 @@ function renderSecondaryCountryStep(
   return (
     <div className="space-y-6">
       <div>
-        <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+        <label className="block text-sm font-medium text-ink mb-2">
           Do you hold accounts in another country? (optional)
         </label>
         <Select
@@ -547,20 +547,20 @@ function renderSecondaryCountryStep(
             <option key={c} value={c}>{COUNTRY_LABELS[c as OnboardingCountry]}</option>
           ))}
         </Select>
-        <p className="mt-1 text-xs text-slate-400">
+        <p className="mt-1 text-xs text-mute">
           Secondary country cannot be the same as your primary country.
         </p>
       </div>
 
       {form.secondaryCountry && (
-        <div className="rounded-lg border border-sky-200 bg-sky-50 dark:border-sky-800 dark:bg-sky-950 p-4">
+        <div className="rounded-lg border border-line bg-soft p-4">
           <div className="flex items-center gap-3">
-            <Globe className="h-5 w-5 text-sky-600 dark:text-sky-400 shrink-0" />
+            <Globe className="h-5 w-5 text-link shrink-0" />
             <div>
-              <p className="text-sm font-medium text-sky-800 dark:text-sky-200">
+              <p className="text-sm font-medium text-link">
                 {COUNTRY_LABELS[form.secondaryCountry as OnboardingCountry]}
               </p>
-              <p className="text-xs text-sky-600 dark:text-sky-400 mt-0.5">
+              <p className="text-xs text-link mt-0.5">
                 Currency auto-set: {CURRENCY_LABELS[form.secondaryCurrency as keyof typeof CURRENCY_LABELS] || form.secondaryCurrency}
               </p>
             </div>
@@ -568,8 +568,8 @@ function renderSecondaryCountryStep(
         </div>
       )}
 
-      <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-4 bg-slate-50 dark:bg-slate-800/50">
-        <p className="text-sm text-slate-600 dark:text-slate-400">
+      <div className="rounded-lg border border-line p-4 bg-page">
+        <p className="text-sm text-mute">
           This helps Nexus recognize account jurisdictions during import. It does not change the reporting currency.
         </p>
       </div>
@@ -592,7 +592,7 @@ function renderAssetClassesStep(
     <div className="space-y-6">
       {Object.entries(grouped).map(([country, classes]) => (
         <div key={country}>
-          <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-3 flex items-center gap-2">
+          <h4 className="text-sm font-semibold text-ink mb-3 flex items-center gap-2">
             <Globe className="h-4 w-4" />
             {COUNTRY_LABELS[country as OnboardingCountry]}
           </h4>
@@ -602,19 +602,19 @@ function renderAssetClassesStep(
                 key={ac.id}
                 className={`flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-colors ${
                   form.selectedAssetClasses.includes(ac.id)
-                    ? 'border-[#00875A] bg-[#00875A]/5'
-                    : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                    ? 'border-action bg-soft'
+                    : 'border-line hover:border-field '
                 }`}
               >
                 <input
                   type="checkbox"
                   checked={form.selectedAssetClasses.includes(ac.id)}
                   onChange={() => dispatch({ type: 'TOGGLE_ASSET_CLASS', value: ac.id })}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#00875A] focus:ring-[#00875A]"
+                  className="mt-0.5 h-4 w-4 rounded border-field text-link focus:ring-action"
                 />
                 <div>
-                  <p className="text-sm font-medium text-slate-900 dark:text-white">{ac.name}</p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">{ac.description}</p>
+                  <p className="text-sm font-medium text-ink">{ac.name}</p>
+                  <p className="text-xs text-mute">{ac.description}</p>
                 </div>
               </label>
             ))}
@@ -623,7 +623,7 @@ function renderAssetClassesStep(
       ))}
 
       {assetClasses.length === 0 && (
-        <p className="text-sm text-slate-500 text-center py-8">
+        <p className="text-sm text-mute text-center py-8">
           Select at least one country to see available asset classes.
         </p>
       )}
@@ -638,12 +638,12 @@ function renderProvidersStep(
 ) {
   return (
     <div className="space-y-6">
-      <p className="text-sm text-slate-600 dark:text-slate-400">
+      <p className="text-sm text-mute">
         Based on your selections, we recommend these pricing providers. Enable the ones you want to use.
       </p>
 
       {providers.length === 0 && (
-        <p className="text-sm text-slate-500 text-center py-8 bg-slate-50 dark:bg-slate-800/50 rounded-lg">
+        <p className="text-sm text-mute text-center py-8 bg-page rounded-lg">
           No specific provider recommendations for your current selections. You can configure providers later in Settings.
         </p>
       )}
@@ -652,33 +652,33 @@ function renderProvidersStep(
         const selected = form.providerSelections.find((p) => p.providerId === provider.id);
         return (
           <div key={provider.id} className={`rounded-lg border p-4 transition-colors ${
-            selected ? 'border-[#00875A] bg-[#00875A]/5' : 'border-slate-200 dark:border-slate-700'
+            selected ? 'border-action bg-soft' : 'border-line '
           }`}>
             <label className="flex items-start gap-3 cursor-pointer">
               <input
                 type="checkbox"
                 checked={!!selected}
                 onChange={() => dispatch({ type: 'TOGGLE_PROVIDER', value: provider.id })}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#00875A] focus:ring-[#00875A]"
+                className="mt-0.5 h-4 w-4 rounded border-field text-link focus:ring-action"
               />
               <div className="flex-1">
                 <div className="flex items-center gap-2">
-                  <p className="text-sm font-medium text-slate-900 dark:text-white">{provider.name}</p>
+                  <p className="text-sm font-medium text-ink">{provider.name}</p>
                   {provider.isRecommended && (
-                    <span className="text-[10px] font-medium text-emerald-600 bg-emerald-50 dark:bg-emerald-950 dark:text-emerald-400 px-1.5 py-0.5 rounded">
+                    <span className="text-[10px] font-medium text-link bg-soft px-1.5 py-0.5 rounded">
                       Recommended
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{provider.description}</p>
+                <p className="text-xs text-mute mt-1">{provider.description}</p>
               </div>
             </label>
           </div>
         );
       })}
 
-      <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-4 bg-slate-50 dark:bg-slate-800/50">
-        <p className="text-sm text-slate-600 dark:text-slate-400">
+      <div className="rounded-lg border border-line p-4 bg-page">
+        <p className="text-sm text-mute">
           You can always configure or change pricing providers later in Settings.
         </p>
       </div>
@@ -693,12 +693,12 @@ function renderIntegrationsStep(
 ) {
   return (
     <div className="space-y-6">
-      <p className="text-sm text-slate-600 dark:text-slate-400">
+      <p className="text-sm text-mute">
         Based on your selections, these integrations are available. Enable the ones you want to set up.
       </p>
 
       {integrations.length === 0 && (
-        <p className="text-sm text-slate-500 text-center py-8 bg-slate-50 dark:bg-slate-800/50 rounded-lg">
+        <p className="text-sm text-mute text-center py-8 bg-page rounded-lg">
           No specific integrations for your current selections. You can configure integrations later.
         </p>
       )}
@@ -707,32 +707,32 @@ function renderIntegrationsStep(
         const selected = form.integrationSelections.find((i) => i.integrationId === integration.id);
         return (
           <div key={integration.id} className={`rounded-lg border p-4 transition-colors ${
-            selected ? 'border-[#00875A] bg-[#00875A]/5' : 'border-slate-200 dark:border-slate-700'
+            selected ? 'border-action bg-soft' : 'border-line '
           }`}>
             <label className="flex items-start gap-3 cursor-pointer">
               <input
                 type="checkbox"
                 checked={!!selected}
                 onChange={() => dispatch({ type: 'TOGGLE_INTEGRATION', value: integration.id })}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#00875A] focus:ring-[#00875A]"
+                className="mt-0.5 h-4 w-4 rounded border-field text-link focus:ring-action"
               />
               <div className="flex-1">
                 <div className="flex items-center gap-2">
-                  <p className="text-sm font-medium text-slate-900 dark:text-white">{integration.name}</p>
-                  <span className="text-[10px] font-medium text-slate-500 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
+                  <p className="text-sm font-medium text-ink">{integration.name}</p>
+                  <span className="text-[10px] font-medium text-mute bg-track px-1.5 py-0.5 rounded">
                     {integration.providerType}
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{integration.description}</p>
+                <p className="text-xs text-mute mt-1">{integration.description}</p>
               </div>
             </label>
           </div>
         );
       })}
 
-      <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-4 bg-slate-50 dark:bg-slate-800/50">
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          Integrations can be configured later in Settings &gt; Integrations.
+      <div className="rounded-lg border border-line p-4 bg-page">
+        <p className="text-sm text-mute">
+          You can connect these later in Update.
         </p>
       </div>
     </div>
@@ -746,7 +746,7 @@ function renderMembersStep(
 ) {
   return (
     <div className="space-y-6">
-      <p className="text-sm text-slate-600 dark:text-slate-400">
+      <p className="text-sm text-mute">
         Add family members to share this portfolio. They will be able to view and manage assets based on their role.
       </p>
 
@@ -758,10 +758,10 @@ function renderMembersStep(
               onChange={(e) => dispatch({ type: 'SET_MEMBER_EMAIL', index, email: e.target.value })}
               placeholder="member@example.com"
               aria-label={`Member ${index + 1} email`}
-              className={memberErrors[index] ? 'border-red-400' : ''}
+              className={memberErrors[index] ? 'border-loss' : ''}
             />
             {memberErrors[index] && (
-              <p className="text-xs text-red-500">{memberErrors[index]}</p>
+              <p className="text-xs text-loss">{memberErrors[index]}</p>
             )}
           </div>
           <Select
@@ -777,7 +777,7 @@ function renderMembersStep(
             variant="ghost"
             size="icon"
             onClick={() => dispatch({ type: 'REMOVE_MEMBER', index })}
-            className="h-10 w-10 shrink-0 text-slate-400 hover:text-red-500"
+            className="h-10 w-10 shrink-0 text-mute hover:text-loss"
             aria-label={`Remove member ${index + 1}`}
           >
             <X className="h-4 w-4" />
@@ -790,13 +790,13 @@ function renderMembersStep(
         Add Member
       </Button>
 
-      <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-4 bg-slate-50 dark:bg-slate-800/50 space-y-2">
-        <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Roles</p>
+      <div className="rounded-lg border border-line p-4 bg-page space-y-2">
+        <p className="text-sm font-medium text-ink">Roles</p>
         <div className="space-y-1">
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-mute">
             <strong>Owner:</strong> Full access to manage assets, settings, and members.
           </p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-mute">
             <strong>Partner:</strong> Can view and manage assets but cannot modify settings or members.
           </p>
         </div>
@@ -808,32 +808,32 @@ function renderMembersStep(
 function renderReviewStep(form: WizardFormState) {
   return (
     <div className="space-y-6">
-      <div className="rounded-lg border border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950 p-4">
+      <div className="rounded-lg border border-line bg-soft p-4">
         <div className="flex items-center gap-2">
-          <ClipboardCheck className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-          <p className="text-sm font-medium text-emerald-800 dark:text-emerald-200">
+          <ClipboardCheck className="h-5 w-5 text-link" />
+          <p className="text-sm font-medium text-link">
             Review your selections before finishing setup
           </p>
         </div>
       </div>
 
       <div className="space-y-4">
-        <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-4">
-          <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Countries & Currencies</h4>
-          <div className="space-y-1 text-sm text-slate-600 dark:text-slate-400">
+        <div className="rounded-lg border border-line p-4">
+          <h4 className="text-sm font-semibold text-ink mb-2">Countries & Currencies</h4>
+          <div className="space-y-1 text-sm text-mute">
             <p>Primary: {form.primaryCountry ? `${COUNTRY_LABELS[form.primaryCountry as OnboardingCountry]} (${form.primaryCurrency})` : 'Not set'}</p>
             <p>Secondary: {form.secondaryCountry ? `${COUNTRY_LABELS[form.secondaryCountry as OnboardingCountry]} (${form.secondaryCurrency})` : 'None'}</p>
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200 dark:border-slate-700 p-4">
-          <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">Family Members ({form.members.length})</h4>
+        <div className="rounded-lg border border-line p-4">
+          <h4 className="text-sm font-semibold text-ink mb-2">Family Members ({form.members.length})</h4>
           {form.members.length === 0 ? (
-            <p className="text-sm text-slate-500">No members added</p>
+            <p className="text-sm text-mute">No members added</p>
           ) : (
             <div className="space-y-1">
               {form.members.map((m, i) => (
-                <p key={i} className="text-sm text-slate-600 dark:text-slate-400">
+                <p key={i} className="text-sm text-mute">
                   {m.email} — {m.role}
                 </p>
               ))}
@@ -842,13 +842,13 @@ function renderReviewStep(form: WizardFormState) {
         </div>
       </div>
 
-      <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/50">
-        <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-200">Next: bring in your holdings</h4>
-        <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">After setup, choose Add data to import a statement, connect a supported service, or enter a holding manually. Nexus will classify holdings and detect accounts for your review.</p>
+      <div className="rounded-lg border border-line bg-page p-4">
+        <h4 className="text-sm font-semibold text-ink">Next: bring in your holdings</h4>
+        <p className="mt-1 text-sm text-mute">After setup, choose Add data to import a statement, connect a supported service, or enter a holding manually. Nexus will classify holdings and detect accounts for your review.</p>
       </div>
 
-      <div className="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950 p-4">
-        <p className="text-sm text-amber-800 dark:text-amber-200">
+      <div className="rounded-lg border border-warn/30 bg-warn-soft p-4">
+        <p className="text-sm text-warn">
           You can change all of these settings later from the Settings page.
         </p>
       </div>

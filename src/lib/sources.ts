@@ -1,7 +1,7 @@
 import type { Asset } from '../store/db';
 import type { PortfolioDocument } from '../store/portfolioHelpers';
 import type { PersonProfile } from './householdFinance';
-import { applyUpdate, describePlan, netBought, trimUndo, undoUpdate } from './holdingsUpdate';
+import { applyUpdate, describePlan, isSame, netBought, trimUndo, undoUpdate } from './holdingsUpdate';
 import type { HoldingChange, UpdateUndo } from './holdingsUpdate';
 import { getPlatform } from './platforms';
 import type { Platform, SourceMethod } from './platforms';
@@ -42,6 +42,8 @@ export interface RestorePoint { at: number; summary: string; undo: HoldingsUndo 
 
 /** The whole portfolio in one spreadsheet. It is not a platform, so it has a place of its own on the page. */
 export const SPREADSHEET_ID = 'my-spreadsheet';
+/** A copy that was brought back. Not a platform either. */
+export const BACKUP_ID = 'nexus-backup';
 export const RESTORE_DAYS = 30;
 
 export interface SourceRow {
@@ -65,24 +67,39 @@ export interface Person {
   name: string;
   aliases: string[];
   memberEmail?: string;
+  hasHoldings: boolean;
 }
 
-/** Labels the household linked to the same member are one person; everyone else stands alone. */
-export function listPeople(assets: Asset[], profiles: PersonProfile[], members: Array<{ email: string }>): Person[] {
+/**
+ * Labels the household linked to the same member are one person; everyone else stands alone.
+ * `names` are the names members sign in with. One links a label that is the same, or is its first name, unless that fits several.
+ */
+export function listPeople(assets: Asset[], profiles: PersonProfile[], members: Array<{ email: string }>, names: Array<{ email: string; name: string }> = []): Person[] {
   const labels = new Map<string, { label: string; count: number }>();
   for (const label of [...assets.filter((asset) => !asset.sourceManaged).map((asset) => asset.owner), ...members.map((member) => member.email)]) {
     if (!label.trim()) continue;
     const entry = labels.get(plain(label)) ?? { label: label.trim(), count: 0 };
     labels.set(plain(label), { ...entry, count: entry.count + 1 });
   }
+  const linked = new Set(profiles.flatMap((profile) => profile.linkedMemberEmail?.toLowerCase() ?? []));
+  const isNameOf = (key: string, name: string) => key === plain(name) || key === plain(name).split(/\s+/)[0];
+  const emailByName = (key: string) => {
+    const emails = new Set(names.filter(({ email, name }) => name.trim() && isNameOf(key, name) && members.some((member) => plain(member.email) === plain(email))).map(({ email }) => plain(email)));
+    const [email] = emails;
+    if (emails.size !== 1 || linked.has(email)) return undefined;
+    const own = names.filter((entry) => plain(entry.email) === email && entry.name.trim());
+    return [...labels.keys()].some((other) => other !== key && !other.includes('@') && own.some(({ name }) => isNameOf(other, name))) ? undefined : email;
+  };
   const people = new Map<string, Person & { count: number }>();
   for (const [key, { label, count }] of labels) {
     const profile = profiles.find((candidate) => plain(candidate.sourceOwnerLabel) === key);
-    const memberEmail = profile?.linkedMemberEmail?.toLowerCase() ?? members.find((member) => plain(member.email) === key)?.email.toLowerCase();
+    const memberEmail = profile?.linkedMemberEmail?.toLowerCase() ?? members.find((member) => plain(member.email) === key)?.email.toLowerCase() ?? emailByName(key);
     const name = profile?.displayName && plain(profile.displayName) !== key ? profile.displayName : label;
     const person = people.get(memberEmail ?? key);
-    if (!person) people.set(memberEmail ?? key, { label, name, aliases: [label], memberEmail, count });
+    const hasHoldings = assets.some((asset) => !asset.sourceManaged && plain(asset.owner) === key);
+    if (!person) people.set(memberEmail ?? key, { label, name, aliases: [label], memberEmail, hasHoldings, count });
     else {
+      person.hasHoldings ||= hasHoldings;
       person.aliases.push(label);
       // A name reads better than an address.
       if (person.name.includes('@') && !name.includes('@')) person.name = name;
@@ -98,6 +115,16 @@ const DAY = 86_400_000;
 /** Told this long before access ends. */
 const ACCESS_WARNING_DAYS = 14;
 const MAX_UPDATES = 300;
+/** After this many days without an update, quantities and balances count as old. A platform with slower statements gets its own, longer time. */
+const DAYS_UNTIL_OLD: Record<SourceMethod, number> = { direct: 7, file: 35, hand: 90 };
+export const daysUntilOld = (method: SourceMethod, platform: Platform) => (method === 'direct' ? DAYS_UNTIL_OLD.direct : Math.max(DAYS_UNTIL_OLD[method], platform.everyDays));
+
+const SLOW_CLASSES = ['real estate', 'property'];
+/** For a value somebody types in. Gold does not change by itself; a home is looked at once a year. */
+export function daysUntilTypedIsOld(asset: Asset) {
+  const name = asset.assetClass.trim().toLowerCase();
+  return name === 'gold' ? Infinity : SLOW_CLASSES.includes(name) ? 365 : DAYS_UNTIL_OLD.hand;
+}
 
 const plain = (text: string) => text.trim().toLowerCase();
 export const sourceKey = (platformId: string, owner: string) => `${platformId}|${plain(owner)}`;
@@ -153,9 +180,14 @@ export function listSources({ assets, records, live = [], people = [], now = Dat
     if (daysLeft !== null && daysLeft <= ACCESS_WARNING_DAYS) {
       return { ...base, state: 'due', headline: daysLeft < 0 ? 'Access has ended' : daysLeft === 0 ? 'Access ends today' : `Access ends in ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`, sortBy: daysLeft - 1000 };
     }
-    if (!updatedAt && !record?.remindAt) return { ...base, state: 'new', headline: row.holdings.length === 1 ? '1 holding' : `${row.holdings.length} holdings`, sortBy: -row.holdings.length };
-    const dueAt = record?.remindAt ?? updatedAt! + platform.everyDays * DAY;
-    const isDue = startOfDay(now) >= startOfDay(dueAt);
+    if (!updatedAt && !record?.remindAt && !row.live?.needsSignIn) {
+      // Never updated from here, but the values somebody typed in have dates.
+      const oldest = Math.min(...row.holdings.filter((asset) => !asset.autoUpdate && asset.lastUpdated && now - asset.lastUpdated > daysUntilTypedIsOld(asset) * DAY).map((asset) => asset.lastUpdated!));
+      if (Number.isFinite(oldest)) return { ...base, state: 'due', headline: `Last updated ${daysBetween(oldest, now)} days ago`, sortBy: oldest - now };
+    }
+    if (!updatedAt && !record?.remindAt && !row.live?.needsSignIn) return { ...base, state: 'new', headline: row.holdings.length === 1 ? '1 holding' : `${row.holdings.length} holdings`, sortBy: -row.holdings.length };
+    const dueAt = record?.remindAt ?? (updatedAt ? updatedAt + daysUntilOld(method, platform) * DAY : now);
+    const isDue = Boolean(row.live?.needsSignIn) || startOfDay(now) >= startOfDay(dueAt);
     const headline = !updatedAt ? 'Not updated yet' : isDue ? `Last updated ${daysBetween(updatedAt, now) === 0 ? 'today' : `${daysBetween(updatedAt, now)} ${daysBetween(updatedAt, now) === 1 ? 'day' : 'days'} ago`}` : describeDay(updatedAt, now);
     return { ...base, state: isDue ? 'due' : 'fine', headline, sortBy: isDue ? dueAt - now : -(updatedAt ?? 0) };
   }).sort((left, right) => left.sortBy - right.sortBy || left.platform.name.localeCompare(right.platform.name) || left.owner.localeCompare(right.owner));
@@ -188,11 +220,17 @@ export class UndoTooLargeError extends Error {
   }
 }
 
+/** What a backup can change besides holdings. */
+export type RestoredSettings = Partial<Pick<PortfolioDocument, 'assetClasses' | 'householdFinance' | 'baseCurrency' | 'primaryCurrency' | 'secondaryCurrency'>>;
+
 export interface HoldingsUndo {
   holdings: UpdateUndo;
   updateId: string;
   previousSource: SourceRecord | null;
   source: SourceRecord;
+  /** Only for a backup. */
+  settings?: { before: RestoredSettings; after: RestoredSettings };
+  addedDays?: string[];
 }
 
 /** Applies an update and notes when it happened, as one change to the saved portfolio. */
@@ -262,6 +300,9 @@ export function hasNewerUpdate(points: RestorePoint[] = [], undo: HoldingsUndo) 
 export function undoHoldingsUpdate(portfolio: PortfolioDocument, undo: HoldingsUndo): { portfolio: PortfolioDocument; kept: number } {
   if (hasNewerUpdate(portfolio.restorePoints, undo)) throw new Error('A newer update changed the same holdings. Undo that one first, under Recent updates.');
   const { assets, kept } = undoUpdate(portfolio.assets, undo.holdings);
+  // A setting that was changed again since stays.
+  const settings = Object.keys(undo.settings?.after ?? {}) as Array<keyof RestoredSettings>;
+  const unchanged = settings.filter((name) => isSame(portfolio[name], undo.settings!.after[name]));
   const key = sourceKey(undo.source.platformId, undo.source.owner);
   const others = (portfolio.sources ?? []).filter((record) => sourceKey(record.platformId, record.owner) !== key);
   // A later update of the same source keeps its own date.
@@ -269,11 +310,13 @@ export function undoHoldingsUpdate(portfolio: PortfolioDocument, undo: HoldingsU
   return {
     portfolio: {
       ...portfolio,
+      ...Object.fromEntries(unchanged.map((name) => [name, undo.settings!.before[name]])),
+      ...(undo.addedDays ? { dailyTotals: (portfolio.dailyTotals ?? []).filter(({ day }) => !undo.addedDays!.includes(day)) } : {}),
       assets,
       sources: !isLatest ? portfolio.sources ?? [] : undo.previousSource ? [...others, undo.previousSource] : others,
       holdingsUpdates: (portfolio.holdingsUpdates ?? []).filter((record) => record.id !== undo.updateId),
       ...(portfolio.restorePoints ? { restorePoints: portfolio.restorePoints.filter((point) => point.undo.updateId !== undo.updateId) } : {}),
     },
-    kept,
+    kept: kept + settings.length - unchanged.length,
   };
 }

@@ -4,12 +4,12 @@ import type { Asset, AssetClassDef } from '../store/db';
 import type { PortfolioBaseCurrency, PortfolioCurrency, PortfolioDocument, PortfolioMember, PortfolioSummary } from '../store/portfolioHelpers';
 import type { PriceProviderSettings } from '../lib/api';
 import { PortfolioContext, type ImportProgress, type PortfolioContextType } from '../store/PortfolioContext';
-import type { UserBrokerConnections, UserProviderOverrides } from '../store/userPreferences';
+import type { UserProviderOverrides } from '../store/userPreferences';
 import { SplitwiseContext, type SplitwiseContextType } from '../store/SplitwiseContext';
 import { ConnectedAccountsContext, type ConnectedAccountsContextType } from '../store/ConnectedAccountsContext';
 import { AuthContext } from '../store/AuthContext';
 import { DEFAULT_PRICE_PROVIDER_SETTINGS } from '../lib/api';
-import { DEFAULT_BROKER_CONNECTIONS, DEFAULT_USER_PROVIDER_OVERRIDES } from '../store/userPreferences';
+import { DEFAULT_USER_PROVIDER_OVERRIDES } from '../store/userPreferences';
 import {
   addContributionEvent as appendContributionEvent,
   buildHouseholdFinanceBaseline,
@@ -17,6 +17,9 @@ import {
   upsertRoomRecord as upsertFinanceRoomRecord,
 } from './householdFinance';
 import { copyForTest, TEST_PORTFOLIO_ID, TEST_SUMMARY } from '../store/testPortfolio';
+import { getScene } from './mockScenes';
+import { SampleModeProvider } from './samplePortfolio';
+import { restoreBackup } from './backup';
 import { applyHoldingsUpdate, saveSource, undoHoldingsUpdate } from './sources';
 
 const MOCK_USER = {
@@ -102,18 +105,23 @@ const EMPTY_PROGRESS: ImportProgress = { visible: false, current: 0, total: 0, m
 /** Units per US dollar, the same shape the live rate sources return. */
 const MOCK_RATES: Record<string, number> = { USD: 1, CAD: 1.37, INR: 84 };
 const noop = async () => {};
+const MOCK_SPLITWISE: SplitwiseContextType['summary'] = {
+  connected: true, profile: { firstName: 'Demo' }, lastSyncAt: Date.now(),
+  balances: { net: [{ currency: 'CAD', amount: 64.2 }, { currency: 'USD', amount: -18 }], owed: [{ currency: 'CAD', amount: 64.2 }], owes: [{ currency: 'USD', amount: 18 }] },
+  groups: [{ id: 1, name: 'Example cabin weekend', memberCount: 4, balances: [{ currency: 'CAD', amount: 64.2 }] }],
+  recentExpenses: [{ id: 1, description: 'Example groceries', cost: '85.60', currencyCode: 'CAD', date: new Date().toISOString(), groupName: 'Example cabin weekend', createdBy: 'Demo' }],
+};
 
 export function MockApp() {
   const [user, setUser] = useState<User | null>(MOCK_USER);
   const [sheetConnected, setSheetConnected] = useState(false);
-  const [mainPortfolio, setMainPortfolio] = useState<PortfolioDocument>(MOCK_PORTFOLIO_DOC);
+  const [mainPortfolio, setMainPortfolio] = useState<PortfolioDocument>(() => ({ ...MOCK_PORTFOLIO_DOC, ...getScene() }));
   const [testPortfolio, setTestPortfolio] = useState<PortfolioDocument | null>(null);
   const [activePortfolioId, setActivePortfolioIdState] = useState<string | null>(MOCK_PORTFOLIO_ID);
   const isTestPortfolio = activePortfolioId === TEST_PORTFOLIO_ID && testPortfolio !== null;
   const portfolio = isTestPortfolio ? testPortfolio : mainPortfolio;
   const setPortfolio = (isTestPortfolio ? setTestPortfolio : setMainPortfolio) as React.Dispatch<React.SetStateAction<PortfolioDocument>>;
   const [userProviderOverrides, setUserProviderOverrides] = useState<UserProviderOverrides>(DEFAULT_USER_PROVIDER_OVERRIDES);
-  const [userBrokerConnections, setUserBrokerConnections] = useState<UserBrokerConnections>(DEFAULT_BROKER_CONNECTIONS);
 
   const currentUserRole = useMemo(() => {
     if (!user?.email) return null;
@@ -131,15 +139,16 @@ export function MockApp() {
     logout: async () => { setUser(null); },
   }), [user]);
 
+  const [isSplitwiseOn, setIsSplitwiseOn] = useState(false);
   const splitwiseValue = useMemo<SplitwiseContextType>(() => ({
-    status: 'disconnected' as const,
-    summary: null,
+    status: isSplitwiseOn ? 'connected' as const : 'disconnected' as const,
+    summary: isSplitwiseOn ? MOCK_SPLITWISE : null,
     loading: false,
     error: null,
     refresh: noop,
-    connect: () => {},
-    disconnect: noop,
-  }), []);
+    connect: () => setIsSplitwiseOn(true),
+    disconnect: async () => setIsSplitwiseOn(false),
+  }), [isSplitwiseOn]);
 
   const connectedAccountsValue = useMemo<ConnectedAccountsContextType>(() => ({
     upstox: null,
@@ -147,7 +156,6 @@ export function MockApp() {
     loading: false,
     error: null,
     connectUpstox: () => {},
-    refreshUpstox: noop,
     disconnectUpstox: noop,
     reload: noop,
     saveUpstoxOverride: noop,
@@ -201,7 +209,7 @@ export function MockApp() {
       });
     },
     sharedIntegrationMembers: [],
-    membersWaitingToJoin: isTestPortfolio ? [] : ['partner@nexus.local'],
+    membersWaitingToJoin: isTestPortfolio || getScene() ? [] : ['partner@nexus.local'],
     refreshSharedIntegrations: noop,
     disconnectMemberIntegration: async () => {},
     refreshMemberIntegration: async () => {},
@@ -218,8 +226,6 @@ export function MockApp() {
     updatePriceProviderSettings: async () => {},
     userProviderOverrides,
     updateUserProviderOverrides: async (s) => { setUserProviderOverrides(s); },
-    userBrokerConnections,
-    updateUserBrokerConnections: async (s) => { setUserBrokerConnections(s); },
     addAsset: async (assetData) => {
       const newAsset: Asset = { ...assetData, id: crypto.randomUUID(), lastUpdated: Date.now() };
       setPortfolio((prev) => ({ ...prev, assets: [...prev.assets, newAsset] }));
@@ -238,9 +244,15 @@ export function MockApp() {
     },
     savedAssets: portfolio.assets,
     sources: portfolio.sources ?? [],
+    dailyTotals: portfolio.dailyTotals ?? [],
     saveSource: async (record) => { setPortfolio((prev) => saveSource(prev, record)); },
     applyHoldingsUpdate: async (input) => {
       const { portfolio: next, undo } = applyHoldingsUpdate(portfolio, input);
+      setPortfolio(next);
+      return undo;
+    },
+    restoreBackup: async (input) => {
+      const { portfolio: next, undo } = restoreBackup(portfolio, input);
       setPortfolio(next);
       return undo;
     },
@@ -278,8 +290,8 @@ export function MockApp() {
     removeAssetClass: async (id) => {
       setPortfolio((prev) => ({ ...prev, assetClasses: prev.assetClasses.filter((c) => c.id !== id) }));
     },
-    clearAllAssets: async () => {
-      setPortfolio((prev) => ({ ...prev, assets: [] }));
+    clearAllAssets: async (withDailyTotals = false) => {
+      setPortfolio((prev) => ({ ...prev, assets: [], ...(withDailyTotals ? { dailyTotals: [] } : {}) }));
     },
     clearAllAssetClasses: async () => {
       setPortfolio((prev) => ({ ...prev, assetClasses: [] }));
@@ -294,7 +306,7 @@ export function MockApp() {
     accessError: null,
     importProgress: EMPTY_PROGRESS,
     setImportProgress: () => {},
-  }), [mergedAssets, portfolio, mainPortfolio, testPortfolio, activePortfolioId, currentUserRole, userProviderOverrides, userBrokerConnections, sheetConnected]);
+  }), [mergedAssets, portfolio, mainPortfolio, testPortfolio, activePortfolioId, currentUserRole, userProviderOverrides, sheetConnected]);
 
   const MockMainApp = lazy(() => import('../App').then((m) => ({ default: m.MainApp })));
 
@@ -304,7 +316,7 @@ export function MockApp() {
         <SplitwiseContext.Provider value={splitwiseValue}>
           <PortfolioContext.Provider value={portfolioValue}>
             <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-slate-500">Loading Nexus Portfolio (mock mode)...</div>}>
-              <MockMainApp />
+              <SampleModeProvider><MockMainApp /></SampleModeProvider>
             </Suspense>
           </PortfolioContext.Provider>
         </SplitwiseContext.Provider>

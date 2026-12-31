@@ -189,3 +189,8 @@ export async function saveSetting<T>(key: string, value: T): Promise<void> {
   const db = await getDB();
   await db.put('settings', value, key);
 }
+
+export async function deleteSetting(key: string): Promise<void> {
+  const db = await getDB();
+  await db.delete('settings', key);
+}

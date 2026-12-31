@@ -30,7 +30,16 @@ describe('splitwiseApi connectSplitwise', () => {
   });
 
   it('throws when popup is blocked', async () => {
-    await expect(connectSplitwise()).rejects.toThrow('Popup was blocked');
+    await expect(connectSplitwise()).rejects.toThrow('stopped the Splitwise window');
+  });
+
+  it.each([
+    ['removed', undefined],
+    ['replaced by something that throws', () => { throw new TypeError('blocked'); }],
+  ])('says so when window.open is %s', async (_how, open) => {
+    Object.assign(window, { open });
+    await expect(connectSplitwise()).rejects.toThrow('Your browser or an ad blocker stopped the Splitwise window. Allow pop-ups for this site, then try again.');
+    expect(window.removeEventListener).toHaveBeenCalledWith('message', expect.any(Function));
   });
 
   it('falls back to legacy endpoint when integrations route fails', async () => {
@@ -46,7 +55,7 @@ describe('splitwiseApi connectSplitwise', () => {
         json: async () => ({ authorizeUrl: 'https://secure.splitwise.com/oauth/authorize?fallback=yes' }),
       }));
 
-    await expect(connectSplitwise()).rejects.toThrow('Popup was blocked');
+    await expect(connectSplitwise()).rejects.toThrow('stopped the Splitwise window');
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(fetch).toHaveBeenNthCalledWith(
       1,

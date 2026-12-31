@@ -26,7 +26,7 @@ async function read(tabs: TestTab[], answers?: SheetAnswers) {
   return readHoldings(await Promise.all(found.map((tab) => workbook.read(tab.info))), answers);
 }
 
-const PEOPLE = ['Asha', 'Ravi', 'Sample Holdings Inc'].map((name) => ({ label: name, name, aliases: [name] }));
+const PEOPLE = ['Asha', 'Ravi', 'Sample Holdings Inc'].map((name) => ({ label: name, name, aliases: [name], hasHoldings: true }));
 const RATES = { USD: 1, CAD: 1.4, INR: 85 };
 const asset = (overrides: Partial<Asset> = {}): Asset => ({
   id: 'a', name: 'Sample Index ETF', ticker: 'TSE:SMPL', quantity: 10, costBasis: 200, currency: 'CAD', owner: 'Asha', country: 'Canada', assetClass: 'TFSA', autoUpdate: true, currentPrice: 26, purchaseDate: '2023-02-14', holdingPlatform: 'Wealthsimple', ...overrides,

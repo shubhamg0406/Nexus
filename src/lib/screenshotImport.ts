@@ -17,11 +17,6 @@ export type ScreenshotImportProgress = {
   totalFiles?: number;
 };
 
-type ScreenshotImportCandidate = ExtractedAsset & {
-  _sourceId: string;
-  _rawDescription: string;
-};
-
 async function requireAuthToken(): Promise<string> {
   assertHostedMode('Screenshot Import');
   const currentUser = auth.currentUser;
@@ -87,15 +82,4 @@ export async function extractAssetsFromScreenshots(
   onProgress?.({ status: 'done', message: `Extracted ${result.candidates.length} asset(s) from ${files.length} file(s).` });
 
   return result;
-}
-
-export function buildImportPayload(
-  candidates: ExtractedAsset[],
-  source: string = 'screenshot',
-): ScreenshotImportCandidate[] {
-  return candidates.map((c, index) => ({
-    ...c,
-    _sourceId: `screenshot-${source}-${Date.now()}-${index}`,
-    _rawDescription: `source_file:${c.notes || 'unknown'} | ${source}`,
-  }));
 }

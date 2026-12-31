@@ -103,9 +103,9 @@ export function AddAssetClassModal({ open, onOpenChange, classToEdit }: AddAsset
 
         <div className="space-y-3">
           <label className="text-sm font-medium">Class Logo</label>
-          <div className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+          <div className="flex items-center gap-4 rounded-control border border-line bg-page p-4">
             <AssetClassLogo name={name || 'Asset Class'} image={imageUrl || undefined} className="h-16 w-16 shrink-0" />
-            <div className="text-sm text-slate-500 dark:text-slate-400">
+            <div className="text-sm text-mute">
               {imageUrl ? 'Using your custom image for this asset class.' : 'Using an automatic colorful logo based on the class name.'}
             </div>
           </div>
@@ -120,7 +120,7 @@ export function AddAssetClassModal({ open, onOpenChange, classToEdit }: AddAsset
                 className="pr-10"
               />
               <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
-                <Link2 className="h-4 w-4 text-slate-400" />
+                <Link2 className="h-4 w-4 text-mute" />
               </div>
             </div>
           </div>
@@ -149,7 +149,7 @@ export function AddAssetClassModal({ open, onOpenChange, classToEdit }: AddAsset
 
         <div className="flex justify-end space-x-2 pt-4">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="rounded-full px-6">Cancel</Button>
-          <Button type="submit" className="bg-[#00875A] hover:bg-[#007A51] text-white rounded-full px-6">
+          <Button type="submit" className="bg-action hover:bg-action-strong text-on-action rounded-full px-6">
             {classToEdit ? 'Update' : 'Create'}
           </Button>
         </div>

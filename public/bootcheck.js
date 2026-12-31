@@ -3,7 +3,7 @@
   let hasSpecificError = false;
 
   const setMessage = (message) => {
-    if (!fallback) return;
+    if (!fallback || window.__NEXUS_BOOTED__) return;
     fallback.textContent = message;
   };
 

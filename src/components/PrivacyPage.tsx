@@ -10,7 +10,8 @@ const SECTIONS: Array<{ title: string; items: string[] }> = [
       'Your Google account name, email address and user ID, used to sign you in and to decide which portfolios you can open.',
       'What you enter or import: holdings, accounts, liabilities, contribution room, notes, and the email addresses of people you invite.',
       'On days you open Nexus: that day\u2019s total, what is owed, the total for each person and the exchange rates used, so that Nexus can show how the total changed.',
-      'If you connect Upstox or Splitwise: the access token, your account name with that service, and the last holdings or balances that were read. The connection is read-only.',
+      'If you connect Upstox: your account name there and the last holdings that were read. Nexus signs out after every read and does not keep the access token.',
+      'If you connect Splitwise: the access token, your account name there and the last balances that were read. The connection is read-only.',
       'If you add an AI key: the key and its last four characters. If you use the AI assistant: a record of each question and answer.',
     ],
   },
@@ -37,45 +38,45 @@ const SECTIONS: Array<{ title: string; items: string[] }> = [
   {
     title: 'Your choices',
     items: [
-      'Export your holdings at any time in Settings, Data & privacy.',
-      'Disconnect Upstox or Splitwise, or remove an AI key, in Settings. The stored token or key is deleted.',
-      'Disconnect Google prices in Settings, Connections. The Nexus Prices sheet stays in your Drive until you delete it, and you can remove the permission in your Google Account.',
-      'Delete your account in Settings, Household. This removes your personal portfolio, tokens, keys, AI history and sign-in. A portfolio shared with you stays with its other members; if you were its only owner, one of them becomes the owner.',
+      'Save a copy of your holdings at any time in Settings, Backup.',
+      'Disconnect Upstox or Splitwise in Update, and remove an AI key in Settings, Advanced. Any stored token or key is deleted.',
+      'Disconnect Google prices in Update. The Nexus Prices sheet stays in your Drive until you delete it, and you can remove the permission in your Google Account.',
+      'Delete your account in Settings, Delete account. This removes your personal portfolio, tokens, keys, AI history and sign-in. A portfolio shared with you stays with its other members; if you were its only owner, one of them becomes the owner.',
     ],
   },
 ];
 
 export function PrivacyPage() {
   return (
-    <div className="min-h-screen bg-white text-slate-900">
-      <header className="border-b border-slate-200">
+    <div className="min-h-screen bg-card text-ink">
+      <header className="border-b border-line">
         <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-4 sm:px-6">
           <a href="/" className="flex items-center gap-2.5 font-semibold">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#00875A]">
-              <Wallet className="h-4 w-4 text-white" aria-hidden="true" />
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-action">
+              <Wallet className="h-4 w-4 text-on-action" aria-hidden="true" />
             </span>
             Nexus Portfolio
           </a>
-          <a href="/docs" className="text-sm font-medium text-slate-600 hover:text-slate-900">Docs</a>
+          <a href="/docs" className="text-sm font-medium text-mute hover:text-ink">Docs</a>
         </div>
       </header>
       <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
         <h1 className="text-3xl font-bold tracking-tight">Privacy</h1>
-        <p className="mt-3 text-slate-600">
+        <p className="mt-3 text-mute">
           Nexus is a hobby project for tracking a family portfolio. This page describes what the app does with your data. Last updated December 29, 2026.
         </p>
         {SECTIONS.map((section) => (
           <section key={section.title} className="mt-8">
             <h2 className="text-lg font-semibold">{section.title}</h2>
-            <ul className="mt-3 list-disc space-y-2 pl-5 leading-7 text-slate-700">
+            <ul className="mt-3 list-disc space-y-2 pl-5 leading-7 text-ink">
               {section.items.map((item) => <li key={item}>{item}</li>)}
             </ul>
           </section>
         ))}
         <section className="mt-8">
           <h2 className="text-lg font-semibold">Questions</h2>
-          <p className="mt-3 leading-7 text-slate-700">
-            Open an issue on <a href={ISSUES_URL} target="_blank" rel="noopener noreferrer" className="font-medium text-[#00875A] underline">GitHub</a>. Issues are public, so do not include financial or personal details.
+          <p className="mt-3 leading-7 text-ink">
+            Open an issue on <a href={ISSUES_URL} target="_blank" rel="noopener noreferrer" className="font-medium text-link underline">GitHub</a>. Issues are public, so do not include financial or personal details.
           </p>
         </section>
       </main>

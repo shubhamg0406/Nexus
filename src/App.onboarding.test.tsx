@@ -56,9 +56,9 @@ vi.mock('./lib/workspaceOwnershipApi', () => ({
   saveServerWorkspaceOwnership: vi.fn(async (mode: string) => ({ mode, savedAt: Date.now() })),
 }));
 
-vi.mock('./components/Dashboard', () => ({ Dashboard: () => <div>Dashboard</div> }));
-vi.mock('./components/Ledger', () => ({ Ledger: () => <div>Ledger</div> }));
-vi.mock('./components/Settings', () => ({ Settings: () => <div>Settings</div> }));
+vi.mock('./components/sources/useSources', () => ({ useSources: () => ({ people: [], live: [], rows: [], personFor: (name: string) => ({ name, label: name }), isMe: () => true, isWaiting: () => false }) }));
+vi.mock('./components/home/Home', () => ({ Home: () => <div>Dashboard</div> }));
+vi.mock('./components/holdings/Holdings', () => ({ Holdings: () => <div>Holdings list</div> }));
 vi.mock('./components/AddAssetModal', () => ({ AddAssetModal: () => null }));
 vi.mock('./components/ImportProgressOverlay', () => ({ ImportProgressOverlay: () => null }));
 vi.mock('./components/GettingStartedChecklist', () => ({ GettingStartedChecklist: () => <div>GettingStartedChecklist</div> }));
@@ -108,6 +108,7 @@ describe('App onboarding gating flow', () => {
       accessError: null,
       isPortfolioLoading: false,
       assets: [],
+      householdFinancePreview: { people: [] },
       refreshPrices: vi.fn(),
       isRefreshing: false,
       portfolios: [],
@@ -182,8 +183,9 @@ describe('App onboarding gating flow', () => {
     });
     expect(screen.queryByText('GettingStartedChecklist')).not.toBeInTheDocument();
     expect(screen.queryByText('NextActionPanel')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Open account menu' }));
-    expect(screen.getByRole('button', { name: 'Setup checklist' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
+    await user.click(screen.getByRole('button', { name: 'Help' }));
+    expect(screen.getByRole('button', { name: /^Setup checklist/ })).toBeInTheDocument();
   });
 
   it('does not show wizard briefly before onboarding check resolves', async () => {
