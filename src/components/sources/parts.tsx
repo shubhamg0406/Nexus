@@ -78,6 +78,9 @@ export function Answers<T extends string>({ label, options, value, onChange }: {
   );
 }
 
+/** The choice that asks for a name. No person has this label. */
+export const SOMEBODY_ELSE = '';
+
 export const FIELD = 'h-11 w-full rounded-control border border-field bg-card px-3 text-base text-ink sm:text-sm';
 
 export function Field({ label, hint, children }: { key?: React.Key; label: string; hint?: string; children: React.ReactNode }) {

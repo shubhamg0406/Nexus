@@ -176,7 +176,9 @@ export function StatementPreview({ statement: given, person, platformName, sourc
   const [usesOld, setUsesOld] = useState(false);
   // A file of an earlier year brings its trades and dividends. It must not turn the holdings back.
   const asOfNow = sources.find((record) => record.platformId === source.platformId && person.aliases.includes(record.owner))?.asOf;
-  const isOld = Boolean(given.asOf && asOfNow && given.asOf < asOfNow && (given.trades || given.dividends));
+  // After the holdings of this place were deleted, there is nothing to turn back.
+  const hasSome = savedAssets.some((asset) => person.aliases.includes(asset.owner.trim()) && getPlatform(asset.holdingPlatform ?? '').id === source.platformId);
+  const isOld = Boolean(hasSome && given.asOf && asOfNow && given.asOf < asOfNow && (given.trades || given.dividends));
   const statement = useMemo((): Statement => (isOld && !usesOld ? { ...given, hasNoHoldings: true } : given), [given, isOld, usesOld]);
 
   const plan = useMemo((): UpdatePlan => (statement.hasNoHoldings ? { platform: statement.platform, asOf: null, changes: [], questions: [], unknownAccounts: [], doubleAccounts: [], unchanged: 0, notes: statement.warnings } : planUpdate({

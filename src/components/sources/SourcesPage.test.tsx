@@ -69,3 +69,16 @@ it('starts a long list of places with five', async () => {
   await userEvent.click(fresh().getByRole('button', { name: 'Show all 11' }));
   expect(fresh().getAllByText('Ravi')).toHaveLength(11);
 });
+
+it('offers names before addresses, and takes a new name', async () => {
+  show('ravi@example.com');
+  await userEvent.click(screen.getByRole('button', { name: 'Add a place' }));
+  const whose = screen.getByLabelText('Whose account');
+  expect(within(whose).getAllByRole('option').map(({ textContent }) => textContent)).toEqual(['Ravi', 'asha@example.com', 'Somebody else']);
+  await userEvent.selectOptions(screen.getByLabelText('Platform'), 'Wealthsimple');
+  await userEvent.selectOptions(whose, 'Somebody else');
+  expect(screen.queryByRole('button', { name: 'Upload a file' })).toBeNull();
+  await userEvent.type(screen.getByLabelText('Their name'), 'Priya');
+  await userEvent.click(screen.getByRole('button', { name: 'Upload a file' }));
+  expect(screen.getByText('Update Wealthsimple, Priya')).toBeTruthy();
+});

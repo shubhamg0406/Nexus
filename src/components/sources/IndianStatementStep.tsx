@@ -6,10 +6,10 @@ import type { CasStatement } from '../../lib/indianStatement';
 import { findNewerUpdate, LEAVE_OUT, planIndianStatement, suggestPerson } from '../../lib/indianStatement/plan';
 import type { CasQuestion } from '../../lib/indianStatement/plan';
 import { INDIAN_STATEMENT, INDIAN_STATEMENT_DAYS, INDIAN_STATEMENT_ID } from '../../lib/platforms';
-import { findPerson, SPREADSHEET_ID } from '../../lib/sources';
+import { findPerson, peopleToChoose, personNamed, SPREADSHEET_ID } from '../../lib/sources';
 import type { HoldingsUndo, Person } from '../../lib/sources';
 import { cn } from '../../lib/utils';
-import { Answers, Field, FIELD, formatMoney, formatQuantity, MainButton, messageOf, Notice, Panel, PlainButton, Step, Steps } from './parts';
+import { Answers, Field, FIELD, formatMoney, formatQuantity, MainButton, messageOf, Notice, Panel, PlainButton, SOMEBODY_ELSE, Step, Steps } from './parts';
 import { ReviewChanges, Saved } from './Preview';
 import { MissingSymbols } from './SymbolsStep';
 
@@ -82,12 +82,20 @@ function ChooseStep({ back, onBack, onRead }: { back: string; onBack: () => void
   );
 }
 
-function IndianStatementPreview({ statement, people, onBack, onCancel, onSaved }: { statement: CasStatement; people: Person[]; onBack: () => void; onCancel: () => void; onSaved: (undo: HoldingsUndo, applied: HoldingChange[]) => void }) {
+function IndianStatementPreview({ statement, people: known, onBack, onCancel, onSaved }: { statement: CasStatement; people: Person[]; onBack: () => void; onCancel: () => void; onSaved: (undo: HoldingsUndo, applied: HoldingChange[]) => void }) {
   const { assets, savedAssets, sources } = usePortfolio();
   const [holders, setHolders] = useState<Record<string, string>>(() => Object.fromEntries(statement.holders.flatMap(({ key, name }) => {
-    const label = suggestPerson(name, people);
+    const label = suggestPerson(name, known);
     return label ? [[key, label]] : [];
   })));
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  // Two holders with the same new name are one person.
+  const people = useMemo(() => (Object.values(typed) as string[]).reduce<Person[]>((all, name) => {
+    const person = personNamed(all, name);
+    return person && !all.includes(person) ? [...all, person] : all;
+  }, known), [known, typed]);
+  /** The person's label for each holder. Empty until a name is typed. */
+  const named = useMemo(() => Object.fromEntries(Object.entries(holders).map(([key, label]) => [key, label === SOMEBODY_ELSE ? personNamed(people, typed[key] ?? '')?.label ?? '' : label])), [holders, typed, people]);
   const [isKnown, setIsKnown] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [useCosts, setUseCosts] = useState<Record<string, boolean>>({});
@@ -95,10 +103,11 @@ function IndianStatementPreview({ statement, people, onBack, onCancel, onSaved }
 
   const plan = useMemo(() => planIndianStatement({
     // Prices only this device knows must not be saved, so the saved rows are compared.
-    assets: [...savedAssets, ...assets.filter((asset) => asset.sourceManaged)], statement, people, holders, answers, useCosts,
-  }), [savedAssets, assets, statement, people, holders, answers, useCosts]);
+    assets: [...savedAssets, ...assets.filter((asset) => asset.sourceManaged)], statement, people, holders: named, answers, useCosts,
+  }), [savedAssets, assets, statement, people, named, answers, useCosts]);
 
-  const covered = people.filter(({ label }) => Object.values(holders).includes(label));
+  const isAnswered = statement.holders.every(({ key }) => named[key]) && Object.values(named).some((label) => label !== LEAVE_OUT);
+  const covered = people.filter(({ label }) => Object.values(named).includes(label));
   const detail = `${statement.issuer}, as of ${dayOf(statement.asOf)}.`;
   if (!isKnown) {
     return (
@@ -111,13 +120,14 @@ function IndianStatementPreview({ statement, people, onBack, onCancel, onSaved }
               {/ and /.test(holder.name) && <p className="text-sm">A joint account belongs to one person in Nexus. Choose whose it is.</p>}
               <Answers
                 label={`Who is ${holder.name}`} value={holders[holder.key]} onChange={(label) => setHolders((given) => ({ ...given, [holder.key]: label }))}
-                options={[...people.map(({ label, name }) => ({ value: label, label: name })), { value: LEAVE_OUT, label: 'Leave out' }]}
+                options={[...peopleToChoose(known).map(({ label, name }) => ({ value: label, label: name })), { value: SOMEBODY_ELSE, label: 'Somebody else' }, { value: LEAVE_OUT, label: 'Leave out' }]}
               />
+              {holders[holder.key] === SOMEBODY_ELSE && <Field label="Their name"><input className={FIELD} autoComplete="off" maxLength={60} value={typed[holder.key] ?? ''} onChange={(event) => setTyped((given) => ({ ...given, [holder.key]: event.target.value }))} /></Field>}
             </div>
           ))}
         </Panel>
         <div className="flex flex-wrap items-center gap-3">
-          <MainButton disabled={statement.holders.some(({ key }) => !holders[key]) || covered.length === 0} onClick={() => setIsKnown(true)}>See the changes</MainButton>
+          <MainButton disabled={!isAnswered} onClick={() => setIsKnown(true)}>See the changes</MainButton>
           <PlainButton onClick={onCancel}>Cancel</PlainButton>
         </div>
       </Step>
@@ -125,7 +135,8 @@ function IndianStatementPreview({ statement, people, onBack, onCancel, onSaved }
   }
 
   const alike = plan.questions.filter(({ suggested }) => suggested);
-  const newer = findNewerUpdate(statement, sources, covered);
+  // After their holdings were deleted, there is nothing newer to turn back.
+  const newer = savedAssets.some(({ owner }) => covered.some(({ aliases }) => aliases.includes(owner))) ? findNewerUpdate(statement, sources, covered) : undefined;
   const reasons = [
     ...(newer ? [`This statement is from ${dayOf(statement.asOf)}. ${newer.platformId === SPREADSHEET_ID ? 'Your spreadsheet' : newer.platformName} was updated later, on ${dayOf(newer.asOf ?? newer.updatedAt!)}. Saving can bring back older numbers.`]
       : Date.now() - statement.asOf > INDIAN_STATEMENT_DAYS * 86_400_000 ? [`This statement is from ${dayOf(statement.asOf)}. A newer one may be in your e-mail.`] : []),

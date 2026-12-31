@@ -23,16 +23,22 @@ import {
   type InstrumentSuggestion,
 } from './addAssetModalHelpers';
 import { useInstrumentSearch } from '../lib/useInstrumentSearch';
+import { findPerson, peopleToChoose, personNamed } from '../lib/sources';
+import type { Person } from '../lib/sources';
 
 interface AddAssetModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   assetToEdit?: Asset;
+  /** Everybody Nexus knows. Without it, only the addresses of the members are offered. */
+  people?: Person[];
 }
+
+const SOMEBODY_ELSE = 'somebody else';
 
 type WizardStep = 1 | 2 | 3;
 
-export function AddAssetModal({ open, onOpenChange, assetToEdit }: AddAssetModalProps) {
+export function AddAssetModal({ open, onOpenChange, assetToEdit, people }: AddAssetModalProps) {
   const { addAsset, updateAsset, assetClasses: customAssetClasses, assets, members, priceProviderSettings } = usePortfolio();
   const [step, setStep] = useState<WizardStep>(1);
   const [form, setForm] = useState<AssetFormState>(() => getDefaultFormState());
@@ -54,10 +60,14 @@ export function AddAssetModal({ open, onOpenChange, assetToEdit }: AddAssetModal
     [form.country, customAssetClasses],
   );
 
-  const ownerOptions = useMemo(
-    () => getOwnerOptions(members, assetToEdit?.owner),
-    [members, assetToEdit?.owner],
-  );
+  const ownerOptions = useMemo(() => {
+    const current = assetToEdit?.owner;
+    if (!people?.length) return getOwnerOptions(members, current).map((label) => ({ label, name: label }));
+    const holder = current ? findPerson(people, current) : undefined;
+    const options = peopleToChoose(people).map((person) => (person === holder ? { label: current!, name: person.name } : { label: person.label, name: person.name }));
+    return current && !options.some(({ label }) => label === current) ? [...options, { label: current, name: current }] : options;
+  }, [members, people, assetToEdit?.owner]);
+  const [isSomebodyElse, setIsSomebodyElse] = useState(false);
 
   const {
     suggestions,
@@ -82,12 +92,14 @@ export function AddAssetModal({ open, onOpenChange, assetToEdit }: AddAssetModal
       const loaded = loadAssetIntoForm(assetToEdit);
       setForm(loaded);
       setSearchQuery(loaded.name);
-      setOwnerWarning(legacyOwnerWarning(assetToEdit.owner, members));
+      setOwnerWarning(assetToEdit.owner?.includes('@') || !people?.length ? legacyOwnerWarning(assetToEdit.owner, members) : null);
+      setIsSomebodyElse(false);
       setStep(1);
       setShowManualTicker(Boolean(loaded.ticker));
     } else if (open && !assetToEdit) {
       resetForm();
     }
+    // `people` is new with every price, and must not start the form again.
   }, [assetToEdit, open, members]);
 
   useEffect(() => {
@@ -101,6 +113,7 @@ export function AddAssetModal({ open, onOpenChange, assetToEdit }: AddAssetModal
     setSearchQuery('');
     setShowManualTicker(false);
     setOwnerWarning(null);
+    setIsSomebodyElse(false);
     setShowAdvanced(false);
     setStep(1);
     setSubmitting(false);
@@ -145,7 +158,7 @@ export function AddAssetModal({ open, onOpenChange, assetToEdit }: AddAssetModal
     }
   };
 
-  const isStep1Valid = form.name.trim().length > 0 && form.assetClass && form.owner;
+  const isStep1Valid = form.name.trim().length > 0 && form.assetClass && form.owner.trim();
   const isStep2Valid = validateStep2(form, category);
   const canGoToStep2 = isStep1Valid;
   const canGoToStep3 = canGoToStep2 && isStep2Valid;
@@ -162,7 +175,7 @@ export function AddAssetModal({ open, onOpenChange, assetToEdit }: AddAssetModal
   const handleSubmit = async () => {
     setSubmitting(true);
     try {
-      const assetData = buildAssetFromForm(form);
+      const assetData = buildAssetFromForm(isSomebodyElse ? { ...form, owner: personNamed(people ?? [], form.owner)?.label ?? form.owner } : form);
       if (assetToEdit) {
         await updateAsset({
           ...assetToEdit,
@@ -272,12 +285,17 @@ export function AddAssetModal({ open, onOpenChange, assetToEdit }: AddAssetModal
 
             <div className="space-y-2">
               <label className="text-sm font-medium">Owner</label>
-              <Select required value={form.owner} onChange={(e) => updateField('owner', e.target.value)} disabled={isSourceManagedEdit}>
+              <Select
+                required value={isSomebodyElse ? SOMEBODY_ELSE : form.owner} disabled={isSourceManagedEdit}
+                onChange={(e) => { setIsSomebodyElse(e.target.value === SOMEBODY_ELSE); updateField('owner', e.target.value === SOMEBODY_ELSE ? '' : e.target.value); }}
+              >
                 <option value="" disabled>Select owner...</option>
                 {ownerOptions.map((opt) => (
-                  <option key={opt} value={opt}>{opt}</option>
+                  <option key={opt.label} value={opt.label}>{opt.name}</option>
                 ))}
+                <option value={SOMEBODY_ELSE}>Somebody else</option>
               </Select>
+              {isSomebodyElse && <Input aria-label="Their name" placeholder="Their name" autoComplete="off" maxLength={60} value={form.owner} onChange={(e) => updateField('owner', e.target.value)} />}
             </div>
 
             <div className="space-y-2 relative">

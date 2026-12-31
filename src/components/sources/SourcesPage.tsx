@@ -5,7 +5,7 @@ import { usePortfolio } from '../../store/PortfolioContext';
 import type { HoldingChange } from '../../lib/holdingsUpdate';
 import { getPlatform, INDIAN_STATEMENT_ID, PLATFORMS } from '../../lib/platforms';
 import type { Platform, SourceMethod } from '../../lib/platforms';
-import { describeDay, findPerson, sourceKey, SPREADSHEET_ID } from '../../lib/sources';
+import { describeDay, findPerson, peopleToChoose, personNamed, sourceKey, SPREADSHEET_ID } from '../../lib/sources';
 import type { HoldingsUndo, Person, SourceRecord, SourceRow } from '../../lib/sources';
 import type { Statement, StatementCurrency } from '../../lib/statements/types';
 import { cn } from '../../lib/utils';
@@ -15,7 +15,7 @@ import { FileStep } from './FileStep';
 import { IndianStatementStep } from './IndianStatementStep';
 import { HandStep } from './HandStep';
 import { IbkrStep } from './IbkrStep';
-import { Field, FIELD, MainButton, Notice, Panel, PlaceTile, PlainButton, Step } from './parts';
+import { Field, FIELD, MainButton, Notice, Panel, PlaceTile, PlainButton, SOMEBODY_ELSE, Step } from './parts';
 import { PlatformStep } from './PlatformStep';
 import { Saved, StatementPreview } from './Preview';
 import { RecentUpdates } from './RecentUpdates';
@@ -84,9 +84,11 @@ const METHOD_TEXT: Record<SourceMethod, { title: string; note: string }> = {
 function AddStep({ people, onBack, onChoose, onScreenshot, onIndian }: { people: Person[]; onBack: () => void; onIndian: () => void; onChoose: (platform: Platform, person: Person, method: SourceMethod) => void; onScreenshot: (platform: Platform, person: Person) => void }) {
   const [platformId, setPlatformId] = useState('');
   const [otherName, setOtherName] = useState('');
-  const [owner, setOwner] = useState(people[0]?.label ?? '');
+  const choices = peopleToChoose(people);
+  const [owner, setOwner] = useState(choices[0]?.label ?? SOMEBODY_ELSE);
+  const [typed, setTyped] = useState('');
   const platform = platformId === 'other' ? (otherName.trim() ? getPlatform(otherName) : null) : PLATFORMS.find((known) => known.id === platformId) ?? null;
-  const person = findPerson(people, owner);
+  const person = owner === SOMEBODY_ELSE ? personNamed(people, typed) : findPerson(people, owner);
   // One statement covers several people, so it asks who is who once it is read.
   const isIndian = platformId === INDIAN_STATEMENT_ID;
   const methods: SourceMethod[] = platform ? [...(platform.directId ? ['direct' as const] : []), 'file', 'hand'] : [];
@@ -104,10 +106,12 @@ function AddStep({ people, onBack, onChoose, onScreenshot, onIndian }: { people:
         {!isIndian && (
           <Field label="Whose account">
             <select className={FIELD} value={owner} onChange={(event) => setOwner(event.target.value)}>
-              {people.map((candidate) => <option key={candidate.label} value={candidate.label}>{candidate.name}</option>)}
+              {choices.map((candidate) => <option key={candidate.label} value={candidate.label}>{candidate.name}</option>)}
+              <option value={SOMEBODY_ELSE}>Somebody else</option>
             </select>
           </Field>
         )}
+        {!isIndian && owner === SOMEBODY_ELSE && <Field label="Their name"><input className={FIELD} autoComplete="off" maxLength={60} value={typed} onChange={(event) => setTyped(event.target.value)} /></Field>}
         {platformId === 'other' && <Field label="Name of the platform"><input className={FIELD} value={otherName} onChange={(event) => setOtherName(event.target.value)} /></Field>}
       </div>
       {isIndian && (

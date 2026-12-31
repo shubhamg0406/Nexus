@@ -79,6 +79,7 @@ it('says a wrong password and lets you try again', async () => {
 it('waits for a separate yes when the totals differ or newer data is saved', async () => {
   state.pages = toPages(cdslPages({ wrongBy: 500 }));
   state.sources = [{ platformId: 'my-spreadsheet', platformName: 'My spreadsheet', owner: '', method: 'file', updatedAt: Date.UTC(2026, 11, 20) }];
+  state.assets = [{ id: 'cash', name: 'Cash', owner: 'Asha', quantity: 1, costBasis: 1, currentPrice: 1, assetClass: 'Cash', currency: 'CAD', country: 'Canada' }];
   await open();
   await screen.findByText('Who is who?');
   await answer('Who is ASHA SAMPLE and RAVI SAMPLE', 'Leave out');
@@ -128,4 +129,23 @@ it('has no way to the old server route, and PDF.js runs no script from a file', 
   const sources = [...readdirSync('src/lib/indianStatement').filter((name) => !name.includes('.test.')).map((name) => `src/lib/indianStatement/${name}`), 'src/components/sources/IndianStatementStep.tsx', 'src/components/sources/SourcesPage.tsx'];
   for (const path of sources) expect(readFileSync(path, 'utf8'), path).not.toMatch(/casImportApi|importCasPdf|connections\/cas|casparser\.in|\bfetch\(|localStorage|console\./);
   for (const name of ['pdf.min.mjs', 'pdf.worker.min.mjs']) expect(readFileSync(`node_modules/pdfjs-dist/legacy/build/${name}`, 'utf8'), name).not.toMatch(/\bnew Function\(|\beval\(/);
+});
+
+it('starts an empty Nexus with a name instead of an address, and warns of no newer data', async () => {
+  state.sources = [{ platformId: 'my-spreadsheet', platformName: 'My spreadsheet', owner: '', method: 'file', updatedAt: Date.UTC(2026, 11, 20) }];
+  const address: Person = { label: 'asha@example.com', name: 'asha@example.com', aliases: ['asha@example.com'], hasHoldings: false };
+  render(<IndianStatementStep people={[address]} back="Update" onBack={vi.fn()} onDone={vi.fn()} onFindSymbols={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText('Statement PDF'), { target: { files: [new File(['%PDF-'], 'a.pdf', { type: 'application/pdf' })] } });
+  await userEvent.type(screen.getByLabelText(/Password of the PDF/), SECRETS.password);
+  fireEvent.submit(screen.getByLabelText(/Password of the PDF/).closest('form')!);
+  await screen.findByText('Who is who?');
+  await answer('Who is ASHA SAMPLE', 'Somebody else');
+  await answer('Who is ASHA SAMPLE and RAVI SAMPLE', 'Leave out');
+  expect(screen.getByRole('button', { name: 'See the changes' })).toHaveProperty('disabled', true);
+  await userEvent.type(screen.getByLabelText('Their name'), ' Asha ');
+  await see();
+  expect(screen.queryByText(/was updated later/)).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: /^Apply/ }));
+  const [input] = state.apply.mock.calls[0] as [HoldingsUpdateInput];
+  expect([input.source.owner, ...new Set(input.changes.map(({ after }) => after!.owner))]).toEqual(['Asha', 'Asha']);
 });

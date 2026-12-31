@@ -6,6 +6,7 @@ import { applyDividends, describeDividends, hasDividendChange, reinvestedMoney, 
 import type { Dividend, DividendChange, DividendUndo } from './dividends';
 import { applyTrades, describeTrades, hasTradeChange, keepYoungUndo, touchedBy, undoTrades } from './trades';
 import type { TradeChange, TradeUndo } from './trades';
+import { keepPeople } from './householdFinance';
 import type { PersonProfile } from './householdFinance';
 import { applyUpdate, describePlan, isSame, netBought, trimUndo, undoUpdate } from './holdingsUpdate';
 import type { HoldingChange, UpdateUndo } from './holdingsUpdate';
@@ -78,15 +79,18 @@ export interface Person {
   aliases: string[];
   memberEmail?: string;
   hasHoldings: boolean;
+  /** Has no holdings now, but a place, contribution room, dividends or trades. */
+  isKnown?: boolean;
 }
 
 /**
  * Labels the household linked to the same member are one person; everyone else stands alone.
  * `names` are the names members sign in with. One links a label that is the same, or is its first name, unless that fits several.
+ * `known` are owners from elsewhere than today's holdings.
  */
-export function listPeople(assets: Asset[], profiles: PersonProfile[], members: Array<{ email: string }>, names: Array<{ email: string; name: string }> = []): Person[] {
+export function listPeople(assets: Asset[], profiles: PersonProfile[], members: Array<{ email: string }>, names: Array<{ email: string; name: string }> = [], known: string[] = []): Person[] {
   const labels = new Map<string, { label: string; count: number }>();
-  for (const label of [...assets.filter((asset) => !asset.sourceManaged).map((asset) => asset.owner), ...members.map((member) => member.email)]) {
+  for (const label of [...assets.filter((asset) => !asset.sourceManaged).map((asset) => asset.owner), ...known, ...members.map((member) => member.email)]) {
     if (!label.trim()) continue;
     const entry = labels.get(plain(label)) ?? { label: label.trim(), count: 0 };
     labels.set(plain(label), { ...entry, count: entry.count + 1 });
@@ -101,15 +105,18 @@ export function listPeople(assets: Asset[], profiles: PersonProfile[], members: 
     return [...labels.keys()].some((other) => other !== key && !other.includes('@') && own.some(({ name }) => isNameOf(other, name))) ? undefined : email;
   };
   const people = new Map<string, Person & { count: number }>();
+  const knownKeys = new Set(known.map(plain));
   for (const [key, { label, count }] of labels) {
     const profile = profiles.find((candidate) => plain(candidate.sourceOwnerLabel) === key);
     const memberEmail = profile?.linkedMemberEmail?.toLowerCase() ?? members.find((member) => plain(member.email) === key)?.email.toLowerCase() ?? emailByName(key);
     const name = profile?.displayName && plain(profile.displayName) !== key ? profile.displayName : label;
     const person = people.get(memberEmail ?? key);
     const hasHoldings = assets.some((asset) => !asset.sourceManaged && plain(asset.owner) === key);
-    if (!person) people.set(memberEmail ?? key, { label, name, aliases: [label], memberEmail, hasHoldings, count });
+    const isKnown = knownKeys.has(key);
+    if (!person) people.set(memberEmail ?? key, { label, name, aliases: [label], memberEmail, hasHoldings, ...(isKnown ? { isKnown } : {}), count });
     else {
       person.hasHoldings ||= hasHoldings;
+      if (isKnown) person.isKnown = true;
       person.aliases.push(label);
       // A name reads better than an address.
       if (person.name.includes('@') && !name.includes('@')) person.name = name;
@@ -117,6 +124,20 @@ export function listPeople(assets: Asset[], profiles: PersonProfile[], members: 
     }
   }
   return [...people.values()].map(({ count: _count, ...person }) => person);
+}
+
+/** Who a new account can belong to. An address nothing belongs to is left out when a name without an address can be that person. */
+export function peopleToChoose(people: Person[]): Person[] {
+  const isAddress = (person: Person) => person.name.includes('@') && !person.hasHoldings && !person.isKnown;
+  const spare = people.filter((person) => !person.name.includes('@') && !person.memberEmail).length;
+  return people.filter(isAddress).length > spare ? people : people.filter((person) => !isAddress(person));
+}
+
+/** Somebody typed a name. It may be a person Nexus knows already. */
+export function personNamed(people: Person[], typed: string): Person | null {
+  const name = typed.trim().replace(/\s+/g, ' ');
+  if (!name) return null;
+  return findPerson(people, name) ?? people.find((person) => plain(person.name) === plain(name)) ?? { label: name, name, aliases: [name], hasHoldings: false };
 }
 
 export const findPerson = (people: Person[], owner: string) => people.find((person) => person.aliases.some((alias) => plain(alias) === plain(owner)));
@@ -179,6 +200,8 @@ export function listSources({ assets, records, live = [], people = [], now = Dat
   for (const record of records) if (record.platformId !== SPREADSHEET_ID) rowFor(record.platformName, record.owner).record = record;
   for (const connection of live) rowFor(connection.platformId, connection.owner).live = connection;
 
+  // The Indian statement updates holdings of other places, so it has none of its own.
+  const hasIndian = (owner: string) => assets.some((asset) => !asset.sourceManaged && asset.country === 'India' && plain(findPerson(people, asset.owner)?.label ?? asset.owner) === plain(owner));
   return [...rows].map(([key, row]): SourceRow => {
     const { platform, record } = row;
     const method = row.live ? 'direct' : record?.method ?? platform.method;
@@ -191,6 +214,11 @@ export function listSources({ assets, records, live = [], people = [], now = Dat
     const daysLeft = record?.accessEndsAt ? daysBetween(now, record.accessEndsAt) : null;
     if (daysLeft !== null && daysLeft <= ACCESS_WARNING_DAYS) {
       return { ...base, state: 'due', headline: daysLeft < 0 ? 'Access has ended' : daysLeft === 0 ? 'Access ends today' : `Access ends in ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'}`, sortBy: daysLeft - 1000 };
+    }
+    // A date from before the holdings were deleted says nothing about today.
+    if (!row.live && row.holdings.length === 0 && !(isIndian && hasIndian(row.owner))) {
+      if (record?.remindAt && startOfDay(now) < startOfDay(record.remindAt)) return { ...base, state: 'new', headline: 'No holdings yet', sortBy: 0 };
+      return { ...base, state: 'due', headline: method === 'file' ? 'Needs its file' : 'No holdings yet', sortBy: 0 };
     }
     if (!updatedAt && !record?.remindAt && !row.live?.needsSignIn) {
       // Never updated from here, but the values somebody typed in have dates.
@@ -213,6 +241,14 @@ const withRecord = (records: SourceRecord[], record: SourceRecord) => [
 export function saveSource(portfolio: PortfolioDocument, record: SourceRecord): PortfolioDocument {
   return { ...portfolio, sources: withRecord(portfolio.sources ?? [], record) };
 }
+
+/** The places and the names of people stay. */
+export const deleteHoldings = (portfolio: PortfolioDocument, withHistory: boolean): PortfolioDocument => ({
+  ...portfolio,
+  ...(withHistory ? { dailyTotals: [], changeMonths: [], changeBase: null, dividends: [], dividendPeriods: [], trades: [], tradePeriods: [], taxPools: [], rightNumbers: [] } : {}),
+  ...(portfolio.assets.length > 0 ? { householdFinance: keepPeople(portfolio) } : {}),
+  assets: [],
+});
 
 export interface HoldingsUpdateInput {
   changes: HoldingChange[];
