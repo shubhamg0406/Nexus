@@ -31,7 +31,7 @@ export function HandStep({ platform, person, holdings, source, back, onBack, onS
   const [review, setReview] = useState<HoldingChange[] | null>(null);
   const [error, setError] = useState('');
   const edit = (id: string, patch: Draft) => setDrafts((all) => ({ ...all, [id]: { ...all[id], ...patch } }));
-  const title = `${platform.id ? `Update ${platform.name}` : 'Update other holdings'} · ${person.name}`;
+  const title = `${platform.id ? `Update ${platform.name}` : 'Update other holdings'}, ${person.name}`;
 
   if (review) {
     return (

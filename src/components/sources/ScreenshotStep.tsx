@@ -71,7 +71,7 @@ export function ScreenshotStep({ platform, person, holdings, source, back, onBac
   const [error, setError] = useState('');
   const [rows, setRows] = useState<SeenHolding[] | null>(null);
   const [isChecked, setIsChecked] = useState(false);
-  const title = `${platform.id ? platform.name : 'Other holdings'} · ${person.name}`;
+  const title = `${platform.id ? platform.name : 'Other holdings'}, ${person.name}`;
   const changes = useMemo(() => (isChecked && rows ? planSeen({ rows, holdings, person, platform }) : []), [isChecked, rows, holdings, person, platform]);
 
   const read = async (list: FileList | null) => {

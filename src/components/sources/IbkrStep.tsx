@@ -62,7 +62,7 @@ export function IbkrStep({ person, isConnected, isEnding, back, onBack, onRead, 
 
   if (!showsForm) {
     return (
-      <Step back={back} onBack={onBack} title={`Interactive Brokers · ${person.name}`} detail="Nexus asks for today’s report, then shows you every change.">
+      <Step back={back} onBack={onBack} title={`Interactive Brokers, ${person.name}`} detail="Nexus asks for today’s report, then shows you every change.">
         {error && <Notice tone="warn" role="alert">{error}</Notice>}
         {isBusy && <Notice role="status">{waiting}</Notice>}
         <div className="flex flex-wrap gap-3">
@@ -76,7 +76,7 @@ export function IbkrStep({ person, isConnected, isEnding, back, onBack, onRead, 
   }
 
   return (
-    <Step back={back} onBack={onBack} title={`${isConnected ? 'Renew' : 'Connect'} Interactive Brokers · ${person.name}`} detail="About 10 minutes, once a year. After that, one tap.">
+    <Step back={back} onBack={onBack} title={`${isConnected ? 'Renew' : 'Connect'} Interactive Brokers, ${person.name}`} detail="About 10 minutes, once a year. After that, one tap.">
       <Steps steps={STEPS} />
       <p className="text-sm text-mute">Some option names may differ slightly in your account. This key hands out reports; it is not your password and it cannot place orders.</p>
       <form className="space-y-4" autoComplete="off" onSubmit={(event) => { event.preventDefault(); void run(() => connectIbkr({ token, queryId, days })); }}>

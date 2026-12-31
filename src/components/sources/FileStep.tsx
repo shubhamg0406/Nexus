@@ -82,7 +82,7 @@ export function FileStep({ platform, person, currency, back, onBack, onRead, onR
     }
   };
 
-  const title = `Update ${platform.name} · ${person.name}`;
+  const title = `Update ${platform.name}, ${person.name}`;
   if (table) {
     return (
       <Step back="Choose another file" onBack={() => { setTable(null); setError(''); }} title={title} detail="Check which column is which. Nexus has filled in what it recognised.">

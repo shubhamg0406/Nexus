@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const DAY = 86_400_000;
-const state = vi.hoisted(() => ({ email: '', updatedAt: undefined as number | undefined, status: 'connected' }));
+const state = vi.hoisted(() => ({ email: '', updatedAt: undefined as number | undefined, status: 'connected', places: 0 }));
 vi.mock('../../store/AuthContext', () => ({ useAuth: () => ({ user: { uid: state.email, email: state.email } }) }));
 vi.mock('../../store/ConnectedAccountsContext', () => ({ useConnectedAccounts: () => ({ connectUpstox: vi.fn(), upstox: null, error: null }) }));
 vi.mock('../../store/PortfolioContext', () => ({
   usePortfolio: () => ({
-    savedAssets: [{ id: 'cash', name: 'Cash', owner: 'Ravi', quantity: 1, assetClass: 'Cash', currency: 'CAD' }], sources: [], restorePoints: [], saveSource: vi.fn(),
+    savedAssets: [{ id: 'cash', name: 'Cash', owner: 'Ravi', quantity: 1, assetClass: 'Cash', currency: 'CAD' }, ...Array.from({ length: state.places }, (_, index) => ({ id: `p${index}`, name: 'Fund', owner: 'Ravi', quantity: 1, assetClass: 'ETF', currency: 'CAD', holdingPlatform: `Place ${index}` }))], sources: [], restorePoints: [], saveSource: vi.fn(),
     householdFinancePreview: { people: [{ id: 'a', displayName: 'Asha', sourceOwnerLabel: 'Asha', linkedMemberEmail: 'asha@example.com' }, { id: 'r', displayName: 'Ravi', sourceOwnerLabel: 'Ravi', linkedMemberEmail: 'ravi@example.com' }] },
     members: [{ email: 'asha@example.com', role: 'owner' }, { email: 'ravi@example.com', role: 'partner' }],
     priceSheet: { status: 'unavailable' },
@@ -29,7 +30,7 @@ const show = (email: string) => {
   render(<SourcesPage onAddAsset={vi.fn()} onOpenHoldings={vi.fn()} />);
 };
 afterEach(cleanup);
-beforeEach(() => { state.updatedAt = Date.now() - 40 * DAY; state.status = 'connected'; });
+beforeEach(() => { state.updatedAt = Date.now() - 40 * DAY; state.status = 'connected'; state.places = 0; });
 
 it('asks the person whose Upstox it is to refresh an old balance', () => {
   show('ravi@example.com');
@@ -58,4 +59,13 @@ it('says the same of a recent balance, and of an Upstox that was never read', ()
   show('ravi@example.com');
   expect(group('Needs you')!.getByText('Not updated yet')).toBeTruthy();
   expect(group('Needs you')!.getByRole('button', { name: 'Sign in Upstox, Ravi' })).toBeTruthy();
+});
+
+it('starts a long list of places with five', async () => {
+  state.places = 10;
+  show('ravi@example.com');
+  const fresh = () => group('Not updated from here yet')!;
+  expect(fresh().getAllByText('Ravi')).toHaveLength(5);
+  await userEvent.click(fresh().getByRole('button', { name: 'Show all 11' }));
+  expect(fresh().getAllByText('Ravi')).toHaveLength(11);
 });

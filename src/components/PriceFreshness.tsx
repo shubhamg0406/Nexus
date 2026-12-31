@@ -19,30 +19,26 @@ export function PriceFreshness({ onEditAsset }: { onEditAsset?: (asset: Asset) =
   // A price goes out of date without the holdings changing, so it is looked at again each minute.
   const minute = Math.floor(Date.now() / 60_000);
   const summary = useMemo(() => summarizePrices(assets), [assets, minute]);
-  const described = useMemo(() => describePrices(valueHoldings(assets, { currency: 'CAD', rates, people: [] })).text, [assets, rates, minute]);
+  const described = useMemo(() => describePrices(valueHoldings(assets, { currency: 'CAD', rates, people: [] })), [assets, rates, minute]);
   const tracked = summary.current.length + summary.older.length + summary.attention.length;
   if (tracked === 0) return null;
+  const count = summary.attention.length || described.old;
+  // One thing at a time: what needs somebody comes before what Nexus tries again by itself.
+  const line = !count ? described.text : `${count} ${count === 1 ? 'price' : 'prices'} ${summary.attention.length ? (count === 1 ? 'needs attention' : 'need attention') : (count === 1 ? 'is out of date' : 'are out of date')}`;
 
   return (
     <div className="text-[15px] text-mute md:text-base">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <button type="button" onClick={() => setIsOpen(true)} className="min-h-11 rounded-part text-left hover:text-ink hover:underline">
-          {isRefreshing ? 'Updating prices…' : described}
-          {summary.attention.length > 0 && (
-            <span className="font-medium text-warn">
-              {', '}{summary.attention.length} need{summary.attention.length === 1 ? 's' : ''} attention
-            </span>
-          )}
+        <button type="button" onClick={() => setIsOpen(true)} className={`min-h-11 rounded-part text-left hover:underline ${summary.attention.length ? 'font-medium text-warn' : 'hover:text-ink'}`}>
+          {isRefreshing ? 'Updating prices…' : line}
         </button>
         <button
           type="button"
           onClick={() => void refreshPrices()}
           disabled={isRefreshing}
-          aria-label="Refresh prices"
-          title="Refresh prices"
-          className="flex h-11 w-11 items-center justify-center rounded-control hover:text-ink disabled:opacity-50"
+          className="flex min-h-11 items-center gap-2 rounded-control px-2 font-medium text-link hover:underline disabled:opacity-50"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+          <RefreshCw aria-hidden className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />Refresh prices
         </button>
       </div>
       {priceNote && <p role="status" className="mt-1">{priceNote}</p>}

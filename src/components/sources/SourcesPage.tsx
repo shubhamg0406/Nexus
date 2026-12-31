@@ -14,7 +14,7 @@ import type { ConnectionName } from './ConnectionSteps';
 import { FileStep } from './FileStep';
 import { HandStep } from './HandStep';
 import { IbkrStep } from './IbkrStep';
-import { Field, FIELD, MainButton, Notice, Panel, PlainButton, Step } from './parts';
+import { Field, FIELD, MainButton, Notice, Panel, PlaceTile, PlainButton, Step } from './parts';
 import { PlatformStep } from './PlatformStep';
 import { Saved, StatementPreview } from './Preview';
 import { RecentUpdates } from './RecentUpdates';
@@ -40,19 +40,34 @@ const DAY = 86_400_000;
 
 function SourceLine({ row, person, button, onPress }: { key?: React.Key; row: SourceRow; person: Person; button: string | null; onPress: () => void }) {
   const isDue = row.state === 'due';
+  const place = row.platform.id ? row.platform.name : 'Other holdings';
+  const PressButton = isDue ? MainButton : PlainButton;
   return (
-    <div className="grid grid-cols-[1fr_auto] items-center gap-x-4 px-4 py-3 sm:grid-cols-[1fr_1fr_auto]">
-      <p className="min-w-0 break-words font-semibold">{row.platform.id ? row.platform.name : 'Other holdings'} <span className="block font-normal text-mute sm:inline"><span className="hidden sm:inline">· </span>{person.name}</span></p>
-      <div className="col-start-1 row-start-2 text-sm sm:col-start-2 sm:row-start-1">
-        <p className={cn('sm:text-base', isDue && 'font-semibold text-warn')}>{row.headline}</p>
-        <p className="text-mute">{row.method === 'direct' && !button ? `${person.name} has to sign in to update it` : row.detail}</p>
+    <div className="flex items-center gap-3 px-4 py-3">
+      <PlaceTile name={place} />
+      <div className="grid min-w-0 flex-1 gap-x-4 sm:grid-cols-2 sm:items-center">
+        <div className="min-w-0"><p className="break-words font-semibold">{place}</p><p className="break-words text-[15px] text-mute">{person.name}</p></div>
+        <div className="text-[15px]">
+          <p className={cn(isDue && 'font-semibold text-warn')}>{row.headline}</p>
+          <p className="text-mute">{row.method === 'direct' && !button ? `${person.name} has to sign in to update it` : row.detail}</p>
+        </div>
       </div>
-      <div className="col-start-2 row-span-2 row-start-1 sm:col-start-3 sm:row-span-1">
-        {button && (isDue
-          ? <MainButton className="w-28 px-2" onClick={onPress} aria-label={`${button} ${row.platform.name}, ${person.name}`}>{button}</MainButton>
-          : <PlainButton className="w-28 px-2" onClick={onPress} aria-label={`${button} ${row.platform.name}, ${person.name}`}>{button}</PlainButton>)}
-      </div>
+      {button && <PressButton className="w-24 shrink-0 px-2 sm:w-28" onClick={onPress} aria-label={`${button} ${row.platform.name}, ${person.name}`}>{button}</PressButton>}
     </div>
+  );
+}
+
+const FIRST = 5;
+
+/** A long list starts with five, so that what follows it is not pushed out of sight. */
+function SourceGroup({ title, rows, isLong, children }: { title: string; rows: SourceRow[]; isLong: boolean; children: (row: SourceRow) => React.ReactNode }) {
+  const [isAll, setIsAll] = useState(false);
+  const isCut = isLong && !isAll && rows.length > FIRST + 1;
+  return (
+    <Panel title={title}>
+      {(isCut ? rows.slice(0, FIRST) : rows).map(children)}
+      {isCut && <button type="button" onClick={() => setIsAll(true)} className="min-h-11 w-full px-4 text-left text-[15px] font-medium text-link hover:underline">Show all {rows.length}</button>}
+    </Panel>
   );
 }
 
@@ -154,7 +169,7 @@ export function SourcesPage({ prices, connection, onAddAsset, onOpenHoldings }: 
 
   if (screen.name === 'saved') {
     const { platform, person } = screen.target;
-    return <Saved undo={screen.undo} applied={screen.applied} title={`${platform.id ? platform.name : 'Other holdings'} · ${person.name}`} onDone={() => toList()} />;
+    return <Saved undo={screen.undo} applied={screen.applied} title={`${platform.id ? platform.name : 'Other holdings'}, ${person.name}`} onDone={() => toList()} />;
   }
 
   if (screen.name === 'preview') {
@@ -245,7 +260,7 @@ export function SourcesPage({ prices, connection, onAddAsset, onOpenHoldings }: 
   };
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-title tracking-tight">Update</h1>
@@ -275,12 +290,12 @@ export function SourcesPage({ prices, connection, onAddAsset, onOpenHoldings }: 
           <React.Fragment key={group.title}>
             {group === groups[3] && <RecentUpdates people={people} onNote={setNote} />}
             {group.rows.length > 0 && (
-              <Panel title={group.title}>
-                {group.rows.map((row) => {
+              <SourceGroup title={group.title} rows={group.rows} isLong={group === groups[3]}>
+                {(row) => {
                   const person = personFor(row.owner);
                   return <SourceLine key={row.key} row={row} person={person} button={buttonFor(row, person)} onPress={() => open(row.platform, person, row.method, 'list')} />;
-                })}
-              </Panel>
+                }}
+              </SourceGroup>
             )}
           </React.Fragment>
         ))}

@@ -30,7 +30,7 @@ describe('PriceFreshness', () => {
     const onEditAsset = vi.fn();
     setUp([row('Mill', { ticker: 'BOM:599999', priceIssue: 'not_found' })]);
     render(<PriceFreshness onEditAsset={onEditAsset} />);
-    await userEvent.click(screen.getByRole('button', { name: /1 needs attention/ }));
+    await userEvent.click(screen.getByRole('button', { name: '1 price needs attention' }));
     expect(screen.getByText('Nexus has no price source for this BSE code yet')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Check ticker' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Use a price sheet' })).toBeInTheDocument();
@@ -51,7 +51,7 @@ describe('PriceFreshness', () => {
       row('Undated', { priceAsOf: undefined }), row('House', { autoUpdate: false }),
     ]);
     render(<PriceFreshness />);
-    await userEvent.click(screen.getByRole('button', { name: /2 need attention/ }));
+    await userEvent.click(screen.getByRole('button', { name: '2 prices need attention' }));
     const attention = screen.getByRole('region', { name: 'Need attention' });
     expect(within(attention).getAllByRole('button').map((button) => button.textContent)).toEqual(['Check ticker', 'Choose fund']);
     // The last good price stays visible.

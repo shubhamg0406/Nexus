@@ -152,7 +152,7 @@ export function StatementPreview({ statement, person, platformName, source, back
   const open = plan.questions.length + plan.unknownAccounts.length + plan.doubleAccounts.length;
 
   return (
-    <Step back={back} onBack={onBack} title={`${platformName} · ${person.name}`} detail={`${day}${statement.accounts.map((account) => account.label).join(', ')}.`}>
+    <Step back={back} onBack={onBack} title={`${platformName}, ${person.name}`} detail={`${day}${statement.accounts.map((account) => account.label).join(', ')}.`}>
       {open > 0 && (
         <Panel title="Nexus needs to know">
           {plan.doubleAccounts.map((account) => (

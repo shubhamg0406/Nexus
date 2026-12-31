@@ -28,7 +28,7 @@ export function PlainButton({ className, ...props }: PressProps) {
 /** One step of an update: a way back, a title and the content in a narrow column. */
 export function Step({ back, onBack, title, detail, children }: { back: string; onBack: () => void; title: string; detail?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="max-w-2xl">
       <button type="button" onClick={onBack} className="-ml-1 flex min-h-11 items-center gap-1 text-sm font-medium text-link hover:underline">
         <ChevronLeft className="h-4 w-4" />{back}
       </button>
@@ -46,6 +46,11 @@ export function Panel({ title, children, className }: { key?: React.Key; title?:
       <div className={cn('divide-y divide-line overflow-hidden rounded-control border border-line bg-card', className)}>{children}</div>
     </section>
   );
+}
+
+/** The same neutral tile as beside a holding. The name is always next to it, so it is not read aloud. */
+export function PlaceTile({ name }: { name: string }) {
+  return <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-logo bg-track font-semibold text-bar">{name.trim().charAt(0).toUpperCase() || '?'}</span>;
 }
 
 export function Notice({ children, tone = 'quiet', role }: { children: React.ReactNode; tone?: 'quiet' | 'warn'; role?: 'alert' | 'status' }) {

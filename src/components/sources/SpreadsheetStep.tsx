@@ -286,7 +286,7 @@ function HoldingLine({ holding }: { key?: React.Key; holding: SheetHolding }) {
   const purchases = holding.purchases > 1 ? `, ${holding.purchases} purchases` : '';
   return (
     <Line
-      title={holding.symbol && holding.symbol !== holding.name.toUpperCase() ? `${holding.symbol} · ${holding.name}` : holding.name}
+      title={holding.symbol && holding.symbol !== holding.name.toUpperCase() ? `${holding.symbol}, ${holding.name}` : holding.name}
       note={`${holding.personName}, ${holding.place}${purchases}`}
       right={isNew ? show('sheet') : isMoved ? <>{show('nexus')} <span aria-hidden>→</span><span className="sr-only">to</span> <strong>{show('sheet')}</strong></> : `Adds ${holding.detail}`}
       rightNote={isNew ? (isAmount(holding) ? '' : formatMoney(holding.value.sheet, holding.currency)) : isMoved && holding.detail ? `Also ${holding.detail}` : ''}
