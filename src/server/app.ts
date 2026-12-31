@@ -60,7 +60,7 @@ export function createApiApp() {
     rateLimit({ max: 20, windowMs: 10 * MINUTE }),
   );
   app.use(
-    ['/api/splitwise/sync', '/api/integrations/splitwise/sync', '/api/connections/upstox/refresh', '/api/upstox/refresh', '/api/integrations/shared/refresh'],
+    ['/api/splitwise/sync', '/api/integrations/splitwise/sync', '/api/connections/upstox/refresh', '/api/upstox/refresh', '/api/connections/upstox/symbols', '/api/upstox/symbols', '/api/integrations/shared/refresh'],
     rateLimit({ max: 20, windowMs: 10 * MINUTE }),
   );
   // Interactive Brokers itself allows ten requests a minute.

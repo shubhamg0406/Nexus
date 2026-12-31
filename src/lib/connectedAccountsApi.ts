@@ -46,6 +46,8 @@ export type UpstoxConnectionSummary = {
 export type ConnectedHolding = {
   id: string;
   provider: 'upstox';
+  /** Upstox's own key, which starts with the exchange: `NSE_EQ|…`. */
+  remoteHoldingId?: string;
   isin?: string;
   ticker?: string;
   securityName: string;
@@ -150,4 +152,13 @@ export async function saveConnectedHoldingOverride(
   });
 
   return parseJsonResponse<{ override: ConnectedHolding['override'] }>(response);
+}
+
+export type ListedSymbol = { isin: string; ticker: string; name: string };
+
+/** Looks up Indian stocks by ISIN. The server answers only somebody whose own Upstox is connected. */
+export async function findIndianSymbols(isins: string[]) {
+  const headers = await requireAuthHeaders();
+  const response = await fetch('/api/connections/upstox/symbols', { method: 'POST', headers, body: JSON.stringify({ isins }) });
+  return (await parseJsonResponse<{ symbols: ListedSymbol[] }>(response)).symbols;
 }

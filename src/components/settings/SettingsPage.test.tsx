@@ -149,6 +149,16 @@ describe('Backup', () => {
     await waitFor(() => expect(portfolio.restoreBackup).toHaveBeenCalledWith(expect.objectContaining({ mode: 'replace', expected: { added: 1, changed: 0, removed: 1 }, withoutUndo: false })));
     expect(await screen.findByText(/1 added, 0 changed, 1 removed. You can undo this for 30 days/)).toBeInTheDocument();
   });
+  it('adds dividends from a copy that has the same holdings', async () => {
+    const dividends = ['1', '2'].map((id) => ({ id: `ibkr:abc:${id}`, name: 'Example one', owner: 'Alex', day: '2026-03-10', currency: 'CAD' as const, amount: 5 }));
+    portfolio.dividends = dividends.slice(0, 1);
+    render(<Page start="backup" />);
+    give(buildExportPayload({ assets: saved, assetClasses: [], baseCurrency: 'CAD', dividends }));
+    await waitFor(() => expect(screen.getByLabelText('What will change')).toHaveTextContent('Added0Changed0Removed0Dividends added1'));
+    press('Add 1 dividend');
+    press('Yes, add');
+    expect(await screen.findByText(/0 removed, 1 dividend added/)).toBeInTheDocument();
+  });
   it('warns about a copy of an earlier version, and asks before adding from it too', async () => {
     render(<Page start="backup" />);
     give([saved[0], holding('new')]);

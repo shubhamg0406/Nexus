@@ -218,3 +218,5 @@ Contributing guidelines are coming soon.
 ## License
 
 **License: TBD** — No LICENSE file is present in this repository. A decision on the open-source license is needed before the first public release.
+
+Software by others that Nexus uses or builds on, with its licences: [public/third-party-notices.txt](public/third-party-notices.txt).

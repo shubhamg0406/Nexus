@@ -73,7 +73,6 @@ Common next steps:
 
 - **Upstox** for India broker-connected holdings and India stock pricing.
 - **Splitwise** for shared expense context.
-- **CAS parser** for India mutual fund CAS PDF imports.
 - **Google Drive** for Drive sync or backup/export workflows.
 - **Pricing keys** for stronger price refresh coverage.
 
@@ -101,7 +100,7 @@ User-stored credentials require an encryption key and Firebase Admin support. Se
 Use import when you want to bring existing records into Nexus:
 
 - Manual CSV import for assets and ledger-style data.
-- CAS PDF import for India mutual fund statements, when parser support is configured.
+- An Indian statement (CAS) with stocks, funds and bonds. The browser reads the PDF; nothing has to be set up.
 - Screenshot import, when AI credentials are configured.
 
 Use export when you want a local copy or backup:

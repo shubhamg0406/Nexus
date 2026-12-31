@@ -18,7 +18,7 @@ vi.mock('../sources/useSources', () => ({ useSources: () => ({ people: [], live:
 const DAY = 86_400_000;
 const asset = (name: string, extra: Partial<Asset> = {}): Asset => ({ id: name, name, quantity: 1, currentPrice: 1000, costBasis: 800, currency: 'CAD', owner: 'Alex', country: 'Canada', assetClass: 'Cash', autoUpdate: false, lastUpdated: Date.now(), ...extra });
 const noFinance = { people: [], roomRecords: [], contributionEvents: [] };
-const actions = { onPerson: vi.fn(), onCurrency: vi.fn(), onEditAsset: vi.fn(), onOpenUpdate: vi.fn(), onManageLimits: vi.fn(), onOpenHoldings: vi.fn() };
+const actions = { onPerson: vi.fn(), onCurrency: vi.fn(), onEditAsset: vi.fn(), onOpenUpdate: vi.fn(), onManageLimits: vi.fn(), onOpenHoldings: vi.fn(), onOpenDividends: vi.fn() };
 const show = (assets: Asset[], more: Record<string, unknown> = {}, person = 'Everyone') => {
   mockUsePortfolio.mockReturnValue({ assets, rates: { USD: 1, CAD: 1.25, INR: 100 }, sources: [], dailyTotals: [], primaryCurrency: 'CAD', portfolios: [], householdFinance: noFinance, membersWaitingToJoin: [], priceNote: null, isRefreshing: false, ...more });
   return render(<Home currency="CAD" person={person} {...actions} />);

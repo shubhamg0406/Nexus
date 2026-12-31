@@ -3,6 +3,7 @@ import type { PortfolioBaseCurrency, PortfolioCurrency } from '../store/portfoli
 import { CHECKLIST_STORAGE_KEY } from './checklistTypes';
 import { readDays } from './dailyTotals';
 import type { DailyTotal } from './dailyTotals';
+import type { Dividend, DividendPeriod } from './dividends';
 import type { HouseholdFinanceState } from './householdFinance';
 
 export const NEXUS_EXPORT_VERSION = 1;
@@ -28,6 +29,8 @@ export interface ExportedPortfolio {
   secondaryCurrency?: PortfolioCurrency;
   householdFinance?: HouseholdFinanceState;
   dailyTotals?: DailyTotal[];
+  dividends?: Dividend[];
+  dividendPeriods?: DividendPeriod[];
 }
 
 export interface NexusExportData {
@@ -228,6 +231,8 @@ export interface ExportDataParams {
   portfolioName?: string;
   householdFinance?: HouseholdFinanceState;
   dailyTotals?: DailyTotal[];
+  dividends?: Dividend[];
+  dividendPeriods?: DividendPeriod[];
   connectedAccounts?: {
     upstox?: {
       status: string;
@@ -271,6 +276,8 @@ export function buildExportPayload(params: ExportDataParams): NexusExportData {
         secondaryCurrency: params.secondaryCurrency,
         householdFinance: params.householdFinance,
         dailyTotals: params.dailyTotals?.length ? params.dailyTotals : undefined,
+        dividends: params.dividends?.length ? params.dividends : undefined,
+        dividendPeriods: params.dividendPeriods?.length ? params.dividendPeriods : undefined,
       },
     ],
     connectedAccounts: connectedAccounts.length > 0 ? connectedAccounts : undefined,

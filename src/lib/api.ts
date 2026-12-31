@@ -117,6 +117,14 @@ export async function fetchHistoricalExchangeRate(date: string, from: string, to
   }
 }
 
+/** The European Central Bank's rates of every working day in between, for one US dollar. Only the two days are sent. */
+export async function fetchDayRates(from: string, to: string): Promise<Map<string, { CAD: number; INR: number }>> {
+  const response = await fetch(`https://api.frankfurter.dev/v1/${encodeURIComponent(from)}..${encodeURIComponent(to)}?base=USD&symbols=CAD,INR`, { signal: AbortSignal.timeout(10_000) });
+  if (!response.ok) throw new Error('No exchange rates right now.');
+  const { rates } = await response.json() as { rates?: Record<string, { CAD?: number; INR?: number }> };
+  return new Map(Object.entries(rates ?? {}).flatMap(([day, { CAD, INR }]) => (CAD && INR && CAD > 0 && INR > 0 ? [[day, { CAD, INR }] as const] : [])));
+}
+
 export async function searchMutualFunds(query: string) {
   void query;
   return [];

@@ -96,8 +96,10 @@ export default defineConfig(({ mode }) => {
           // Nexus tab is closed. The plugin only sets them when it registers the service worker itself.
           skipWaiting: true,
           clientsClaim: true,
+          // The PDF reader is 2 MB and only for Indian statements, so it is fetched when somebody uses it.
+          globIgnores: ['**/node_modules/**/*', '**/pdf*'],
           // Sign-in and OAuth callbacks must reach the server, not the cached app shell.
-          navigateFallbackDenylist: [/^\/api\//, /^\/__\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/__\//, /\.txt$/],
         },
         manifest: {
           name: 'Nexus Portfolio',
@@ -126,6 +128,14 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         '@': rootDir,
+      },
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          // A server that does not know `.mjs` would send the PDF worker with a type browsers refuse to run.
+          assetFileNames: ({ names }) => (names[0]?.endsWith('.mjs') ? 'assets/[name]-[hash].js' : 'assets/[name]-[hash][extname]'),
+        },
       },
     },
     server: {

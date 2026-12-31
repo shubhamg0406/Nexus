@@ -6,6 +6,7 @@ import { NEXUS_APP_ID, NEXUS_EXPORT_VERSION, computeImportResult, validateImport
 import type { ImportMode, NexusExportData } from './dataPortability';
 import { isSame } from './holdingsUpdate';
 import type { UpdateUndo } from './holdingsUpdate';
+import { applyDividends, hasDividendChange, missingDividends, readPeriods } from './dividends';
 import { normalizeHouseholdFinance } from './householdFinance';
 import { BACKUP_ID, fitRestorePoints, listRestorePoints, MAX_SAVED_BYTES, savedSize, UndoTooLargeError } from './sources';
 import type { HoldingsUndo, RestoredSettings, RestorePoint } from './sources';
@@ -118,14 +119,17 @@ export function restoreBackup(portfolio: PortfolioDocument, { data, mode, expect
   // Days saved here always stay. The copy only adds the ones from before them.
   const days = portfolio.dailyTotals ?? [];
   const addedDays = mode === 'replace' ? readDays(data.portfolios[0].dailyTotals).filter(({ day }) => !days.length || day < days[0].day) : [];
-  const summary = [[counts.added, 'added'], [counts.changed, 'changed'], [counts.removed, 'removed']].filter(([size]) => size).map(([size, word]) => `${size} ${word}`).join(', ') || 'Settings only';
+  // The same goes for dividends, whichever way the copy is brought back.
+  const copied = { add: missingDividends(portfolio.dividends, data.portfolios[0].dividends), periods: readPeriods(data.portfolios[0].dividendPeriods) };
+  const paid = hasDividendChange(copied) ? applyDividends(portfolio, copied) : null;
+  const summary = [[counts.added, 'added'], [counts.changed, 'changed'], [counts.removed, 'removed'], [paid?.added.length ?? 0, paid?.added.length === 1 ? 'dividend added' : 'dividends added']].filter(([size]) => size).map(([size, word]) => `${size} ${word}`).join(', ') || 'Settings only';
   const undo: HoldingsUndo = {
     holdings: { appliedAt: now, steps: trimSteps(steps), isWhole: true }, updateId: crypto.randomUUID(), previousSource: null,
     source: { platformId: BACKUP_ID, platformName: 'Backup', owner: '', method: 'file' },
-    settings: { before, after }, ...(addedDays.length ? { addedDays: addedDays.map(({ day }) => day) } : {}),
+    settings: { before, after }, ...(addedDays.length ? { addedDays: addedDays.map(({ day }) => day) } : {}), ...paid?.undo,
   };
   const point: RestorePoint = { at: now, summary, undo };
-  const next: PortfolioDocument = { ...portfolio, ...after, assets, ...(addedDays.length ? { dailyTotals: [...addedDays, ...days] } : {}) };
+  const next: PortfolioDocument = { ...portfolio, ...(paid ? { dividends: paid.portfolio.dividends, dividendPeriods: paid.portfolio.dividendPeriods } : {}), ...after, assets, ...(addedDays.length ? { dailyTotals: [...addedDays, ...days] } : {}) };
   const fitted = fitRestorePoints({ ...next, restorePoints: [...listRestorePoints(portfolio.restorePoints, now), point] });
   if (!fitted.restorePoints!.includes(point) && !withoutUndo) throw new UndoTooLargeError();
   if (savedSize(fitted) > MAX_SAVED_BYTES) throw new Error('This is more than one portfolio can hold. Nothing was changed.');

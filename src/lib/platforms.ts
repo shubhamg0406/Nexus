@@ -87,8 +87,18 @@ export const PLATFORMS: Platform[] = [
   { id: 'sbi', name: 'SBI', aliases: ['sbi', 'statebankofindia'], method: 'hand', everyDays: MONTH, why: 'There is only a balance to copy.' },
   { id: 'hdfc', name: 'HDFC Bank', aliases: ['hdfc', 'hdfcbank'], method: 'hand', everyDays: MONTH, why: 'There is only a balance to copy.' },
   { id: 'nps', name: 'NPS', aliases: ['nps', 'kfintech'], method: 'hand', everyDays: QUARTER, why: 'There is only a value to copy.' },
+  {
+    id: 'indianstatement', name: 'Indian statement (CAS)', aliases: ['indianstatement'], method: 'file', everyDays: MONTH,
+    why: 'One PDF lists the stocks, funds and bonds of everyone in it, whichever app they were bought with.',
+  },
   { id: 'epfo', name: 'EPF', aliases: ['epf', 'epfo'], method: 'hand', everyDays: 365, why: 'Interest is added once a year.', handHint: 'Your EPFO passbook shows the balance.' },
 ];
+
+/** One statement from India's depositories or fund registrars can cover several people and every broker. */
+export const INDIAN_STATEMENT = 'Indian statement (CAS)';
+export const INDIAN_STATEMENT_ID = 'indianstatement';
+/** They come once a month, some weeks after its end. By then there is a newer one. */
+export const INDIAN_STATEMENT_DAYS = 62;
 
 const HALF_YEAR = 182;
 

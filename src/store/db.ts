@@ -7,6 +7,10 @@ export interface Asset {
   ticker?: string;
   quantity: number;
   costBasis: number;
+  /** Nexus worked the cost out, because the units changed and nobody said what they cost. Missing when it does not apply. */
+  costIsEstimate?: true;
+  /** The day a statement over several places last confirmed the units. */
+  unitsAsOf?: number;
   currency: 'CAD' | 'INR' | 'USD';
   owner: string;
   country: 'India' | 'Canada';

@@ -131,7 +131,7 @@ Self-owned mode is currently **client-side only**. The following server integrat
 | Upstox connected accounts | Uses hosted Firebase Admin for token verification. Returns 401 for self-owned tokens. |
 | Splitwise integration | Uses hosted Firebase Admin for token verification. Returns 401 for self-owned tokens. |
 | AI credentials storage | Uses hosted Firebase Admin. Returns 401 for self-owned tokens. |
-| CAS import | Uses hosted Firebase Admin. Returns 401 for self-owned tokens. |
+| Indian statement (CAS) | Works. The browser reads the PDF. |
 | Screenshot import | Uses hosted Firebase Admin. Returns 401 for self-owned tokens. |
 | Shared integrations | Uses hosted Firestore. Self-owned users should not use shared integrations until supported. |
 

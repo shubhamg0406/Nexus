@@ -27,7 +27,7 @@ const group = (title: string) => {
 };
 const show = (email: string) => {
   state.email = email;
-  render(<SourcesPage onAddAsset={vi.fn()} onOpenHoldings={vi.fn()} />);
+  render(<SourcesPage onAddAsset={vi.fn()} onOpenHoldings={vi.fn()} onOpenDividends={vi.fn()} />);
 };
 afterEach(cleanup);
 beforeEach(() => { state.updatedAt = Date.now() - 40 * DAY; state.status = 'connected'; state.places = 0; });

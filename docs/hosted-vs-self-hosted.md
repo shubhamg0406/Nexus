@@ -55,7 +55,7 @@ Usually needed for hosted users:
 - AI API key if you want AI features and no hosted-managed AI key is available.
 - Google Drive OAuth client ID for Drive sync/export.
 - Broker developer credentials for connected account flows such as Upstox.
-- CAS parser service URL or external CAS parser API key for CAS PDF imports.
+- CAS parser service URL or key, only for the older server route that no screen uses.
 
 Usually needed for self-hosters:
 

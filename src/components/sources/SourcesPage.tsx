@@ -3,7 +3,7 @@ import { useAuth } from '../../store/AuthContext';
 import { useConnectedAccounts } from '../../store/ConnectedAccountsContext';
 import { usePortfolio } from '../../store/PortfolioContext';
 import type { HoldingChange } from '../../lib/holdingsUpdate';
-import { getPlatform, PLATFORMS } from '../../lib/platforms';
+import { getPlatform, INDIAN_STATEMENT_ID, PLATFORMS } from '../../lib/platforms';
 import type { Platform, SourceMethod } from '../../lib/platforms';
 import { describeDay, findPerson, sourceKey, SPREADSHEET_ID } from '../../lib/sources';
 import type { HoldingsUndo, Person, SourceRecord, SourceRow } from '../../lib/sources';
@@ -12,6 +12,7 @@ import { cn } from '../../lib/utils';
 import { Connections, ConnectionStep } from './ConnectionSteps';
 import type { ConnectionName } from './ConnectionSteps';
 import { FileStep } from './FileStep';
+import { IndianStatementStep } from './IndianStatementStep';
 import { HandStep } from './HandStep';
 import { IbkrStep } from './IbkrStep';
 import { Field, FIELD, MainButton, Notice, Panel, PlaceTile, PlainButton, Step } from './parts';
@@ -21,6 +22,7 @@ import { RecentUpdates } from './RecentUpdates';
 import { ScreenshotStep } from './ScreenshotStep';
 import { SheetSaved, SpreadsheetStep } from './SpreadsheetStep';
 import type { SheetResult } from './SpreadsheetStep';
+import { MissingSymbols, SymbolsStep } from './SymbolsStep';
 import { useSources } from './useSources';
 
 type Target = { platform: Platform; person: Person; method: SourceMethod; from: 'list' | 'add' };
@@ -28,6 +30,8 @@ type Screen =
   | { name: 'list' }
   | { name: 'add' }
   | { name: 'sheet' }
+  | { name: 'symbols' }
+  | { name: 'indian'; from: Target['from'] }
   | { name: 'sheet-saved'; result: SheetResult }
   | { name: 'update'; target: Target }
   | { name: 'platform'; target: Target }
@@ -77,12 +81,14 @@ const METHOD_TEXT: Record<SourceMethod, { title: string; note: string }> = {
   hand: { title: 'Enter by hand', note: 'Best for one or two holdings.' },
 };
 
-function AddStep({ people, onBack, onChoose, onScreenshot }: { people: Person[]; onBack: () => void; onChoose: (platform: Platform, person: Person, method: SourceMethod) => void; onScreenshot: (platform: Platform, person: Person) => void }) {
+function AddStep({ people, onBack, onChoose, onScreenshot, onIndian }: { people: Person[]; onBack: () => void; onIndian: () => void; onChoose: (platform: Platform, person: Person, method: SourceMethod) => void; onScreenshot: (platform: Platform, person: Person) => void }) {
   const [platformId, setPlatformId] = useState('');
   const [otherName, setOtherName] = useState('');
   const [owner, setOwner] = useState(people[0]?.label ?? '');
   const platform = platformId === 'other' ? (otherName.trim() ? getPlatform(otherName) : null) : PLATFORMS.find((known) => known.id === platformId) ?? null;
   const person = findPerson(people, owner);
+  // One statement covers several people, so it asks who is who once it is read.
+  const isIndian = platformId === INDIAN_STATEMENT_ID;
   const methods: SourceMethod[] = platform ? [...(platform.directId ? ['direct' as const] : []), 'file', 'hand'] : [];
 
   return (
@@ -95,14 +101,23 @@ function AddStep({ people, onBack, onChoose, onScreenshot }: { people: Person[];
             <option value="other">Another platform</option>
           </select>
         </Field>
-        <Field label="Whose account">
-          <select className={FIELD} value={owner} onChange={(event) => setOwner(event.target.value)}>
-            {people.map((candidate) => <option key={candidate.label} value={candidate.label}>{candidate.name}</option>)}
-          </select>
-        </Field>
+        {!isIndian && (
+          <Field label="Whose account">
+            <select className={FIELD} value={owner} onChange={(event) => setOwner(event.target.value)}>
+              {people.map((candidate) => <option key={candidate.label} value={candidate.label}>{candidate.name}</option>)}
+            </select>
+          </Field>
+        )}
         {platformId === 'other' && <Field label="Name of the platform"><input className={FIELD} value={otherName} onChange={(event) => setOtherName(event.target.value)} /></Field>}
       </div>
-      {platform && person && (
+      {isIndian && (
+        <section className="rounded-control border-2 border-action bg-card p-5">
+          <h3 className="text-lg font-semibold">Upload the PDF</h3>
+          <p className="mb-4 mt-1 text-mute">{platform!.why}</p>
+          <MainButton onClick={onIndian}>Upload the PDF</MainButton>
+        </section>
+      )}
+      {!isIndian && platform && person && (
         <>
           <section className="rounded-control border-2 border-action bg-card p-5">
             <h3 className="text-lg font-semibold">{METHOD_TEXT[platform.method].title}</h3>
@@ -128,7 +143,7 @@ function AddStep({ people, onBack, onChoose, onScreenshot }: { people: Person[];
 }
 
 /** Where every holding comes from, when it was last brought up to date, and one button to do it again. */
-export function SourcesPage({ prices, connection, onAddAsset, onOpenHoldings }: { key?: React.Key; prices?: React.ReactNode; connection?: ConnectionName; onAddAsset: () => void; onOpenHoldings: () => void }) {
+export function SourcesPage({ prices, connection, onAddAsset, onOpenHoldings, onOpenDividends }: { key?: React.Key; prices?: React.ReactNode; connection?: ConnectionName; onAddAsset: () => void; onOpenHoldings: () => void; onOpenDividends: () => void }) {
   const { user } = useAuth();
   const { sources, saveSource } = usePortfolio();
   const { connectUpstox, upstox, error: upstoxError } = useConnectedAccounts();
@@ -150,6 +165,10 @@ export function SourcesPage({ prices, connection, onAddAsset, onOpenHoldings }: 
 
   const open = (platform: Platform, person: Person, method: SourceMethod, from: Target['from']) => {
     setNote('');
+    if (platform.id === INDIAN_STATEMENT_ID) {
+      setScreen({ name: 'indian', from });
+      return;
+    }
     if (method === 'direct' && platform.directId === 'upstox') {
       if (isMe(person)) connectUpstox('sources');
       else toList(`${person.name} has to sign in to Upstox from their own Nexus account.`);
@@ -164,7 +183,9 @@ export function SourcesPage({ prices, connection, onAddAsset, onOpenHoldings }: 
 
   if (screen.name === 'sheet') return <SpreadsheetStep people={people} onBack={() => toList()} onSaved={(result) => setScreen({ name: 'sheet-saved', result })} />;
   if (screen.name === 'sheet-saved') return <SheetSaved result={screen.result} onDone={() => toList()} onOpenHoldings={onOpenHoldings} />;
-  if (screen.name === 'add') return <AddStep people={people} onBack={() => toList()} onChoose={(platform, person, method) => open(platform, person, method, 'add')} onScreenshot={(platform, person) => setScreen({ name: 'screenshot', target: { platform, person, method: 'hand', from: 'add' } })} />;
+  if (screen.name === 'add') return <AddStep people={people} onBack={() => toList()} onChoose={(platform, person, method) => open(platform, person, method, 'add')} onScreenshot={(platform, person) => setScreen({ name: 'screenshot', target: { platform, person, method: 'hand', from: 'add' } })} onIndian={() => setScreen({ name: 'indian', from: 'add' })} />;
+  if (screen.name === 'indian') return <IndianStatementStep people={people} back={screen.from === 'add' ? 'Add a place' : 'Update'} onBack={() => (screen.from === 'add' ? setScreen({ name: 'add' }) : toList())} onDone={() => toList()} onFindSymbols={() => setScreen({ name: 'symbols' })} />;
+  if (screen.name === 'symbols') return <SymbolsStep people={people} back="Update" onBack={() => toList()} onSaved={toList} />;
   if (screen.name === 'connection') return <ConnectionStep key={screen.connection} name={screen.connection} onBack={() => toList()} />;
 
   if (screen.name === 'saved') {
@@ -277,6 +298,7 @@ export function SourcesPage({ prices, connection, onAddAsset, onOpenHoldings }: 
       <div className="space-y-6">
         {note && <Notice role="status">{note}</Notice>}
         {upstoxError && upstox && upstox.status !== 'disconnected' && <Notice role="alert">{upstoxError}</Notice>}
+        <MissingSymbols onFind={() => { setNote(''); setScreen({ name: 'symbols' }); }} />
         <Panel title="My spreadsheet">
           <div className="flex items-center justify-between gap-4 px-4 py-3">
             <div>
@@ -299,6 +321,12 @@ export function SourcesPage({ prices, connection, onAddAsset, onOpenHoldings }: 
             )}
           </React.Fragment>
         ))}
+        <Panel title="Dividends">
+          <div className="flex items-center justify-between gap-4 px-4 py-3">
+            <p className="text-mute">What your holdings paid, from the files you already use or by hand</p>
+            <PlainButton className="w-28 shrink-0 px-2" onClick={onOpenDividends} aria-label="Open dividends">Open</PlainButton>
+          </div>
+        </Panel>
         <Connections onOpen={(name) => { setNote(''); setScreen({ name: 'connection', connection: name }); }} />
       </div>
     </div>

@@ -7,6 +7,7 @@ import { readStatementFile, readWithColumns } from '../../lib/statements';
 import type { ColumnMapping, ColumnRole } from '../../lib/statements';
 import type { Statement, StatementCurrency } from '../../lib/statements/types';
 import { cn } from '../../lib/utils';
+import { DividendGuide } from '../dividends/DividendGuide';
 import { Field, FIELD, MainButton, messageOf, Notice, PlainButton, Step, Steps } from './parts';
 
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -133,6 +134,7 @@ export function FileStep({ platform, person, currency, back, onBack, onRead, onR
       <Steps steps={guide.steps} />
       {guide.url && <a href={guide.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center font-medium text-link underline">Open {platform.name}</a>}
       {guide.unsure && <p className="text-sm text-mute">{guide.unsure}</p>}
+      <DividendGuide platformId={platform.id} method="file" />
       <div
         onDragOver={(event) => { event.preventDefault(); setIsOver(true); }} onDragLeave={() => setIsOver(false)}
         onDrop={(event) => { event.preventDefault(); setIsOver(false); void readFile(event.dataTransfer.files[0]); }}

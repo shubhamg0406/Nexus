@@ -1,3 +1,4 @@
+import type { Dividend, DividendPeriod } from '../lib/dividends';
 import type { DailyTotal } from '../lib/dailyTotals';
 import { DEFAULT_PRICE_PROVIDER_SETTINGS } from '../lib/api';
 import type { Asset, AssetClassDef } from './db';
@@ -104,6 +105,9 @@ export interface PortfolioDocument {
   restorePoints?: RestorePoint[];
   /** Oldest first. */
   dailyTotals?: DailyTotal[];
+  /** Oldest first. */
+  dividends?: Dividend[];
+  dividendPeriods?: DividendPeriod[];
   priceProviderSettings: typeof DEFAULT_PRICE_PROVIDER_SETTINGS;
   updatedAt?: unknown;
 }
@@ -231,6 +235,8 @@ export function normalizePortfolio(data: Partial<PortfolioDocument>): PortfolioD
     ...(Array.isArray(data.holdingsUpdates) ? { holdingsUpdates: data.holdingsUpdates } : {}),
     ...(Array.isArray(data.restorePoints) ? { restorePoints: data.restorePoints } : {}),
     ...(Array.isArray(data.dailyTotals) ? { dailyTotals: data.dailyTotals } : {}),
+    ...(Array.isArray(data.dividends) ? { dividends: data.dividends } : {}),
+    ...(Array.isArray(data.dividendPeriods) ? { dividendPeriods: data.dividendPeriods } : {}),
     priceProviderSettings: {
       ...DEFAULT_PRICE_PROVIDER_SETTINGS,
       ...(data.priceProviderSettings || {}),

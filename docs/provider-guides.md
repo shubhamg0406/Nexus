@@ -121,7 +121,9 @@ More detail: [Troubleshooting](troubleshooting.md#oauth-integrations), [Security
 
 ## CAS parser
 
-CAS parser support is for India mutual fund CAS PDF imports.
+Nobody needs this to import a statement. **Update → Add a place → Indian statement (CAS)** reads the PDF in the browser and sends it nowhere; see [Updating holdings](sources.md).
+
+The server route described here is older. No screen calls it. It exists only for someone who sets up a parser of their own, and it sends the PDF and its password to that parser.
 
 Recommended self-hosted path:
 
