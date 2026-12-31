@@ -14,8 +14,8 @@ export function AppMenu({ current, onOpen }: { current: string; onOpen: (page: P
   const { rows, isWaiting } = useSources();
   const due = listPlaces(rows.filter((row) => row.state === 'due' && !isWaiting(row))).length;
   return (
-    <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 gap-1 border-t border-line bg-card px-2 pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:inset-y-0 lg:right-auto lg:flex lg:w-[214px] lg:flex-col lg:justify-start lg:gap-1 lg:border-r lg:border-t-0 lg:px-3.5 lg:py-6">
-      <p aria-hidden className="hidden px-3.5 pb-3.5 text-[19px] font-title lg:block">Nexus</p>
+    <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-4 gap-1 border-t border-line bg-card px-2 lg:look-menu pt-1.5 pb-[calc(0.5rem+env(safe-area-inset-bottom))] lg:inset-y-0 lg:right-auto lg:flex lg:w-[214px] lg:flex-col lg:justify-start lg:gap-1 lg:border-r lg:border-t-0 lg:px-3.5 lg:py-6">
+      <p aria-hidden className="hidden px-3.5 pb-3.5 text-[19px] font-title text-ink lg:block">Nexus</p>
       {PAGES.map(({ page, label, icon: Icon }) => {
         const isOn = page === current;
         return (

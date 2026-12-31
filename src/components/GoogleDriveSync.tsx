@@ -196,7 +196,7 @@ export function GoogleDriveSync() {
         </>
       )}
       {error && (
-        <div className="flex items-center text-red-500 text-sm mt-2 sm:mt-0">
+        <div className="flex items-center text-loss text-sm mt-2 sm:mt-0">
           <AlertCircle className="h-4 w-4 mr-1" />
           {error}
         </div>

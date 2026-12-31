@@ -72,42 +72,63 @@ export function Home(props: HomeProps) {
   const day = isFromToday(counted) ? 'today' : 'on the last trading day';
   const shownParts = showAll || parts.length === FEW + 1 ? parts : parts.slice(0, FEW);
 
+  const hasChart = points.length >= DAYS_FOR_CHART;
+
+  const changes = (
+    <div>
+      <p className="mt-1.5 flex flex-wrap gap-x-5 gap-y-0.5">
+        <span>{totals.day === null ? <span className="text-mute">Today’s change is not known yet</span> : <><Change value={totals.day} currency={currency} className="font-semibold" /> {day}</>}</span>
+        <span>{totals.withCost === 0 ? <span className="text-mute">Gain since you bought: not known</span> : <><Change value={totals.gain} currency={currency} className="font-semibold" /> since you bought ({percent(totals.gain / totals.cost)})</>}</span>
+      </p>
+      {totals.owed > 0 && <p className="mt-1 text-[15px] text-mute">After <Amount value={totals.owed} currency={currency} /> owed{counted.every(({ value, className }) => value >= 0 || className === 'Credit card') && ' on credit cards'}</p>}
+      {totals.withoutCost > 0 && (
+        <button type="button" className="min-h-11 text-left text-[15px] text-mute underline decoration-line underline-offset-4 hover:decoration-current" onClick={() => props.onOpenHoldings({ key: 'result', label: UNKNOWN_COST })}>
+          {totals.withoutCost === 1 ? '1 holding has no purchase price, so it is' : `${totals.withoutCost} holdings have no purchase price, so they are`} left out of the gain
+        </button>
+      )}
+    </div>
+  );
+  const freshness = (
+    <button type="button" onClick={onOpenUpdate} className={cn('mt-3 flex min-h-14 w-full items-center justify-between gap-3 rounded-control px-4 py-2.5 text-left', isOld ? 'bg-warn-soft' : 'bg-soft')}>
+      <span className="min-w-0">
+        <span className="block font-semibold">{isRefreshing ? 'Updating prices…' : prices.text || 'No prices to look up'}</span>
+        <span className="block">{places.length ? describePlaces(places) : prices.old ? 'Quantities and balances are up to date' : 'Everything is up to date'}</span>
+      </span>
+      <span className={cn('shrink-0 font-semibold', isOld ? 'text-warn' : 'text-link')}>{isOld ? 'Update' : 'View'}</span>
+    </button>
+  );
+
   return (
     <div>
       <PageTop title="Home" household={household} choices={props} />
 
-      <section aria-label="Net worth">
-        <p className="text-[15px] text-mute">{isEveryone ? 'Household net worth' : `${person}’s net worth`}</p>
-        <p className="text-[42px] font-title leading-[1.1] tracking-[-0.025em] sm:text-[50px]" title={money(totals.net, currency, 2)}><Amount value={totals.net} currency={currency} /></p>
-        <p className="mt-1.5 flex flex-wrap gap-x-5 gap-y-0.5">
-          <span>{totals.day === null ? <span className="text-mute">Today’s change is not known yet</span> : <><Change value={totals.day} currency={currency} className="font-semibold" /> {day}</>}</span>
-          <span>{totals.withCost === 0 ? <span className="text-mute">Gain since you bought: not known</span> : <><Change value={totals.gain} currency={currency} className="font-semibold" /> since you bought ({percent(totals.gain / totals.cost)})</>}</span>
-        </p>
-        {totals.owed > 0 && <p className="mt-1 text-[15px] text-mute">After <Amount value={totals.owed} currency={currency} /> owed{counted.every(({ value, className }) => value >= 0 || className === 'Credit card') && ' on credit cards'}</p>}
-        {totals.withoutCost > 0 && (
-          <button type="button" className="min-h-11 text-left text-[15px] text-mute underline decoration-line underline-offset-4 hover:decoration-current" onClick={() => props.onOpenHoldings({ key: 'result', label: UNKNOWN_COST })}>
-            {totals.withoutCost === 1 ? '1 holding has no purchase price, so it is' : `${totals.withoutCost} holdings have no purchase price, so they are`} left out of the gain
-          </button>
+      <section aria-label="Net worth" className={cn('look-panel rounded-panel px-5 py-5 text-ink shadow-lifted sm:px-6 lg:grid lg:items-center lg:gap-x-10', hasChart ? 'lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)]' : 'lg:grid-cols-[repeat(2,minmax(0,1fr))]')}>
+        <div>
+          <p className="text-[15px] text-mute">{isEveryone ? 'Household net worth' : `${person}’s net worth`}</p>
+          <p className="text-[42px] font-title leading-[1.1] tracking-[-0.025em] sm:text-[50px]" title={money(totals.net, currency, 2)}><Amount value={totals.net} currency={currency} /></p>
+          {!isSample && changes}
+          {hasChart && freshness}
+        </div>
+        {isSample ? changes : hasChart ? <HistoryChart points={points} currency={currency} /> : (
+          <div>
+            {freshness}
+            {Number.isFinite(totals.net) && <p className="mt-3 text-[15px] text-mute">A chart starts here on the third day you open Nexus.</p>}
+          </div>
         )}
-        {!isSample && (
-          <button type="button" onClick={onOpenUpdate} className={cn('mt-3 flex min-h-14 w-full items-center justify-between gap-3 rounded-control px-4 py-3 text-left', isOld ? 'bg-warn-soft' : 'bg-soft')}>
-            <span className="min-w-0">
-              <span className="block font-semibold">{isRefreshing ? 'Updating prices…' : prices.text || 'No prices to look up'}</span>
-              <span className="block">{places.length ? describePlaces(places) : prices.old ? 'Quantities and balances are up to date' : 'Everything is up to date'}</span>
-            </span>
-            <span className={cn('shrink-0 font-semibold', isOld ? 'text-warn' : 'text-link')}>{isOld ? 'Update' : 'View'}</span>
-          </button>
-        )}
-        {priceNote && <p role="status" className="mt-2 text-[15px] text-mute">{priceNote}</p>}
-        {reminders.map(({ id, name, program, remaining, currency: own, deadline }) => (
-          <button key={id} type="button" onClick={props.onManageLimits} className="mt-2.5 flex min-h-12 w-full items-center justify-between gap-3 rounded-control border border-line bg-card px-4 py-2.5 text-left">
-            <span>{name} has <Amount value={remaining} currency={own} /> of {program} room left until {deadline.toLocaleDateString('en-CA', { month: 'long', day: 'numeric' })}</span>
-            <span className="shrink-0 font-semibold text-link">View</span>
-          </button>
-        ))}
-        {points.length >= DAYS_FOR_CHART ? <HistoryChart points={points} currency={currency} />
-          : !isSample && Number.isFinite(totals.net) && <p className="mt-3 text-[15px] text-mute">A chart starts here on the third day you open Nexus.</p>}
       </section>
+      {priceNote && <p role="status" className="mt-3 text-[15px] text-mute">{priceNote}</p>}
+      {reminders.length > 0 && (
+        <ul aria-label="Reminders" className="mt-3 grid gap-2.5 lg:grid-cols-[repeat(auto-fit,minmax(26rem,1fr))]">
+          {reminders.map(({ id, name, program, remaining, currency: own, deadline }) => (
+            <li key={id}>
+              <button type="button" onClick={props.onManageLimits} className="flex h-full min-h-12 w-full items-center justify-between gap-3 rounded-control border border-line bg-card px-4 py-2.5 text-left">
+                <span>{name} has <Amount value={remaining} currency={own} /> of {program} room left until {deadline.toLocaleDateString('en-CA', { month: 'long', day: 'numeric' })}</span>
+                <span className="shrink-0 font-semibold text-link">View</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <div className="mt-7 grid grid-cols-[minmax(0,1fr)] gap-x-8 gap-y-7 lg:grid-cols-[repeat(2,minmax(0,1fr))]">
         <section aria-labelledby="where-it-is">

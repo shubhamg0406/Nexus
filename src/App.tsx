@@ -167,8 +167,8 @@ export function MainApp() {
     <div className="min-h-screen bg-page lg:pl-[214px] font-sans text-base text-ink tabular-nums">
       <AppMenu current={currentView} onOpen={openPage} />
       {isTestPortfolio && (
-        <div role="status" className="border-b border-amber-300 bg-amber-50 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-          <div className="mx-auto flex max-w-[1060px] flex-wrap items-center gap-x-4 px-4 py-1 sm:px-6">
+        <div role="status" className="border-b border-warn/30 bg-warn-soft text-sm text-warn">
+          <div className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-x-4 px-4 py-1 sm:px-6">
             <p className="py-2"><strong>Test portfolio.</strong> A copy on this device, not part of your real totals.</p>
             <button type="button" className="min-h-11 font-medium underline" onClick={closeTestPortfolio}>Back to my portfolio</button>
             <button type="button" className="min-h-11 font-medium underline" onClick={() => void removeTestPortfolio()}>Remove it</button>
@@ -176,7 +176,7 @@ export function MainApp() {
         </div>
       )}
 
-      <main className="mx-auto max-w-[1060px] px-4 pb-28 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:px-6 lg:py-7">
+      <main className="mx-auto max-w-[1320px] px-4 pb-28 pt-[calc(0.75rem+env(safe-area-inset-top))] sm:px-6 lg:py-7">
         {currentView === 'dashboard' && (
           <Home
             {...choices} onEditAsset={handleEditAsset} onOpenUpdate={openUpdate} onOpenHoldings={openHoldings}
@@ -214,7 +214,7 @@ export function MainApp() {
         )}
         {currentView === 'assets' && <Holdings key={holdingsVisit.count} start={holdingsVisit.start} {...choices} onEditAsset={handleEditAsset} onOpenUpdate={openUpdate} />}
         {currentView === 'sources' && (
-          <React.Suspense fallback={<p role="status" className="text-slate-500 dark:text-slate-400">Loading…</p>}>
+          <React.Suspense fallback={<p role="status" className="text-mute">Loading…</p>}>
             <SourcesPage key={sourcesVisit} prices={<PriceFreshness onEditAsset={handleEditAsset} />} onAddAsset={addHolding} onOpenHoldings={() => openHoldings()} />
           </React.Suspense>
         )}
@@ -346,7 +346,7 @@ function SelfOwnedSignInGate({ onSignedIn }: { onSignedIn: () => void }) {
         title="Sign in to your Firebase"
         description={authError || 'Sign in with Google to authenticate against your own Firebase project. Your portfolio data will be stored there.'}
         action={(
-          <Button onClick={() => void signInWithGoogle()} className="bg-[#00875A] hover:bg-emerald-700 text-white">
+          <Button onClick={() => void signInWithGoogle()} className="bg-action hover:bg-action-strong text-on-action">
             Sign in with Google
           </Button>
         )}

@@ -35,7 +35,7 @@ export function PriceSheetCard() {
           Nexus can keep a sheet called Nexus Prices in your Google Drive and read stock, ETF and exchange-rate prices from it. It is free.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4 text-sm text-slate-600 dark:text-slate-300">
+      <CardContent className="space-y-4 text-sm text-mute">
         <ul className="list-disc space-y-1 pl-5">
           <li>The sheet holds ticker symbols and price formulas. Your quantities, values, names and accounts are never written to it.</li>
           <li>Nexus can open only the files it created itself, not the rest of your Drive.</li>
@@ -45,13 +45,13 @@ export function PriceSheetCard() {
         </ul>
 
         {priceSheet.status === 'off' && (
-          <Button onClick={() => void connect()} disabled={isConnecting || isRefreshing} className="rounded-lg bg-action text-white hover:bg-action-strong">
+          <Button onClick={() => void connect()} disabled={isConnecting || isRefreshing} className="rounded-lg bg-action text-on-action hover:bg-action-strong">
             {isConnecting ? 'Connecting…' : 'Connect Google'}
           </Button>
         )}
         {priceSheet.status === 'connected' && (
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-medium text-slate-900 dark:text-slate-100">{isRefreshing ? 'Connected. Reading prices…' : 'Connected'}</span>
+            <span className="font-medium text-ink">{isRefreshing ? 'Connected. Reading prices…' : 'Connected'}</span>
             {priceSheet.url && (
               <a href={priceSheet.url} target="_blank" rel="noreferrer" className="underline">Open the sheet</a>
             )}

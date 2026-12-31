@@ -8,17 +8,17 @@ function EventStatusBadge({ status }: { status: SetupEventStatus }) {
     success: {
       icon: <CheckCircle2 className="h-3.5 w-3.5" />,
       label: 'Done',
-      classes: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200',
+      classes: 'bg-soft text-link ',
     },
     info: {
       icon: <Info className="h-3.5 w-3.5" />,
       label: 'Info',
-      classes: 'bg-sky-100 text-sky-800 dark:bg-sky-950/40 dark:text-sky-200',
+      classes: 'bg-soft text-link ',
     },
     skipped: {
       icon: <MinusCircle className="h-3.5 w-3.5" />,
       label: 'Skipped',
-      classes: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
+      classes: 'bg-track text-mute ',
     },
   };
 
@@ -37,21 +37,21 @@ function formatTimestamp(value: number): string {
 
 function EventRow({ event }: { event: SetupEvent }) {
   return (
-    <div className="flex flex-col gap-1 rounded-lg border border-slate-100 bg-white p-3 text-sm dark:border-slate-800 dark:bg-slate-950">
+    <div className="flex flex-col gap-1 rounded-lg border border-line bg-card p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <EventStatusBadge status={event.status} />
-          <span className="font-medium text-slate-900 dark:text-white text-sm">
+          <span className="font-medium text-ink text-sm">
             {event.label}
           </span>
         </div>
-        <span className="text-xs text-slate-400 dark:text-slate-500">
+        <span className="text-xs text-mute">
           <Clock className="mr-1 inline-block h-3 w-3 align-text-bottom" />
           {formatTimestamp(event.timestamp)}
         </span>
       </div>
       {event.details && (
-        <p className="text-xs text-slate-500 dark:text-slate-400 ml-0">
+        <p className="text-xs text-mute ml-0">
           {event.details}
         </p>
       )}
@@ -78,9 +78,9 @@ export function SetupHistoryPanel({ events, onClear }: SetupHistoryPanelProps) {
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
+    <div className="rounded-2xl border border-line bg-card p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+        <h3 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-mute">
           <Clock className="h-4 w-4" />
           Setup History
         </h3>
@@ -101,7 +101,7 @@ export function SetupHistoryPanel({ events, onClear }: SetupHistoryPanelProps) {
       </div>
 
       {isEmpty ? (
-        <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+        <p className="py-6 text-center text-sm text-mute">
           No setup events recorded yet. Actions like changing provider settings or running imports will appear here.
         </p>
       ) : (

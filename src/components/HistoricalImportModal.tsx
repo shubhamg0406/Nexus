@@ -86,7 +86,7 @@ export function HistoricalImportModal({
       <div className="space-y-4 p-4">
         {!parseResult && !success && (
           <div>
-            <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-300 bg-slate-50 p-8 text-slate-500 hover:border-slate-400 hover:bg-slate-100">
+            <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-field bg-page p-8 text-mute hover:border-field hover:bg-track">
               <Upload className="mb-2 h-8 w-8" />
               <span className="text-sm font-medium">Choose CSV file</span>
               <span className="mt-1 text-xs">or drag and drop</span>
@@ -101,7 +101,7 @@ export function HistoricalImportModal({
         )}
 
         {error && (
-          <div className="flex items-start gap-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+          <div className="flex items-start gap-3 rounded-lg border border-loss/30 bg-loss-soft p-3 text-sm text-loss">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <pre className="whitespace-pre-wrap font-sans text-sm">{error}</pre>
           </div>
@@ -109,12 +109,12 @@ export function HistoricalImportModal({
 
         {parseResult && !success && (
           <div className="space-y-3">
-            <div className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
-              <div className="flex items-center gap-2 font-medium text-slate-900">
+            <div className="rounded-lg border border-line bg-card p-3 text-sm">
+              <div className="flex items-center gap-2 font-medium text-ink">
                 <FileText className="h-4 w-4" />
                 Preview
               </div>
-              <div className="mt-2 space-y-1 text-slate-600">
+              <div className="mt-2 space-y-1 text-mute">
                 <div>{parseResult.summary.totalRows} price points</div>
                 <div>{parseResult.summary.uniqueTickers} unique tickers</div>
                 {parseResult.summary.dateRange && (
@@ -124,7 +124,7 @@ export function HistoricalImportModal({
                 )}
               </div>
               {parseResult.warnings.length > 0 && (
-                <div className="mt-2 text-xs text-amber-600">
+                <div className="mt-2 text-xs text-warn">
                   {parseResult.warnings.length} warning(s)
                 </div>
               )}
@@ -141,7 +141,7 @@ export function HistoricalImportModal({
 
         {success && (
           <div className="space-y-3">
-            <div className="flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-emerald-800">
+            <div className="flex items-center gap-3 rounded-lg border border-line bg-soft p-4 text-link">
               <CheckCircle2 className="h-5 w-5 shrink-0" />
               <div className="text-sm font-medium">Historical data imported successfully</div>
             </div>

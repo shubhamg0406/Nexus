@@ -32,14 +32,14 @@ function CostPostureBadge({ posture }: { posture: ProviderCapabilityDisplayRow['
 function BooleanBadge({ value }: { value: boolean }) {
   if (value) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
+      <span className="inline-flex items-center gap-1 rounded-full bg-soft px-2 py-0.5 text-xs font-medium text-link">
         <CheckCircle className="h-3 w-3" />
         Yes
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+    <span className="inline-flex items-center gap-1 rounded-full bg-page px-2 py-0.5 text-xs font-medium text-mute">
       <XCircle className="h-3 w-3" />
       No
     </span>
@@ -74,7 +74,7 @@ export function ProviderCapabilityMatrix() {
     <Card className="border-none shadow-sm rounded-2xl">
       <CardHeader>
         <div className="flex items-center gap-2">
-          <Grid3X3 className="h-5 w-5 text-slate-700 dark:text-slate-300" />
+          <Grid3X3 className="h-5 w-5 text-ink" />
           <CardTitle>Provider Capability Matrix</CardTitle>
         </div>
         <CardDescription>
@@ -88,13 +88,13 @@ export function ProviderCapabilityMatrix() {
       <CardContent>
         {loading && (
           <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+            <Loader2 className="h-6 w-6 animate-spin text-mute" />
           </div>
         )}
 
         {error && (
           <div className="flex flex-col items-center gap-3 py-6">
-            <div className="flex items-center gap-2 text-sm text-rose-600 dark:text-rose-400">
+            <div className="flex items-center gap-2 text-sm text-loss">
               <AlertCircle className="h-4 w-4" />
               <span>{error}</span>
             </div>
@@ -105,7 +105,7 @@ export function ProviderCapabilityMatrix() {
         )}
 
         {!loading && !error && rows.length > 0 && (
-          <div className="overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800">
+          <div className="overflow-hidden rounded-2xl border border-line">
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -121,8 +121,8 @@ export function ProviderCapabilityMatrix() {
                 {rows.map((row) => (
                   <TableRow key={row.key}>
                     <TableCell className="pl-4">
-                      <div className="font-semibold text-slate-900 dark:text-white">{row.capability}</div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{row.description}</div>
+                      <div className="font-semibold text-ink">{row.capability}</div>
+                      <div className="text-xs text-mute mt-0.5">{row.description}</div>
                     </TableCell>
                     <TableCell>
                       <BooleanBadge value={row.hostedAvailable} />
@@ -136,7 +136,7 @@ export function ProviderCapabilityMatrix() {
                     <TableCell>
                       <div className="space-y-1">
                         <SetupStatusBadge status={row.setupStatus} />
-                        <div className="text-xs text-slate-500 dark:text-slate-400">{row.setupHint}</div>
+                        <div className="text-xs text-mute">{row.setupHint}</div>
                       </div>
                     </TableCell>
                     <TableCell className="pr-4 text-right">
@@ -154,7 +154,7 @@ export function ProviderCapabilityMatrix() {
                         </Button>
                       )}
                       {!row.docsPath && (
-                        <span className="text-xs text-slate-400">—</span>
+                        <span className="text-xs text-mute">—</span>
                       )}
                     </TableCell>
                   </TableRow>
@@ -165,7 +165,7 @@ export function ProviderCapabilityMatrix() {
         )}
 
         {!loading && !error && rows.length === 0 && (
-          <div className="flex items-center justify-center py-8 text-sm text-slate-500 dark:text-slate-400">
+          <div className="flex items-center justify-center py-8 text-sm text-mute">
             No provider data available.
           </div>
         )}

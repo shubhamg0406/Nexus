@@ -2,10 +2,12 @@ import type { Asset, AssetClassDef } from '../store/db';
 import { dayOf, readDays } from './dailyTotals';
 import type { DailyTotal } from './dailyTotals';
 import { convertAmount, getCurrentTotal } from './portfolioMetrics';
+import { buildHouseholdFinanceBaseline } from './householdFinance';
+import type { HouseholdFinanceState } from './householdFinance';
 import type { SourceRecord } from './sources';
 
-/** Invented households for trying the screens: `npm run dev:mock`, then `?scene=home`, `new` (no saved days), `empty`, `old`, `long` (long names), or a number of holdings. */
-export interface Scene { assets: Asset[]; sources: SourceRecord[]; assetClasses?: AssetClassDef[]; dailyTotals?: DailyTotal[] }
+/** Invented households for trying the screens: `npm run dev:mock`, then `?scene=home`, `new` (no saved days), `empty`, `old`, `long` (long names), `loss`, `big` (eight digits), or a number of holdings. */
+export interface Scene { assets: Asset[]; sources: SourceRecord[]; assetClasses?: AssetClassDef[]; dailyTotals?: DailyTotal[]; householdFinance?: HouseholdFinanceState }
 
 const DAY = 86_400_000;
 const now = Date.now();
@@ -73,6 +75,14 @@ function withOldValues(): Scene {
   };
 }
 
+/** Room that ends this year, so Home reminds of it only from the middle of November. */
+function withRoomLeft(scene: Scene): Scene {
+  const finance = buildHouseholdFinanceBaseline({ assets: scene.assets, members: [] });
+  const personId = finance.people.find(({ sourceOwnerLabel }) => sourceOwnerLabel === 'Alex')!.id;
+  const roomRecords: HouseholdFinanceState['roomRecords'] = [{ id: 'scene-room', personId, programCode: 'CA_FHSA', periodKey: String(new Date(now).getFullYear()), currency: 'CAD', openingRoom: 8000, adjustments: 0, asOfDate: dayOf(now, 'CAD'), source: 'user_entered', updatedAt: now }];
+  return { ...scene, householdFinance: { ...finance, roomRecords } };
+}
+
 function many(size: number): Scene {
   const base = home();
   const people = ['Alex', 'Sam', 'Maple Studio Inc'];
@@ -94,15 +104,23 @@ function withLongNames(): Scene {
   return { ...scene, assets: scene.assets.map((asset) => ({ ...asset, name: `${asset.name}, Accumulating Units, Series F, Hedged to Canadian Dollars`, currentPrice: (asset.currentPrice ?? 0) * 10, costBasis: asset.costBasis * 10 })) };
 }
 
+/** Every amount this many times as large, and yesterday's prices this many times today's. */
+function timesPrice(scene: Scene, times: number, before?: number): Scene {
+  return { ...scene, assets: scene.assets.map((asset) => {
+    const currentPrice = (asset.currentPrice ?? 0) * times;
+    return { ...asset, currentPrice, costBasis: times > 1 ? asset.costBasis * times : asset.costBasis, ...(asset.previousClose ? { previousClose: before ? currentPrice * before : asset.previousClose * times } : {}) };
+  }) };
+}
+
 /** Invented days that end near today's total, with gaps for days nobody opened Nexus. */
-function withHistory(scene: Scene, days = 400): Scene {
+function withHistory(scene: Scene, growth = 0.07, days = 400): Scene {
   const rates = { CAD: 1.37, INR: 84 };
   const owners = [...new Set(scene.assets.map(({ owner }) => owner))].map((owner) => {
     const net = scene.assets.filter((asset) => asset.owner === owner).reduce((sum, asset) => sum + convertAmount(getCurrentTotal(asset), asset.currency, 'CAD', { USD: 1, ...rates }), 0);
     return { owner, net, owed: 0 };
   });
   const dailyTotals = Array.from({ length: days }, (_, index) => days - index).filter((ago) => ago % 7 !== 3).map((ago): DailyTotal => {
-    const part = 1 - (ago / days) * 0.07 + Math.sin(ago / 2.3) * 0.004 + Math.sin(ago / 6) * 0.003;
+    const part = 1 - (ago / days) * growth + Math.sin(ago / 2.3) * 0.004 + Math.sin(ago / 6) * 0.003;
     const then = owners.map((entry) => ({ ...entry, net: Math.round(entry.net * part * 100) / 100 }));
     return { day: dayOf(now - ago * DAY, 'CAD'), currency: 'CAD', net: then.reduce((sum, { net }) => sum + net, 0), owed: 0, owners: then, rates, oldShare: 0 };
   });
@@ -114,8 +132,10 @@ export function getScene(): Scene | null {
   const name = new URL(window.location.href).searchParams.get('scene');
   if (!name) return null;
   if (name === 'empty') return { assets: [], sources: [] };
-  if (name === 'old') return withOldValues();
+  if (name === 'old') return withHistory(withRoomLeft(withOldValues()));
   if (name === 'new') return home();
   if (name === 'long') return withLongNames();
+  if (name === 'loss') return withHistory(timesPrice(home(), 0.55, 1.02), -0.2);
+  if (name === 'big') return withHistory(timesPrice(home(), 10));
   return withHistory(Number(name) > 0 ? many(Number(name)) : home());
 }

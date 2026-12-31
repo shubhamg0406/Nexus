@@ -76,7 +76,7 @@ export function ProfileLinkingSection() {
       </CardHeader>
       <CardContent className="space-y-4">
         {error && (
-          <div className="flex items-start gap-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+          <div className="flex items-start gap-3 rounded-lg border border-loss/30 bg-loss-soft p-3 text-sm text-loss">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
@@ -84,16 +84,16 @@ export function ProfileLinkingSection() {
 
         {profiles.length > 0 && (
           <div className="space-y-2">
-            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Linked Profiles</div>
+            <div className="text-xs font-medium uppercase tracking-wide text-mute">Linked Profiles</div>
             {profiles.map((profile) => (
-              <div key={profile.email} className="flex items-center justify-between rounded-lg border border-slate-200 bg-white p-3 text-sm">
+              <div key={profile.email} className="flex items-center justify-between rounded-lg border border-line bg-card p-3 text-sm">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-700">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-soft text-xs font-bold text-link">
                     {(profile.displayName || profile.email)[0].toUpperCase()}
                   </div>
                   <div>
-                    <div className="font-medium text-slate-900">{profile.displayName || profile.email}</div>
-                    <div className="text-xs text-slate-500">{profile.email}</div>
+                    <div className="font-medium text-ink">{profile.displayName || profile.email}</div>
+                    <div className="text-xs text-mute">{profile.email}</div>
                   </div>
                 </div>
                 <Button
@@ -102,7 +102,7 @@ export function ProfileLinkingSection() {
                   onClick={() => handleUnlink(profile.email)}
                   disabled={busy}
                 >
-                  <UserX className="h-4 w-4 text-slate-400" />
+                  <UserX className="h-4 w-4 text-mute" />
                 </Button>
               </div>
             ))}
@@ -111,16 +111,16 @@ export function ProfileLinkingSection() {
 
         {unlinkedMembers.length > 0 && (
           <div className="space-y-2">
-            <div className="text-xs font-medium uppercase tracking-wide text-slate-500">Unlinked Members</div>
+            <div className="text-xs font-medium uppercase tracking-wide text-mute">Unlinked Members</div>
             {unlinkedMembers.map((member) => (
-              <div key={member.email} className="flex items-center justify-between rounded-lg border border-slate-200 bg-white p-3 text-sm">
+              <div key={member.email} className="flex items-center justify-between rounded-lg border border-line bg-card p-3 text-sm">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-500">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-track text-xs font-bold text-mute">
                     {member.email[0].toUpperCase()}
                   </div>
                   <div>
-                    <div className="text-slate-600">{member.email}</div>
-                    <div className="text-xs text-slate-400">{member.role}</div>
+                    <div className="text-mute">{member.email}</div>
+                    <div className="text-xs text-mute">{member.role}</div>
                   </div>
                 </div>
               </div>

@@ -240,14 +240,14 @@ export function ScreenshotImportModal({ open, onOpenChange }: ScreenshotImportMo
 
   return (
     <Dialog open={open} onOpenChange={(value) => { if (!isProcessing && !isCommitting) { onOpenChange(value); if (!value) reset(); } }}>
-      <DialogHeader className="border-b border-slate-100 dark:border-slate-800 pb-4">
+      <DialogHeader className="border-b border-line pb-4">
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800">
-            <ScanLine className="h-5 w-5 text-slate-700 dark:text-slate-300" />
+          <div className="p-2.5 rounded-xl bg-track">
+            <ScanLine className="h-5 w-5 text-ink" />
           </div>
           <div>
-            <DialogTitle className="text-xl font-bold text-slate-900 dark:text-white">Screenshot Import</DialogTitle>
-            <DialogDescription className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+            <DialogTitle className="text-xl font-bold text-ink">Screenshot Import</DialogTitle>
+            <DialogDescription className="text-sm text-mute mt-0.5">
               Upload screenshots of broker holdings or transaction receipts. AI extracts asset data for import.
             </DialogDescription>
           </div>
@@ -260,22 +260,22 @@ export function ScreenshotImportModal({ open, onOpenChange }: ScreenshotImportMo
             <div
               className={`relative rounded-2xl border-2 border-dashed p-8 text-center transition-colors ${
                 isDragOver
-                  ? 'border-emerald-400 bg-emerald-50 dark:border-emerald-600 dark:bg-emerald-950/20'
-                  : 'border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600'
+                  ? 'border-action bg-soft '
+                  : 'border-field hover:border-field '
               }`}
               onDragOver={(e) => { e.preventDefault(); setIsDragOver(true); }}
               onDragLeave={() => setIsDragOver(false)}
               onDrop={handleDrop}
             >
               <div className="flex flex-col items-center gap-3">
-                <div className="p-3 rounded-full bg-slate-100 dark:bg-slate-800">
-                  <Camera className="h-8 w-8 text-slate-500 dark:text-slate-400" />
+                <div className="p-3 rounded-full bg-track">
+                  <Camera className="h-8 w-8 text-mute" />
                 </div>
                 <div>
-                  <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  <p className="text-sm font-medium text-ink">
                     Drop screenshots here, or click to browse
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  <p className="text-xs text-mute mt-1">
                     PNG, JPEG, WebP, HEIC — up to 20MB each
                   </p>
                 </div>
@@ -301,19 +301,19 @@ export function ScreenshotImportModal({ open, onOpenChange }: ScreenshotImportMo
 
             {files.length > 0 && (
               <div className="space-y-2">
-                <div className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                <div className="text-sm font-medium text-ink">
                   Selected files ({files.length})
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {files.map((file, index) => (
                     <div
                       key={`${file.name}-${index}`}
-                      className="flex items-center gap-2 rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2 text-sm"
+                      className="flex items-center gap-2 rounded-xl bg-track px-3 py-2 text-sm"
                     >
-                      <Image className="h-4 w-4 text-slate-500 shrink-0" />
-                      <span className="text-slate-700 dark:text-slate-300 truncate max-w-[200px]">{file.name}</span>
+                      <Image className="h-4 w-4 text-mute shrink-0" />
+                      <span className="text-ink truncate max-w-[200px]">{file.name}</span>
                       <button
-                        className="text-slate-400 hover:text-red-500 ml-1"
+                        className="text-mute hover:text-loss ml-1"
                         onClick={() => removeFile(index)}
                       >
                         &times;
@@ -329,7 +329,7 @@ export function ScreenshotImportModal({ open, onOpenChange }: ScreenshotImportMo
                 Cancel
               </Button>
               <Button
-                className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]"
+                className="rounded-full bg-action text-on-action hover:bg-action-strong"
                 disabled={files.length === 0}
                 onClick={handleExtract}
               >
@@ -342,10 +342,10 @@ export function ScreenshotImportModal({ open, onOpenChange }: ScreenshotImportMo
 
         {isProcessing && (
           <div className="flex flex-col items-center justify-center py-12 gap-4">
-            <Loader2 className="h-10 w-10 animate-spin text-slate-400" />
+            <Loader2 className="h-10 w-10 animate-spin text-mute" />
             <div className="text-center">
-              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">AI is analyzing your screenshots...</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-sm font-medium text-ink">AI is analyzing your screenshots...</p>
+              <p className="text-xs text-mute mt-1">
                 Gemini Vision is extracting asset names, quantities, and prices
               </p>
             </div>
@@ -356,36 +356,36 @@ export function ScreenshotImportModal({ open, onOpenChange }: ScreenshotImportMo
           <>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <CheckCircle className="h-5 w-5 text-emerald-500" />
-                <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                <CheckCircle className="h-5 w-5 text-link" />
+                <span className="text-sm font-medium text-ink">
                   Found {candidates.length} asset{candidates.length !== 1 ? 's' : ''}
                 </span>
                 {excludedCount > 0 && (
-                  <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                  <span className="rounded-full bg-track px-2.5 py-0.5 text-xs font-medium text-mute">
                     {approvedCount} approved
                   </span>
                 )}
                 {newCount > 0 && (
-                  <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-xs font-medium text-sky-700 dark:bg-sky-950/30 dark:text-sky-300">
+                  <span className="rounded-full bg-soft px-2.5 py-0.5 text-xs font-medium text-link">
                     {newCount} new
                   </span>
                 )}
                 {updateCount > 0 && (
-                  <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
+                  <span className="rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-medium text-warn">
                     {updateCount} matches
                   </span>
                 )}
               </div>
-              <div className="text-xs text-slate-400">
+              <div className="text-xs text-mute">
                 Review each candidate before importing
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <div className="rounded-xl border border-line overflow-hidden">
               <div className="max-h-[500px] overflow-y-auto">
                 <Table>
                   <TableHeader>
-                    <TableRow className="bg-slate-50 dark:bg-slate-900">
+                    <TableRow className="bg-page">
                       <TableHead className="text-xs w-10">
                         <span className="sr-only">Include</span>
                       </TableHead>
@@ -405,10 +405,10 @@ export function ScreenshotImportModal({ open, onOpenChange }: ScreenshotImportMo
                       const { extracted } = candidate;
                       const confidencePct = Math.round(extracted.confidence * 100);
                       const confColor = confidencePct >= 80
-                        ? 'text-emerald-600 dark:text-emerald-400'
+                        ? 'text-link '
                         : confidencePct >= 50
-                          ? 'text-amber-600 dark:text-amber-400'
-                          : 'text-rose-600 dark:text-rose-400';
+                          ? 'text-warn '
+                          : 'text-loss ';
 
                       const hasWarnings = extracted.warnings.length > 0;
 
@@ -417,8 +417,8 @@ export function ScreenshotImportModal({ open, onOpenChange }: ScreenshotImportMo
                           key={candidate.id}
                           className={`${
                             candidate.excluded
-                              ? 'opacity-40 bg-slate-50 dark:bg-slate-900/50'
-                              : 'hover:bg-slate-50/50 dark:hover:bg-slate-900/50'
+                              ? 'opacity-40 bg-page '
+                              : 'hover:bg-page '
                           }`}
                         >
                           <TableCell>
@@ -426,7 +426,7 @@ export function ScreenshotImportModal({ open, onOpenChange }: ScreenshotImportMo
                               type="checkbox"
                               checked={!candidate.excluded}
                               onChange={() => toggleExcluded(candidate.id)}
-                              className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+                              className="h-4 w-4 rounded border-field text-link focus:ring-action cursor-pointer"
                               aria-label={candidate.excluded ? `Include ${extracted.name}` : `Exclude ${extracted.name}`}
                             />
                           </TableCell>
@@ -501,27 +501,27 @@ export function ScreenshotImportModal({ open, onOpenChange }: ScreenshotImportMo
                                 {confidencePct}%
                               </span>
                               {hasWarnings && (
-                                <AlertCircle className="h-3.5 w-3.5 text-amber-500 shrink-0" title={extracted.warnings.join('; ')} />
+                                <AlertCircle className="h-3.5 w-3.5 text-warn shrink-0" title={extracted.warnings.join('; ')} />
                               )}
                             </div>
                           </TableCell>
                           <TableCell>
                             {candidate.matchConfidence === 'exact' && (
                               <div className="flex items-center gap-1.5">
-                                <CheckCircle className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-                                <span className="text-xs text-emerald-700 dark:text-emerald-400 truncate max-w-[80px]">{candidate.matchedAsset?.name || 'Matched'}</span>
+                                <CheckCircle className="h-3.5 w-3.5 text-link shrink-0" />
+                                <span className="text-xs text-link truncate max-w-[80px]">{candidate.matchedAsset?.name || 'Matched'}</span>
                               </div>
                             )}
                             {candidate.matchConfidence === 'fuzzy' && (
                               <div className="flex items-center gap-1.5">
-                                <HelpCircle className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                                <span className="text-xs text-amber-700 dark:text-amber-400 truncate max-w-[80px]">{candidate.matchedAsset?.name || 'Fuzzy'}</span>
+                                <HelpCircle className="h-3.5 w-3.5 text-warn shrink-0" />
+                                <span className="text-xs text-warn truncate max-w-[80px]">{candidate.matchedAsset?.name || 'Fuzzy'}</span>
                               </div>
                             )}
                             {candidate.matchConfidence === 'none' && (
                               <div className="flex items-center gap-1.5">
-                                <AlertCircle className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                                <span className="text-xs text-slate-500">New</span>
+                                <AlertCircle className="h-3.5 w-3.5 text-mute shrink-0" />
+                                <span className="text-xs text-mute">New</span>
                               </div>
                             )}
                           </TableCell>
@@ -558,11 +558,11 @@ export function ScreenshotImportModal({ open, onOpenChange }: ScreenshotImportMo
             </div>
 
             {candidates.some((c) => c.extracted.warnings.length > 0) && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-900/40 dark:bg-amber-950/20">
-                <p className="text-xs font-medium text-amber-800 dark:text-amber-200 mb-1">Warnings</p>
+              <div className="rounded-xl border border-warn/30 bg-warn-soft p-3">
+                <p className="text-xs font-medium text-warn mb-1">Warnings</p>
                 {candidates.filter((c) => c.extracted.warnings.length > 0).map((c) => (
                   c.extracted.warnings.map((w, i) => (
-                    <p key={`${c.id}-warn-${i}`} className="text-xs text-amber-700 dark:text-amber-300">
+                    <p key={`${c.id}-warn-${i}`} className="text-xs text-warn">
                       {c.extracted.name}: {w}
                     </p>
                   ))
@@ -570,13 +570,13 @@ export function ScreenshotImportModal({ open, onOpenChange }: ScreenshotImportMo
               </div>
             )}
 
-            <div className="flex justify-between items-center pt-2 border-t border-slate-100 dark:border-slate-800">
-              <div className="text-xs text-slate-500">
+            <div className="flex justify-between items-center pt-2 border-t border-line">
+              <div className="text-xs text-mute">
                 {excludedCount > 0
                   ? `${totalImportable} of ${approvedCount} approved will be imported`
                   : `${totalImportable} candidate${totalImportable !== 1 ? 's' : ''} will be imported`}
                 {excludedCount > 0 && (
-                  <span className="ml-2 text-slate-400">
+                  <span className="ml-2 text-mute">
                     ({excludedCount} excluded)
                   </span>
                 )}
@@ -586,7 +586,7 @@ export function ScreenshotImportModal({ open, onOpenChange }: ScreenshotImportMo
                   Start over
                 </Button>
                 <Button
-                  className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]"
+                  className="rounded-full bg-action text-on-action hover:bg-action-strong"
                   disabled={isCommitting || totalImportable === 0}
                   onClick={handleCommit}
                 >
@@ -608,10 +608,10 @@ export function ScreenshotImportModal({ open, onOpenChange }: ScreenshotImportMo
         )}
 
         {errors.length > 0 && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 dark:border-rose-900/40 dark:bg-rose-950/20">
-            <p className="text-xs font-medium text-rose-800 dark:text-rose-200 mb-1">Errors</p>
+          <div className="rounded-xl border border-loss/30 bg-loss-soft p-3">
+            <p className="text-xs font-medium text-loss mb-1">Errors</p>
             {errors.map((error, index) => (
-              <p key={`err-${index}`} className="text-xs text-rose-700 dark:text-rose-300">{error}</p>
+              <p key={`err-${index}`} className="text-xs text-loss">{error}</p>
             ))}
           </div>
         )}

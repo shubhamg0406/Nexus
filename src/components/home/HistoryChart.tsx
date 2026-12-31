@@ -40,13 +40,13 @@ export function HistoryChart({ points: all, currency }: { points: Point[]; curre
   };
 
   return (
-    <div className="mt-4">
+    <div className="mt-4 lg:mt-0">
       <div
         role="slider" tabIndex={0} aria-label="Net worth by day" aria-valuemin={0} aria-valuemax={points.length - 1} aria-valuenow={picked ?? points.length - 1}
         aria-valuetext={point ? `${nameDay(point.at)}, ${spokenMoney(point.value, currency)}` : `From ${spokenMoney(first.value, currency)} on ${nameDay(first.at)} to ${spokenMoney(last.value, currency)} today`}
         className="relative touch-pan-y rounded-part" onPointerMove={pickNearest} onPointerDown={pickNearest} onPointerLeave={({ pointerType }) => { if (pointerType === 'mouse') setPicked(null); }} onKeyDown={onKey} onBlur={() => setPicked(null)}
       >
-        <svg aria-hidden viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" className="block h-[130px] w-full sm:h-[150px]">
+        <svg aria-hidden viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none" className="block h-[116px] w-full sm:h-[150px] lg:h-[190px]">
           <polygon points={`0,${HEIGHT} ${line} ${WIDTH},${HEIGHT}`} className="fill-soft" />
           <polyline points={line} fill="none" strokeWidth={2.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" className="stroke-link" />
         </svg>

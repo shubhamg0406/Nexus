@@ -1402,12 +1402,12 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
 
   return (
     <div className="mx-auto max-w-[1180px] pb-12">
-      <div className="mb-8 border-b border-slate-200 pb-5 dark:border-slate-800">
+      <div className="mb-8 border-b border-line pb-5">
         <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Settings</h1>
-          {isSampleMode && <span className="rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">Sample data</span>}
+          <h1 className="text-2xl font-bold tracking-tight text-ink">Settings</h1>
+          {isSampleMode && <span className="rounded-md bg-warn-soft px-2 py-1 text-xs font-medium text-warn">Sample data</span>}
         </div>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Household structure, reporting preferences, connections, and data controls.</p>
+        <p className="mt-1 text-sm text-mute">Household structure, reporting preferences, connections, and data controls.</p>
       </div>
 
       <div className="grid gap-8 md:grid-cols-[220px_minmax(0,1fr)]">
@@ -1415,7 +1415,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
           {tabItems.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
-              <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} aria-current={isActive ? 'page' : undefined} className={`w-auto shrink-0 whitespace-nowrap rounded-md px-3 py-2 text-left transition-colors md:w-full md:whitespace-normal ${isActive ? 'bg-soft text-link dark:bg-soft dark:text-emerald-200' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-900'}`}>
+              <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} aria-current={isActive ? 'page' : undefined} className={`w-auto shrink-0 whitespace-nowrap rounded-md px-3 py-2 text-left transition-colors md:w-full md:whitespace-normal ${isActive ? 'bg-soft text-link ' : 'text-mute hover:bg-track hover:text-ink '}`}>
                 <div className="text-sm font-semibold">{tab.label}</div>
                 <div className="mt-0.5 hidden text-xs opacity-75 md:block">{tab.description}</div>
               </button>
@@ -1429,13 +1429,13 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
       <Card id="price-providers" className="border-none shadow-sm rounded-2xl mb-6">
         <CardHeader>
           <div className="flex items-center gap-2">
-            <TrendingUp className="h-5 w-5 text-slate-700 dark:text-slate-300" />
+            <TrendingUp className="h-5 w-5 text-ink" />
             <CardTitle>Price Provider Settings</CardTitle>
           </div>
           <CardDescription>Set up each asset type in one pass. For every route, users can stay on the system setup or override with their own credentials on this device.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
+          <div className="overflow-hidden rounded-2xl border border-line bg-card">
             <Table className="[&_td]:py-3 [&_th]:py-3">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
@@ -1449,10 +1449,10 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
               <TableBody>
                 <TableRow>
                   <TableCell className="pl-5">
-                    <div className="font-semibold text-slate-900 dark:text-white">U.S. & Canada Stocks / ETFs</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">Market-data powered prices</div>
+                    <div className="font-semibold text-ink">U.S. & Canada Stocks / ETFs</div>
+                    <div className="text-xs text-mute">Market-data powered prices</div>
                   </TableCell>
-                  <TableCell className="text-slate-700 dark:text-slate-300">Shared market-data route</TableCell>
+                  <TableCell className="text-ink">Shared market-data route</TableCell>
                   <TableCell>
                     <Select
                       value={personalPricingMode}
@@ -1463,7 +1463,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                       <option value="override">Override with my credentials</option>
                     </Select>
                   </TableCell>
-                  <TableCell className="text-slate-600 dark:text-slate-300">
+                  <TableCell className="text-mute">
                     {personalPricingMode === 'override'
                       ? 'Use a personal data key on this device only.'
                       : 'Use the shared route and shared quota.'}
@@ -1471,8 +1471,8 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                   <TableCell className="pr-5 text-right">
                     <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wide ${
                       personalPricingMode === 'override'
-                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
-                        : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
+                        ? 'bg-warn-soft text-warn '
+                        : 'bg-soft text-link '
                     }`}>
                       {personalPricingMode === 'override' ? 'Needs config' : 'System'}
                     </span>
@@ -1480,24 +1480,24 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                 </TableRow>
                 <TableRow>
                   <TableCell className="pl-5">
-                    <div className="font-semibold text-slate-900 dark:text-white">India Mutual Funds</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">No manual setup</div>
+                    <div className="font-semibold text-ink">India Mutual Funds</div>
+                    <div className="text-xs text-mute">No manual setup</div>
                   </TableCell>
-                  <TableCell className="text-slate-700 dark:text-slate-300">AMFI public feed</TableCell>
+                  <TableCell className="text-ink">AMFI public feed</TableCell>
                   <TableCell>No override needed</TableCell>
-                  <TableCell className="text-slate-600 dark:text-slate-300">Handled automatically without user credentials.</TableCell>
+                  <TableCell className="text-mute">Handled automatically without user credentials.</TableCell>
                   <TableCell className="pr-5 text-right">
-                    <span className="inline-flex rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                    <span className="inline-flex rounded-full bg-track px-3 py-1 text-xs font-semibold uppercase tracking-wide text-mute">
                       Ready
                     </span>
                   </TableCell>
                 </TableRow>
                 <TableRow>
                   <TableCell className="pl-5">
-                    <div className="font-semibold text-slate-900 dark:text-white">India Stocks</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">Broker-backed option</div>
+                    <div className="font-semibold text-ink">India Stocks</div>
+                    <div className="text-xs text-mute">Broker-backed option</div>
                   </TableCell>
-                  <TableCell className="text-slate-700 dark:text-slate-300">Shared/default India route</TableCell>
+                  <TableCell className="text-ink">Shared/default India route</TableCell>
                   <TableCell>
                     <Select
                       value={brokerPricingMode}
@@ -1508,7 +1508,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                       <option value="override">Override with my credentials</option>
                     </Select>
                   </TableCell>
-                  <TableCell className="text-slate-600 dark:text-slate-300">
+                  <TableCell className="text-mute">
                     {brokerPricingMode === 'override'
                       ? 'Use broker credentials saved on this device.'
                       : 'Use the shared/default India stock route.'}
@@ -1516,8 +1516,8 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                   <TableCell className="pr-5 text-right">
                     <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wide ${
                       brokerPricingMode === 'override'
-                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
-                        : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
+                        ? 'bg-warn-soft text-warn '
+                        : 'bg-soft text-link '
                     }`}>
                       {brokerPricingMode === 'override' ? 'Needs config' : 'System'}
                     </span>
@@ -1528,11 +1528,11 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
           </div>
 
           {personalPricingMode === 'override' && (
-            <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
+            <div className="rounded-xl border border-line bg-card p-4">
               <div className="mb-3 flex items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Stocks & ETFs Override Credentials</h3>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">Private to this device. Other users keep using the shared setup.</p>
+                  <h3 className="text-sm font-semibold text-ink">Stocks & ETFs Override Credentials</h3>
+                  <p className="text-xs text-mute">Private to this device. Other users keep using the shared setup.</p>
                 </div>
               </div>
               <div className="grid gap-4 md:grid-cols-2">
@@ -1582,7 +1582,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                 </div>
               </div>
               <div className="mt-4 flex justify-end">
-                <Button className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]" onClick={savePersonalProviderOverrides}>
+                <Button className="rounded-full bg-action text-on-action hover:bg-action-strong" onClick={savePersonalProviderOverrides}>
                   Save Personal Credentials
                 </Button>
               </div>
@@ -1590,28 +1590,28 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
           )}
 
           {brokerPricingMode === 'override' && (
-            <div className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
+            <div className="rounded-xl border border-line bg-card p-4">
               <div className="mb-3">
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">India Stocks Override Credentials</h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">Private to this device. Pick whichever broker this user wants to rely on.</p>
+                <h3 className="text-sm font-semibold text-ink">India Stocks Override Credentials</h3>
+                <p className="text-xs text-mute">Private to this device. Pick whichever broker this user wants to rely on.</p>
               </div>
               <div className="grid gap-4 lg:grid-cols-2">
                 {([
                   ['upstox', 'Upstox', 'Good fit for India stock pricing and instrument matching.'],
                   ['groww', 'Groww', 'Useful if this user wants to rely on their Groww account instead.'],
                 ] as const).map(([brokerKey, brokerLabel, brokerDescription]) => (
-                  <div key={brokerKey} className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
+                  <div key={brokerKey} className="rounded-xl border border-line bg-page p-4">
                     <div className="mb-3 flex items-start justify-between gap-4">
                       <div>
-                        <div className="text-sm font-semibold text-slate-900 dark:text-white">{brokerLabel}</div>
-                        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{brokerDescription}</p>
+                        <div className="text-sm font-semibold text-ink">{brokerLabel}</div>
+                        <p className="mt-1 text-sm text-mute">{brokerDescription}</p>
                       </div>
-                      <label className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+                      <label className="flex items-center gap-2 text-sm font-medium text-ink">
                         <input
                           type="checkbox"
                           checked={brokerForm[brokerKey].enabled}
                           onChange={(event) => updateBrokerConfig(brokerKey, 'enabled', event.target.checked)}
-                          className="h-4 w-4 rounded border-slate-300 text-[#00875A] focus:ring-[#00875A]"
+                          className="h-4 w-4 rounded border-field text-link focus:ring-action"
                         />
                         Use
                       </label>
@@ -1654,23 +1654,23 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                 ))}
               </div>
               <div className="mt-4 flex justify-end">
-                <Button className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]" onClick={saveBrokerConnections}>
+                <Button className="rounded-full bg-action text-on-action hover:bg-action-strong" onClick={saveBrokerConnections}>
                   Save Broker Credentials
                 </Button>
               </div>
             </div>
           )}
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
+          <div className="rounded-2xl border border-line bg-card p-4">
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <div>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Advanced fallback order</h3>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <h3 className="text-sm font-semibold text-ink">Advanced fallback order</h3>
+                <p className="mt-1 text-xs text-mute">
                   Most users do not need this. Auto-routing already picks the right source for the asset type.
                 </p>
               </div>
                 <div className="flex items-center gap-3">
-                  <div className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+                  <div className="rounded-full bg-track px-3 py-1 text-xs font-semibold uppercase tracking-wider text-mute">
                     {sharedProviderForm.primaryProvider}{' -> '}{sharedProviderForm.secondaryProvider}
                   </div>
                 <Button variant="outline" className="rounded-full" onClick={() => setShowAdvancedProviderRouting((current) => !current)}>
@@ -1680,7 +1680,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
             </div>
 
             {showAdvancedProviderRouting && (
-              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
+              <div className="mt-4 rounded-xl border border-line bg-page p-4">
                 <div className="grid gap-4 md:grid-cols-2">
                   <div className="space-y-2">
                     <label className="text-sm font-medium">Primary Fallback</label>
@@ -1705,11 +1705,11 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                     </Select>
                   </div>
                 </div>
-                <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-3 text-xs text-mute">
                   This only affects shared/system routes that still need a fallback chain. It does not override asset-type auto-routing like AMFI for India mutual funds or Upstox for India stocks.
                 </p>
                 <div className="mt-4 flex justify-end">
-                  <Button className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]" onClick={saveSharedProviderPreferences}>
+                  <Button className="rounded-full bg-action text-on-action hover:bg-action-strong" onClick={saveSharedProviderPreferences}>
                     Save Advanced Routing
                   </Button>
                 </div>
@@ -1725,7 +1725,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <TrendingUp className="h-5 w-5 text-slate-700 dark:text-slate-300" />
+              <TrendingUp className="h-5 w-5 text-ink" />
               <CardTitle>Price Updates</CardTitle>
             </div>
             <CardDescription>Nexus updates prices by itself when you open it. Use this to update them now.</CardDescription>
@@ -1736,8 +1736,8 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
           </Button>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-slate-500 mb-1">Assets with valid tickers will have their prices updated automatically.</p>
-          <p className="text-sm text-slate-500">Ticker format: use `EXCHANGE:TICKER` where needed (e.g., `NASDAQ:AAPL`, `NSE:RELIANCE`).</p>
+          <p className="text-sm text-mute mb-1">Assets with valid tickers will have their prices updated automatically.</p>
+          <p className="text-sm text-mute">Ticker format: use `EXCHANGE:TICKER` where needed (e.g., `NASDAQ:AAPL`, `NSE:RELIANCE`).</p>
         </CardContent>
       </Card>
 
@@ -1751,13 +1751,13 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
         <CardHeader className="flex flex-row items-start justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <PieChart className="h-5 w-5 text-slate-700 dark:text-slate-300" />
+              <PieChart className="h-5 w-5 text-ink" />
               <CardTitle>Asset Classes</CardTitle>
             </div>
             <CardDescription>Categories for organizing your assets</CardDescription>
           </div>
           <Button 
-            className="bg-[#00875A] hover:bg-[#007A51] text-white rounded-full"
+            className="bg-action hover:bg-action-strong text-on-action rounded-full"
             onClick={() => {
               setClassToEdit(null);
               setIsAssetClassModalOpen(true);
@@ -1771,12 +1771,12 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
             {Object.keys(assetClassesByCountry).length > 0 ? (
               Object.entries(assetClassesByCountry).map(([country, classes]) => (
                 <div key={country} className="space-y-3">
-                  <h3 className="text-sm font-semibold text-slate-900 dark:text-white uppercase tracking-wider">{country}</h3>
+                  <h3 className="text-sm font-semibold text-ink uppercase tracking-wider">{country}</h3>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {(classes as AssetClassDef[]).map(cls => {
                       const count = assets.filter(a => a.assetClass === cls.name).length;
                       return (
-                        <div key={cls.id} className="flex items-center justify-between p-4 bg-white dark:bg-slate-950 border border-slate-100 dark:border-slate-800 rounded-xl shadow-sm hover:border-slate-200 dark:hover:border-slate-700 transition-colors cursor-pointer" onClick={() => {
+                        <div key={cls.id} className="flex items-center justify-between p-4 bg-card border border-line rounded-xl shadow-sm hover:border-line transition-colors cursor-pointer" onClick={() => {
                           if (cls.id.startsWith('temp-') || cls.id.startsWith('system-')) return;
                           setClassToEdit(cls);
                           setIsAssetClassModalOpen(true);
@@ -1784,14 +1784,14 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                           <div className="flex items-center gap-3">
                             <AssetClassLogo name={cls.name} image={cls.image} className="h-12 w-12 shrink-0" />
                             <div>
-                              <p className="font-medium text-slate-700 dark:text-slate-200">{cls.name}</p>
-                              <p className="text-xs text-slate-500">{count} assets</p>
+                              <p className="font-medium text-ink">{cls.name}</p>
+                              <p className="text-xs text-mute">{count} assets</p>
                             </div>
                           </div>
                           <Button 
                             variant="ghost" 
                             size="icon" 
-                            className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-full"
+                            className="text-loss hover:text-loss hover:bg-loss-soft rounded-full"
                             onClick={(e) => {
                               e.stopPropagation();
                               if (cls.id.startsWith('system-')) {
@@ -1822,7 +1822,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                 </div>
               ))
             ) : (
-              <p className="text-sm text-slate-500">No asset classes found.</p>
+              <p className="text-sm text-mute">No asset classes found.</p>
             )}
           </div>
         </CardContent>
@@ -1871,16 +1871,16 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
       {activeTab === 'preferences' && (
         <div className="space-y-6">
           <div>
-            <h2 className="text-xl font-semibold text-slate-900 dark:text-white">Reporting preferences</h2>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Choose one shared currency for headline totals. Every holding keeps its native currency.</p>
+            <h2 className="text-xl font-semibold text-ink">Reporting preferences</h2>
+            <p className="mt-1 text-sm text-mute">Choose one shared currency for headline totals. Every holding keeps its native currency.</p>
           </div>
-          <Card className="rounded-lg border border-slate-200 shadow-none dark:border-slate-800">
+          <Card className="rounded-lg border border-line shadow-none">
             <CardContent className="space-y-5 p-5">
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="space-y-2 text-sm font-medium">Reporting currency<Select disabled={!canEditCurrencies} value={currencyForm.primary} onChange={(event) => setCurrencyForm((current) => ({ ...current, primary: event.target.value as 'CAD' | 'INR' | 'USD' }))}><option value="CAD">CAD — Canadian dollar</option><option value="USD">USD — U.S. dollar</option><option value="INR">INR — Indian rupee</option></Select></label>
               </div>
-              <p className="text-sm text-slate-500 dark:text-slate-400">Overview and charts use the reporting currency. Native amounts remain available in holding details and exports.</p>
-              <Button disabled={!canEditCurrencies} onClick={() => void saveCurrencyPreferences()} className="rounded-lg bg-action text-white hover:bg-action-strong">Save currency preferences</Button>
+              <p className="text-sm text-mute">Overview and charts use the reporting currency. Native amounts remain available in holding details and exports.</p>
+              <Button disabled={!canEditCurrencies} onClick={() => void saveCurrencyPreferences()} className="rounded-lg bg-action text-on-action hover:bg-action-strong">Save currency preferences</Button>
             </CardContent>
           </Card>
         </div>
@@ -1889,8 +1889,8 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
       {activeTab === 'data' && (
       <div id="data-management" className="space-y-6">
         <div className="mb-6">
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Data Management & Sync</h2>
-          <p className="text-slate-500 dark:text-slate-400">Manage your raw data imports, exports, and cloud synchronization.</p>
+          <h2 className="text-2xl font-bold tracking-tight text-ink">Data Management & Sync</h2>
+          <p className="text-mute">Manage your raw data imports, exports, and cloud synchronization.</p>
         </div>
       
       <Card id="cloud-sync" className="border-none shadow-sm rounded-2xl">
@@ -1914,7 +1914,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
             <Button
               type="button"
               variant={migrationSource === 'screen' ? 'default' : 'outline'}
-              className={`rounded-full ${migrationSource === 'screen' ? 'bg-[#00875A] text-white hover:bg-[#007A51]' : ''}`}
+              className={`rounded-full ${migrationSource === 'screen' ? 'bg-action text-on-action hover:bg-action-strong' : ''}`}
               onClick={() => setMigrationSource('screen')}
             >
               Use Current App Data
@@ -1922,41 +1922,41 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
             <Button
               type="button"
               variant={migrationSource === 'local' ? 'default' : 'outline'}
-              className={`rounded-full ${migrationSource === 'local' ? 'bg-[#00875A] text-white hover:bg-[#007A51]' : ''}`}
+              className={`rounded-full ${migrationSource === 'local' ? 'bg-action text-on-action hover:bg-action-strong' : ''}`}
               onClick={() => setMigrationSource('local')}
             >
               Use Browser Local Snapshot
             </Button>
           </div>
           <div className="grid gap-4 md:grid-cols-2">
-            <div className={`rounded-2xl border p-4 ${migrationSource === 'screen' ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/20' : 'border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900'}`}>
-              <div className="mb-3 text-sm font-semibold text-slate-900 dark:text-white">Current App Portfolio (On Screen)</div>
-              <div className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
-                <div>Assets: <span className="font-semibold text-slate-900 dark:text-white">{assets.length}</span></div>
-                <div>Legacy categories: <span className="font-semibold text-slate-900 dark:text-white">{assetClasses.length}</span></div>
-                <div>Primary Currency: <span className="font-semibold text-slate-900 dark:text-white">{primaryCurrency}</span></div>
-                <div>Secondary Currency: <span className="font-semibold text-slate-900 dark:text-white">{secondaryCurrency}</span></div>
-                <div>Legacy Base Currency: <span className="font-semibold text-slate-900 dark:text-white">{baseCurrency}</span></div>
-                <div>Primary Provider: <span className="font-semibold text-slate-900 dark:text-white">{sharedPriceProviderSettings.primaryProvider}</span></div>
+            <div className={`rounded-2xl border p-4 ${migrationSource === 'screen' ? 'border-line bg-soft ' : 'border-line bg-page '}`}>
+              <div className="mb-3 text-sm font-semibold text-ink">Current App Portfolio (On Screen)</div>
+              <div className="space-y-2 text-sm text-mute">
+                <div>Assets: <span className="font-semibold text-ink">{assets.length}</span></div>
+                <div>Legacy categories: <span className="font-semibold text-ink">{assetClasses.length}</span></div>
+                <div>Primary Currency: <span className="font-semibold text-ink">{primaryCurrency}</span></div>
+                <div>Secondary Currency: <span className="font-semibold text-ink">{secondaryCurrency}</span></div>
+                <div>Legacy Base Currency: <span className="font-semibold text-ink">{baseCurrency}</span></div>
+                <div>Primary Provider: <span className="font-semibold text-ink">{sharedPriceProviderSettings.primaryProvider}</span></div>
               </div>
             </div>
-            <div className={`rounded-2xl border p-4 ${migrationSource === 'local' ? 'border-emerald-300 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/20' : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950'}`}>
-              <div className="mb-3 text-sm font-semibold text-slate-900 dark:text-white">Browser Local IndexedDB Snapshot</div>
+            <div className={`rounded-2xl border p-4 ${migrationSource === 'local' ? 'border-line bg-soft ' : 'border-line bg-card '}`}>
+              <div className="mb-3 text-sm font-semibold text-ink">Browser Local IndexedDB Snapshot</div>
               {migrationPreview.loading ? (
-                <p className="text-sm text-slate-500">Loading browser local data...</p>
+                <p className="text-sm text-mute">Loading browser local data...</p>
               ) : (
-                <div className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
-                  <div>Assets: <span className="font-semibold text-slate-900 dark:text-white">{migrationPreview.localAssets.length}</span></div>
-                  <div>Legacy categories: <span className="font-semibold text-slate-900 dark:text-white">{migrationPreview.localClasses.length}</span></div>
-                  <div>Primary Currency: <span className="font-semibold text-slate-900 dark:text-white">{migrationPreview.localPrimaryCurrency || 'Not stored locally'}</span></div>
-                  <div>Secondary Currency: <span className="font-semibold text-slate-900 dark:text-white">{migrationPreview.localSecondaryCurrency || 'Not stored locally'}</span></div>
-                  <div>Legacy Base Currency: <span className="font-semibold text-slate-900 dark:text-white">{migrationPreview.localBaseCurrency || 'Not stored locally'}</span></div>
-                  <div>Primary Provider: <span className="font-semibold text-slate-900 dark:text-white">{migrationPreview.localPriceProviderSettings?.primaryProvider || 'Not stored locally'}</span></div>
+                <div className="space-y-2 text-sm text-mute">
+                  <div>Assets: <span className="font-semibold text-ink">{migrationPreview.localAssets.length}</span></div>
+                  <div>Legacy categories: <span className="font-semibold text-ink">{migrationPreview.localClasses.length}</span></div>
+                  <div>Primary Currency: <span className="font-semibold text-ink">{migrationPreview.localPrimaryCurrency || 'Not stored locally'}</span></div>
+                  <div>Secondary Currency: <span className="font-semibold text-ink">{migrationPreview.localSecondaryCurrency || 'Not stored locally'}</span></div>
+                  <div>Legacy Base Currency: <span className="font-semibold text-ink">{migrationPreview.localBaseCurrency || 'Not stored locally'}</span></div>
+                  <div>Primary Provider: <span className="font-semibold text-ink">{migrationPreview.localPriceProviderSettings?.primaryProvider || 'Not stored locally'}</span></div>
                 </div>
               )}
             </div>
           </div>
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+          <div className="rounded-2xl border border-warn/30 bg-warn-soft p-4 text-sm text-warn">
             This is a full replacement. It overwrites cloud holdings, legacy category mappings, currency settings, and price-provider settings with the selected source. Member access stays intact so you do not lose login access.
           </div>
           <div className="flex flex-wrap gap-3">
@@ -1995,16 +1995,16 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
         <CardContent className="space-y-6">
           <div className="space-y-3">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800">
-                <ScanLine className="h-4 w-4 text-slate-600 dark:text-slate-400" />
+              <div className="p-2 rounded-lg bg-track">
+                <ScanLine className="h-4 w-4 text-mute" />
               </div>
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Screenshot / AI Import</h3>
+              <h3 className="text-sm font-semibold text-ink">Screenshot / AI Import</h3>
             </div>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-sm text-mute">
               Upload screenshots of your broker portfolio or transaction receipts. AI extracts asset names, quantities, and prices — then matches against your existing holdings.
             </p>
             <Button
-              className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]"
+              className="rounded-full bg-action text-on-action hover:bg-action-strong"
               onClick={() => setIsScreenshotModalOpen(true)}
             >
               <Camera className="mr-2 h-4 w-4" />
@@ -2012,10 +2012,10 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
             </Button>
           </div>
 
-          <hr className="border-slate-200 dark:border-slate-800" />
+          <hr className="border-line" />
 
           <div className="space-y-3">
-            <h3 className="text-sm font-medium text-slate-500 uppercase tracking-wider">India Holdings</h3>
+            <h3 className="text-sm font-medium text-mute uppercase tracking-wider">India Holdings</h3>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={downloadIndiaTemplate}>
                 <Download className="mr-2 h-4 w-4" />
@@ -2038,7 +2038,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
           </div>
 
           <div className="space-y-3">
-            <h3 className="text-sm font-medium text-slate-500 uppercase tracking-wider">Canada Holdings</h3>
+            <h3 className="text-sm font-medium text-mute uppercase tracking-wider">Canada Holdings</h3>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" onClick={downloadCanadaTemplate}>
                 <Download className="mr-2 h-4 w-4" />
@@ -2069,7 +2069,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
           <CardDescription>Import, export, or erase custom asset class definitions.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <h3 className="text-sm font-medium text-slate-500 uppercase tracking-wider">Asset Class Library</h3>
+          <h3 className="text-sm font-medium text-mute uppercase tracking-wider">Asset Class Library</h3>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={downloadClassesTemplate}>
               <Download className="mr-2 h-4 w-4" />
@@ -2099,21 +2099,21 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
       </Card>)}
 
       {isSampleMode && (
-        <Card className="border-none shadow-sm rounded-2xl border-amber-200 dark:border-amber-900/60">
+        <Card className="border-none shadow-sm rounded-2xl border-warn/30">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <FlaskConical className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+              <FlaskConical className="h-5 w-5 text-warn" />
               <CardTitle>Sample Portfolio</CardTitle>
             </div>
             <CardDescription>
               You are currently viewing a sample portfolio for demonstration.
-              <span className="block mt-1 font-medium text-amber-700 dark:text-amber-300">This is not your real financial data.</span>
+              <span className="block mt-1 font-medium text-warn">This is not your real financial data.</span>
             </CardDescription>
           </CardHeader>
           <CardContent>
             <Button
               variant="outline"
-              className="border-red-200 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/30"
+              className="border-loss/30 text-loss hover:bg-loss-soft"
               onClick={() => {
                 setConfirmDialog({
                   open: true,
@@ -2163,31 +2163,31 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
           </div>
 
           {importPreview && (
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5 space-y-4 dark:border-slate-800 dark:bg-slate-900">
+            <div className="rounded-2xl border border-line bg-page p-5 space-y-4">
               <div>
-                <h4 className="text-sm font-semibold text-slate-900 dark:text-white mb-3">Import Preview</h4>
+                <h4 className="text-sm font-semibold text-ink mb-3">Import Preview</h4>
                 <div className="grid gap-3 md:grid-cols-2">
-                  <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-950">
-                    <div className="text-xs text-slate-500 uppercase tracking-wider">Portfolios</div>
-                    <div className="mt-1 text-lg font-semibold text-slate-900 dark:text-white">{importPreview.portfolioCount}</div>
+                  <div className="rounded-xl border border-line bg-card px-4 py-3">
+                    <div className="text-xs text-mute uppercase tracking-wider">Portfolios</div>
+                    <div className="mt-1 text-lg font-semibold text-ink">{importPreview.portfolioCount}</div>
                   </div>
-                  <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-950">
-                    <div className="text-xs text-slate-500 uppercase tracking-wider">Assets</div>
-                    <div className="mt-1 text-lg font-semibold text-slate-900 dark:text-white">{importPreview.assets}</div>
+                  <div className="rounded-xl border border-line bg-card px-4 py-3">
+                    <div className="text-xs text-mute uppercase tracking-wider">Assets</div>
+                    <div className="mt-1 text-lg font-semibold text-ink">{importPreview.assets}</div>
                   </div>
-                  <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-950">
-                    <div className="text-xs text-slate-500 uppercase tracking-wider">Connected Accounts</div>
-                    <div className="mt-1 text-lg font-semibold text-slate-900 dark:text-white">{importPreview.connectedAccounts}</div>
+                  <div className="rounded-xl border border-line bg-card px-4 py-3">
+                    <div className="text-xs text-mute uppercase tracking-wider">Connected Accounts</div>
+                    <div className="mt-1 text-lg font-semibold text-ink">{importPreview.connectedAccounts}</div>
                   </div>
                 </div>
                 {importPreview.savedDays > 0 && (
-                  <p className="text-sm text-slate-500 mt-2">Has the totals of {importPreview.savedDays} days. Replace brings them back; Merge keeps the days saved here.</p>
+                  <p className="text-sm text-mute mt-2">Has the totals of {importPreview.savedDays} days. Replace brings them back; Merge keeps the days saved here.</p>
                 )}
                 {importPreview.hasChecklist && (
-                  <p className="text-xs text-slate-500 mt-2">Includes onboarding checklist preferences.</p>
+                  <p className="text-xs text-mute mt-2">Includes onboarding checklist preferences.</p>
                 )}
                 {importPreview.warnings.length > 0 && (
-                  <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200">
+                  <div className="mt-3 rounded-xl border border-warn/30 bg-warn-soft p-3 text-sm text-warn">
                     {importPreview.warnings.map((warning, i) => (
                       <p key={i}>{warning}</p>
                     ))}
@@ -2196,37 +2196,37 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
               </div>
 
               <div>
-                <h4 className="text-sm font-semibold text-slate-900 dark:text-white mb-2">Import Mode</h4>
+                <h4 className="text-sm font-semibold text-ink mb-2">Import Mode</h4>
                 <div className="flex gap-2">
                   <Button
                     variant={importMode === 'merge' ? 'default' : 'outline'}
-                    className={`rounded-full ${importMode === 'merge' ? 'bg-[#00875A] text-white hover:bg-[#007A51]' : ''}`}
+                    className={`rounded-full ${importMode === 'merge' ? 'bg-action text-on-action hover:bg-action-strong' : ''}`}
                     onClick={() => setImportMode('merge')}
                   >
                     Merge
                   </Button>
                   <Button
                     variant={importMode === 'replace' ? 'default' : 'outline'}
-                    className={`rounded-full ${importMode === 'replace' ? 'bg-[#00875A] text-white hover:bg-[#007A51]' : ''}`}
+                    className={`rounded-full ${importMode === 'replace' ? 'bg-action text-on-action hover:bg-action-strong' : ''}`}
                     onClick={() => setImportMode('replace')}
                   >
                     Replace
                   </Button>
                 </div>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-1 text-xs text-mute">
                   {importMode === 'merge'
                     ? 'Merge adds imported assets and classes alongside your existing portfolio data.'
                     : 'Replace clears your current portfolio and loads only the imported data.'}
                 </p>
               </div>
 
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-200">
+              <div className="rounded-xl border border-line bg-soft p-3 text-sm text-link">
                 Your export may contain financial holdings data. Store it safely.
               </div>
 
               <div className="flex flex-wrap gap-2">
                 <Button
-                  className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]"
+                  className="rounded-full bg-action text-on-action hover:bg-action-strong"
                   onClick={() => {
                     setConfirmDialog({
                       open: true,
@@ -2255,7 +2255,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
             </div>
           )}
 
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200">
+          <div className="rounded-xl border border-warn/30 bg-warn-soft p-3 text-sm text-warn">
             Your export may contain financial holdings data. Store it safely.
           </div>
         </CardContent>
@@ -2286,21 +2286,21 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
       </Card>
 
       {isSampleMode && (
-        <Card className="border-none shadow-sm rounded-2xl border-amber-200 dark:border-amber-900/60">
+        <Card className="border-none shadow-sm rounded-2xl border-warn/30">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <FlaskConical className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+              <FlaskConical className="h-5 w-5 text-warn" />
               <CardTitle>Sample Portfolio</CardTitle>
             </div>
             <CardDescription>
               You are currently viewing a sample portfolio for demonstration.
-              <span className="block mt-1 font-medium text-amber-700 dark:text-amber-300">This is not your real financial data.</span>
+              <span className="block mt-1 font-medium text-warn">This is not your real financial data.</span>
             </CardDescription>
           </CardHeader>
           <CardContent>
             <Button
               variant="outline"
-              className="border-red-200 text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/30"
+              className="border-loss/30 text-loss hover:bg-loss-soft"
               onClick={() => {
                 setConfirmDialog({
                   open: true,
@@ -2331,16 +2331,16 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                 <div className="flex items-start gap-4">
                   <div className={`flex h-10 w-10 items-center justify-center rounded-xl shrink-0 ${
                     workspaceMode === 'hosted'
-                      ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400'
-                      : 'bg-sky-50 dark:bg-sky-950 text-sky-600 dark:text-sky-400'
+                      ? 'bg-soft text-link '
+                      : 'bg-soft text-link '
                   }`}>
                     {workspaceMode === 'hosted' ? <Globe2 className="h-5 w-5" /> : <Shield className="h-5 w-5" />}
                   </div>
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                    <h3 className="text-sm font-semibold text-ink">
                       Workspace Mode: {workspaceMode === 'hosted' ? 'Nexus Hosted' : 'Self-Owned Firebase'}
                     </h3>
-                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    <p className="mt-1 text-sm text-mute">
                       {workspaceMode === 'hosted'
                         ? 'Your portfolio data is stored in Nexus-hosted infrastructure.'
                         : 'Signed into Nexus. Portfolio data source: your Firebase project. Self-owned data routing requires additional configuration.'}
@@ -2365,22 +2365,22 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
         <CardHeader className="flex flex-row items-start justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <Shield className="h-5 w-5 text-slate-700 dark:text-slate-300" />
+              <Shield className="h-5 w-5 text-ink" />
               <CardTitle>Workspace access</CardTitle>
             </div>
             <CardDescription>Authorized Google accounts that can access and edit this shared Firebase portfolio.</CardDescription>
           </div>
-          <div className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-slate-600">
+          <div className="rounded-full bg-track px-3 py-1 text-xs font-semibold uppercase tracking-wider text-mute">
             Your role: {currentUserRole || 'viewer'}
           </div>
         </CardHeader>
         <CardContent className="space-y-5">
           <div className="space-y-3">
             {members.length > 0 ? members.map((member) => (
-              <div key={member.email} className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-4 md:flex-row md:items-center md:justify-between dark:border-slate-800 dark:bg-slate-950">
+              <div key={member.email} className="flex flex-col gap-3 rounded-2xl border border-line bg-card px-4 py-4 md:flex-row md:items-center md:justify-between">
                 <div>
-                  <div className="font-medium text-slate-900 dark:text-white">{member.email}</div>
-                  <div className="text-sm text-slate-500">Role: {member.role}</div>
+                  <div className="font-medium text-ink">{member.email}</div>
+                  <div className="text-sm text-mute">Role: {member.role}</div>
                 </div>
                 <Button
                   variant="outline"
@@ -2393,12 +2393,12 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                 </Button>
               </div>
             )) : (
-              <p className="text-sm text-slate-500">No authorized members yet.</p>
+              <p className="text-sm text-mute">No authorized members yet.</p>
             )}
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
-            <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
+          <div className="rounded-2xl border border-line bg-page p-4">
+            <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
               <UserPlus className="h-4 w-4" />
               Invite by Email
             </div>
@@ -2417,12 +2417,12 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                 <option value="partner">Partner</option>
                 <option value="owner">Owner</option>
               </Select>
-              <Button onClick={() => void handleInvite()} disabled={currentUserRole !== 'owner' || !inviteEmail.trim()} className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]">
+              <Button onClick={() => void handleInvite()} disabled={currentUserRole !== 'owner' || !inviteEmail.trim()} className="rounded-full bg-action text-on-action hover:bg-action-strong">
                 Add Member
               </Button>
             </div>
             {currentUserRole !== 'owner' && (
-              <p className="mt-3 text-sm text-slate-500">Only portfolio owners can change the member list.</p>
+              <p className="mt-3 text-sm text-mute">Only portfolio owners can change the member list.</p>
             )}
           </div>
         </CardContent>
@@ -2431,7 +2431,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
         <Card id="workspace" className="border-none shadow-sm rounded-2xl mb-6">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <Globe2 className="h-5 w-5 text-slate-700 dark:text-slate-300" />
+              <Globe2 className="h-5 w-5 text-ink" />
               <CardTitle>Workspace Settings</CardTitle>
             </div>
             <CardDescription>Configure how your portfolio identifies itself and what defaults to use across the app.</CardDescription>
@@ -2439,17 +2439,17 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
           <CardContent className="space-y-5">
             <div className="grid gap-5 md:grid-cols-2">
               <div className="space-y-2">
-                <label className="text-sm font-medium text-slate-900 dark:text-white">Workspace / Portfolio Name</label>
+                <label className="text-sm font-medium text-ink">Workspace / Portfolio Name</label>
                 <Input
                   value={workspaceForm.workspaceName}
                   onChange={(event) => setWorkspaceForm((prev) => ({ ...prev, workspaceName: event.target.value }))}
                   placeholder="e.g. Family Wealth Tracker"
                 />
-                <p className="text-xs text-slate-500">Shown in the header and portfolio selector when set.</p>
+                <p className="text-xs text-mute">Shown in the header and portfolio selector when set.</p>
               </div>
             </div>
-            <div className="flex flex-wrap gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
-              <Button onClick={() => void saveWorkspacePreferences()} className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]">
+            <div className="flex flex-wrap gap-3 pt-4 border-t border-line">
+              <Button onClick={() => void saveWorkspacePreferences()} className="rounded-full bg-action text-on-action hover:bg-action-strong">
                 Save Workspace Settings
               </Button>
               <Button variant="outline" onClick={resetWorkspacePreferences} className="rounded-full">
@@ -2460,30 +2460,30 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
           </CardContent>
         </Card>
 
-        <Card className="border-none shadow-sm rounded-2xl border-red-200 dark:border-red-900/50">
+        <Card className="border-none shadow-sm rounded-2xl border-loss/30">
           <CardHeader>
             <div className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-red-600 dark:text-red-400" />
-              <CardTitle className="text-red-600 dark:text-red-400">Danger Zone</CardTitle>
+              <AlertTriangle className="h-5 w-5 text-loss" />
+              <CardTitle className="text-loss">Danger Zone</CardTitle>
             </div>
             <CardDescription>Irreversible actions that affect your entire Nexus account.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="rounded-2xl border border-red-200 bg-red-50 p-4 dark:border-red-900/40 dark:bg-red-950/20">
+            <div className="rounded-2xl border border-loss/30 bg-loss-soft p-4">
               <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                 <div className="space-y-2">
-                  <h3 className="text-sm font-semibold text-red-800 dark:text-red-200">Delete Account</h3>
-                  <p className="text-sm text-red-700 dark:text-red-300">
+                  <h3 className="text-sm font-semibold text-loss">Delete Account</h3>
+                  <p className="text-sm text-loss">
                     Permanently delete your Nexus account and all associated data. This will:
                   </p>
-                  <ul className="list-disc pl-5 text-sm text-red-700 dark:text-red-300 space-y-1">
+                  <ul className="list-disc pl-5 text-sm text-loss space-y-1">
                     <li>Remove all portfolio data, connected accounts, and API credentials from our servers</li>
                     <li>Delete your personal portfolio, also for anyone you invited to it</li>
                     <li>Remove you from any other shared portfolio; if you are its only owner, another member becomes the owner</li>
                     <li>Delete your Firebase Auth account (you will need a new account to use Nexus again)</li>
                     <li>Reset all local browser preferences and setup choices</li>
                   </ul>
-                  <p className="text-sm font-semibold text-red-800 dark:text-red-200">This action is permanent and cannot be undone.</p>
+                  <p className="text-sm font-semibold text-loss">This action is permanent and cannot be undone.</p>
                 </div>
                 <Button
                   variant="destructive"
@@ -2512,7 +2512,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
           </DialogHeader>
           <div className="mt-4 space-y-4">
             {deleteError && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300">
+              <div className="rounded-lg border border-loss/30 bg-loss-soft px-3 py-2 text-sm text-loss">
                 {deleteError}
               </div>
             )}
@@ -2548,14 +2548,14 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
           <div className="mb-6">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div>
-                <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">Integrations</h2>
-                <p className="text-slate-500 dark:text-slate-400">Connect cloud accounts to enrich Nexus with external financial context.</p>
+                <h2 className="text-2xl font-bold tracking-tight text-ink">Integrations</h2>
+                <p className="text-mute">Connect cloud accounts to enrich Nexus with external financial context.</p>
               </div>
               {onStartSetupWizard && (
                 <Button
                   variant="outline"
                   size="sm"
-                  className="rounded-full h-9 px-3 text-xs border-[#00875A]/30 text-[#00875A] hover:bg-[#00875A]/10 dark:border-emerald-800 dark:text-emerald-400 shrink-0"
+                  className="rounded-full h-9 px-3 text-xs border-line text-link hover:bg-soft shrink-0"
                   onClick={onStartSetupWizard}
                   data-testid="settings-launch-wizard"
                 >
@@ -2575,44 +2575,44 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
           <Card className="border-none shadow-sm rounded-2xl">
             <CardHeader>
               <div className="flex items-center gap-2">
-                <Link2 className="h-5 w-5 text-slate-700 dark:text-slate-300" />
+                <Link2 className="h-5 w-5 text-ink" />
                 <CardTitle>Connected Accounts</CardTitle>
               </div>
               <CardDescription>Cloud-backed, read-only broker sync. Connected holdings are source-managed and synced across devices.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
+              <div className="rounded-2xl border border-line bg-card p-4">
                 <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                   <div className="space-y-3">
                     <div className="flex items-center gap-3 flex-wrap">
                       <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wide ${
                         upstox?.status === 'connected'
-                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
+                          ? 'bg-soft text-link '
                           : upstox?.status === 'syncing' || upstox?.status === 'connecting'
-                            ? 'bg-sky-100 text-sky-800 dark:bg-sky-950/40 dark:text-sky-200'
+                            ? 'bg-soft text-link '
                             : upstox?.status === 'revoked' || upstox?.status === 'reconnect_needed'
-                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
+                              ? 'bg-warn-soft text-warn '
                               : upstox?.status === 'error'
-                                ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200'
-                                : 'bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                                ? 'bg-loss-soft text-loss '
+                                : 'bg-track text-ink '
                       }`}>
-                        <Cloud className={`h-3 w-3 ${upstox?.status === 'connected' ? 'text-emerald-600' : ''}`} />
+                        <Cloud className={`h-3 w-3 ${upstox?.status === 'connected' ? 'text-link' : ''}`} />
                         {(upstox?.status || 'disconnected').replace('_', ' ')}
                       </span>
                       {upstox?.status === 'connected' && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-950/30 dark:text-sky-300">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-soft px-2.5 py-0.5 text-[11px] font-medium text-link">
                           <Cloud className="h-3 w-3" />
                           Cloud-connected
                         </span>
                       )}
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                      <span className="text-xs text-mute">
                         Last synced: {formatTimestamp(upstox?.lastSyncAt)}
                       </span>
                     </div>
 
                     <div>
-                      <div className="text-sm font-semibold text-slate-900 dark:text-white">Upstox</div>
-                      <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                      <div className="text-sm font-semibold text-ink">Upstox</div>
+                      <p className="mt-1 text-sm text-mute">
                         {upstox?.status === 'connected'
                           ? `${upstox.displayName || 'Upstox account'} is connected. Refresh asks you to sign in on Upstox’s own page. Nexus then reads your holdings, signs out and keeps no key.`
                           : 'Sign in on Upstox’s own page. Nexus reads your holdings, signs out and keeps no key.'}
@@ -2620,14 +2620,14 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                     </div>
 
                     {upstox?.status === 'connected' && (
-                      <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                        <Shield className="h-3.5 w-3.5 text-emerald-500" />
+                      <div className="flex items-center gap-2 text-xs text-mute">
+                        <Shield className="h-3.5 w-3.5 text-link" />
                         Source-managed data — prices and values are synced from Upstox; metadata is overridable
                       </div>
                     )}
 
                     {connectedAccountsError ? (
-                      <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300">
+                      <div className="flex items-start gap-2 rounded-xl border border-loss/30 bg-loss-soft px-3 py-2 text-sm text-loss">
                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                         <span>{connectedAccountsError}</span>
                       </div>
@@ -2636,7 +2636,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
 
                   <div className="flex flex-wrap gap-2">
                     {!upstox || upstox.status === 'disconnected' || upstox.status === 'error' || upstox.status === 'revoked' || upstox.status === 'reconnect_needed' ? (
-                      <Button onClick={() => connectUpstox()} disabled={connectedAccountsLoading} className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]">
+                      <Button onClick={() => connectUpstox()} disabled={connectedAccountsLoading} className="rounded-full bg-action text-on-action hover:bg-action-strong">
                         Connect Upstox
                       </Button>
                     ) : null}
@@ -2677,58 +2677,58 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
               {upstox?.status === 'connected' ? (
                 <div className="space-y-4">
                   <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
-                      <div className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">Connected Holdings</div>
-                      <div className="mt-2 text-2xl font-semibold text-slate-900 dark:text-white">{upstox.holdingsSummary.totalHoldingsCount}</div>
+                    <div className="rounded-2xl border border-line bg-page p-4">
+                      <div className="text-xs uppercase tracking-wide text-mute">Connected Holdings</div>
+                      <div className="mt-2 text-2xl font-semibold text-ink">{upstox.holdingsSummary.totalHoldingsCount}</div>
                     </div>
-                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
-                      <div className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">Open Positions</div>
-                      <div className="mt-2 text-2xl font-semibold text-slate-900 dark:text-white">{upstox.holdingsSummary.totalPositionsCount}</div>
+                    <div className="rounded-2xl border border-line bg-page p-4">
+                      <div className="text-xs uppercase tracking-wide text-mute">Open Positions</div>
+                      <div className="mt-2 text-2xl font-semibold text-ink">{upstox.holdingsSummary.totalPositionsCount}</div>
                     </div>
-                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
-                      <div className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">Connected Accounts</div>
-                      <div className="mt-2 text-2xl font-semibold text-slate-900 dark:text-white">{upstox.accounts.length}</div>
+                    <div className="rounded-2xl border border-line bg-page p-4">
+                      <div className="text-xs uppercase tracking-wide text-mute">Connected Accounts</div>
+                      <div className="mt-2 text-2xl font-semibold text-ink">{upstox.accounts.length}</div>
                     </div>
-                    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
-                      <div className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">Recent Sync</div>
-                      <div className="mt-2 text-sm font-semibold text-slate-900 dark:text-white">{upstox.syncRuns?.[0]?.status || 'n/a'}</div>
+                    <div className="rounded-2xl border border-line bg-page p-4">
+                      <div className="text-xs uppercase tracking-wide text-mute">Recent Sync</div>
+                      <div className="mt-2 text-sm font-semibold text-ink">{upstox.syncRuns?.[0]?.status || 'n/a'}</div>
                     </div>
                   </div>
 
-                  <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-                    <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Market Value By Currency</h3>
+                  <div className="rounded-2xl border border-line bg-card p-4">
+                    <h3 className="text-sm font-semibold uppercase tracking-wider text-mute">Market Value By Currency</h3>
                     <div className="mt-3 space-y-2">
                       {upstox.holdingsSummary.totalMarketValueByCurrency.length > 0 ? (
                         upstox.holdingsSummary.totalMarketValueByCurrency.map((entry) => (
                           <div key={entry.currency} className="flex items-center justify-between text-sm">
-                            <span className="text-slate-500 dark:text-slate-400">{entry.currency}</span>
-                            <span className="font-semibold text-slate-900 dark:text-white">{entry.value.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
+                            <span className="text-mute">{entry.currency}</span>
+                            <span className="font-semibold text-ink">{entry.value.toLocaleString(undefined, { maximumFractionDigits: 2 })}</span>
                           </div>
                         ))
                       ) : (
-                        <p className="text-sm text-slate-500 dark:text-slate-400">No market value returned yet.</p>
+                        <p className="text-sm text-mute">No market value returned yet.</p>
                       )}
                     </div>
                   </div>
 
-                  <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
-                    <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Accounts</h3>
+                  <div className="rounded-2xl border border-line bg-card p-4">
+                    <h3 className="text-sm font-semibold uppercase tracking-wider text-mute">Accounts</h3>
                     <div className="mt-3 space-y-2">
                       {upstox.accounts.length > 0 ? upstox.accounts.map((account) => (
-                        <div key={account.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 px-3 py-2 text-sm dark:border-slate-800">
+                        <div key={account.id} className="flex items-center justify-between gap-3 rounded-xl border border-line px-3 py-2 text-sm">
                           <div>
-                            <div className="font-medium text-slate-900 dark:text-white">{account.accountName}</div>
-                            <div className="text-xs text-slate-500 dark:text-slate-400">{account.currency}</div>
+                            <div className="font-medium text-ink">{account.accountName}</div>
+                            <div className="text-xs text-mute">{account.currency}</div>
                           </div>
                           <div className="text-right">
-                            <div className="font-semibold text-slate-900 dark:text-white">
+                            <div className="font-semibold text-ink">
                               {(account.marketValue || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}
                             </div>
-                            <div className="text-xs text-slate-500 dark:text-slate-400">Market value</div>
+                            <div className="text-xs text-mute">Market value</div>
                           </div>
                         </div>
                       )) : (
-                        <p className="text-sm text-slate-500 dark:text-slate-400">No account snapshots available yet.</p>
+                        <p className="text-sm text-mute">No account snapshots available yet.</p>
                       )}
                     </div>
                   </div>
@@ -2741,9 +2741,9 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                 </div>
               ) : null}
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
+              <div className="rounded-2xl border border-line bg-card p-4">
                 <div className="flex items-center justify-between gap-3">
-                  <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Member Integration Views</h3>
+                  <h3 className="text-sm font-semibold uppercase tracking-wider text-mute">Member Integration Views</h3>
                   <Button variant="outline" className="rounded-full" onClick={() => void refreshSharedIntegrations()} disabled={connectedAccountsLoading}>
                     <RefreshCw className="mr-2 h-4 w-4" />
                     Refresh team
@@ -2754,7 +2754,7 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                     <Button
                       key={`member-tab-${member.key}`}
                       variant={selectedIntegrationMember?.key === member.key ? 'default' : 'outline'}
-                      className={`rounded-full ${selectedIntegrationMember?.key === member.key ? 'bg-[#00875A] text-white hover:bg-[#007A51]' : ''}`}
+                      className={`rounded-full ${selectedIntegrationMember?.key === member.key ? 'bg-action text-on-action hover:bg-action-strong' : ''}`}
                       onClick={() => setSelectedIntegrationMemberKey(member.key)}
                     >
                       {member.label}
@@ -2764,19 +2764,19 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                 </div>
 
                 {selectedIntegrationMember ? (
-                  <div className="mt-4 space-y-3 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+                  <div className="mt-4 space-y-3 rounded-xl border border-line p-3">
                     <div className="flex items-center justify-between">
                       <div>
-                        <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                        <div className="text-sm font-semibold text-ink">
                           {selectedIntegrationMember.label}
                           {selectedMemberIsSelf ? ' (you)' : ''}
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400">{selectedIntegrationMember.role}</div>
+                        <div className="text-xs text-mute">{selectedIntegrationMember.role}</div>
                       </div>
                     </div>
 
                     {!selectedIntegrationMember.uid ? (
-                      <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200">
+                      <div className="rounded-lg border border-warn/30 bg-warn-soft px-3 py-2 text-sm text-warn">
                         This member has not logged into Nexus yet. Ask them to sign in once to activate personal integration setup.
                       </div>
                     ) : !selectedMemberIsSelf && !selectedSharedIntegration ? (
@@ -2784,10 +2784,10 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                     ) : (
                       <>
                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                          <span className="rounded-full bg-track px-2.5 py-1 font-medium text-ink">
                             Upstox: {selectedSharedIntegration?.upstox.status.status || 'disconnected'}
                           </span>
-                          <span className="rounded-full bg-slate-100 px-2.5 py-1 font-medium text-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                          <span className="rounded-full bg-track px-2.5 py-1 font-medium text-ink">
                             Splitwise: {selectedSharedIntegration?.splitwise.status.status || 'disconnected'}
                           </span>
                         </div>
@@ -2837,11 +2837,11 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                         </div>
 
                         {selectedMemberCanBeManagedByOwner && selectedSharedIntegration?.upstox.status.status === 'connected' ? (
-                          <p className="text-xs text-slate-500 dark:text-slate-400">Upstox can only be refreshed by {selectedIntegrationMember.label}, who signs in from their own Nexus account.</p>
+                          <p className="text-xs text-mute">Upstox can only be refreshed by {selectedIntegrationMember.label}, who signs in from their own Nexus account.</p>
                         ) : null}
 
                         {!selectedMemberIsSelf ? (
-                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                          <p className="text-xs text-mute">
                             Connecting/reconnecting for this member still requires their own login credentials and consent.
                           </p>
                         ) : null}
@@ -2852,13 +2852,13 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
 
                 <div className="mt-2">
                   {integrationMembersView.length === 0 ? (
-                    <p className="text-sm text-slate-500 dark:text-slate-400">No portfolio members found yet.</p>
+                    <p className="text-sm text-mute">No portfolio members found yet.</p>
                   ) : null}
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-                <div className="font-semibold text-slate-800 dark:text-slate-100">Future integrations</div>
+              <div className="rounded-2xl border border-dashed border-field bg-page p-4 text-sm text-mute">
+                <div className="font-semibold text-ink">Future integrations</div>
                 <div className="mt-2">Groww: Requires paid Groww Trading API subscription; not enabled in this build.</div>
                 <div className="mt-1">Canada Bank Aggregation: Planned; no live free production-safe aggregator is enabled in this build.</div>
               </div>
@@ -2868,38 +2868,38 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
           <Card className="border-none shadow-sm rounded-2xl">
             <CardHeader>
               <div className="flex items-center gap-2">
-                <Link2 className="h-5 w-5 text-slate-700 dark:text-slate-300" />
+                <Link2 className="h-5 w-5 text-ink" />
                 <CardTitle>Splitwise</CardTitle>
               </div>
               <CardDescription>Connect your Splitwise account to show shared-expense balances in Nexus.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
+              <div className="rounded-2xl border border-line bg-card p-4">
                 <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                   <div className="space-y-2">
                     <div className="flex items-center gap-3 flex-wrap">
                       <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wide ${
                         splitwiseStatus === 'connected'
-                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
+                          ? 'bg-soft text-link '
                           : splitwiseStatus === 'reconnect_needed'
-                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
+                            ? 'bg-warn-soft text-warn '
                           : splitwiseStatus === 'revoked'
-                            ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200'
+                            ? 'bg-warn-soft text-warn '
                             : splitwiseStatus === 'error'
-                              ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-200'
-                              : 'bg-slate-100 text-slate-700 dark:bg-slate-900 dark:text-slate-300'
+                              ? 'bg-loss-soft text-loss '
+                              : 'bg-track text-ink '
                       }`}>
-                        <Cloud className={`h-3 w-3 ${splitwiseStatus === 'connected' ? 'text-emerald-600' : ''}`} />
+                        <Cloud className={`h-3 w-3 ${splitwiseStatus === 'connected' ? 'text-link' : ''}`} />
                         {splitwiseStatus.replace('_', ' ')}
                       </span>
                       {splitwiseStatus === 'connected' && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-950/30 dark:text-sky-300">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-soft px-2.5 py-0.5 text-[11px] font-medium text-link">
                           <Cloud className="h-3 w-3" />
                           Cloud-connected
                         </span>
                       )}
                       {splitwiseSummary?.lastSyncAt ? (
-                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                        <span className="text-xs text-mute">
                           Last synced: {formatTimestamp(splitwiseSummary.lastSyncAt)}
                         </span>
                       ) : null}
@@ -2911,42 +2911,42 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                           <img
                             src={splitwiseSummary.profile.pictureUrl}
                             alt="Splitwise profile"
-                            className="h-10 w-10 rounded-full border border-slate-200 object-cover dark:border-slate-700"
+                            className="h-10 w-10 rounded-full border border-line object-cover"
                           />
                         ) : (
-                          <div className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-full border border-line bg-track text-sm font-semibold text-ink">
                             {(splitwiseSummary.profile.firstName || 'S').charAt(0).toUpperCase()}
                           </div>
                         )}
                         <div>
-                          <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                          <div className="text-sm font-semibold text-ink">
                             {[splitwiseSummary.profile.firstName, splitwiseSummary.profile.lastName].filter(Boolean).join(' ') || 'Splitwise User'}
                           </div>
-                          <div className="text-xs text-slate-500 dark:text-slate-400">{splitwiseSummary.profile.email || 'No email available'}</div>
+                          <div className="text-xs text-mute">{splitwiseSummary.profile.email || 'No email available'}</div>
                         </div>
                       </div>
                     ) : (
-                      <p className="text-sm text-slate-600 dark:text-slate-300">
+                      <p className="text-sm text-mute">
                         Connect Splitwise to display balances by currency, group-level balances, and recent expenses in this shared cloud account.
                       </p>
                     )}
 
                     {splitwiseStatus === 'connected' && (
-                      <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                        <Shield className="h-3.5 w-3.5 text-emerald-500" />
+                      <div className="flex items-center gap-2 text-xs text-mute">
+                        <Shield className="h-3.5 w-3.5 text-link" />
                         Source-managed expense data — balances are synced from Splitwise; metadata is overridable
                       </div>
                     )}
 
                     {splitwiseError ? (
-                      <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300">
+                      <div className="flex items-start gap-2 rounded-xl border border-loss/30 bg-loss-soft px-3 py-2 text-sm text-loss">
                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                         <span>{splitwiseError}</span>
                       </div>
                     ) : null}
 
                     {splitwiseStatus === 'connecting' ? (
-                      <p className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+                      <p className="flex items-center gap-2 text-sm text-mute">
                         <RefreshCw className="h-4 w-4 animate-spin" />
                         Opening Splitwise authorization...
                       </p>
@@ -2958,14 +2958,14 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                       <Button
                         onClick={connectSplitwise}
                         disabled={splitwiseLoading}
-                        className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]"
+                        className="rounded-full bg-action text-on-action hover:bg-action-strong"
                       >
                         Connect Splitwise
                       </Button>
                     ) : null}
 
                     {splitwiseStatus === 'connecting' ? (
-                      <Button disabled className="rounded-full bg-[#00875A] text-white">
+                      <Button disabled className="rounded-full bg-action text-on-action">
                         <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
                         Connecting...
                       </Button>
@@ -2991,41 +2991,41 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
               </div>
 
               {splitwiseStatus === 'connected' && splitwiseSummary ? (
-                <details className="rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
-                  <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-slate-900 dark:text-white [&::-webkit-details-marker]:hidden">
+                <details className="rounded-2xl border border-line bg-card">
+                  <summary className="cursor-pointer list-none px-4 py-3 text-sm font-semibold text-ink [&::-webkit-details-marker]:hidden">
                     Splitwise details (click to expand)
                   </summary>
-                  <div className="space-y-6 border-t border-slate-200 p-4 dark:border-slate-800">
+                  <div className="space-y-6 border-t border-line p-4">
                     <div>
-                      <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Converted Net (Primary)</h3>
+                      <h3 className="text-sm font-semibold uppercase tracking-wider text-mute">Converted Net (Primary)</h3>
                       <div className="mt-3 grid gap-4 md:grid-cols-2">
-                        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
-                          <div className="text-sm font-semibold text-slate-900 dark:text-white">Net in {primaryCurrency}</div>
-                          <div className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">
+                        <div className="rounded-2xl border border-line bg-page p-4">
+                          <div className="text-sm font-semibold text-ink">Net in {primaryCurrency}</div>
+                          <div className="mt-2 text-2xl font-bold text-ink">
                             {formatMoney(splitwiseConvertedNet.value, primaryCurrency)}
                           </div>
                           {splitwiseConvertedNet.missingCurrencies.length > 0 ? (
-                            <p className="mt-2 text-xs text-amber-700 dark:text-amber-300">
+                            <p className="mt-2 text-xs text-warn">
                               Missing FX for {splitwiseConvertedNet.missingCurrencies.join(', ')} {'->'} {primaryCurrency}. Those amounts are excluded.
                             </p>
                           ) : (
-                            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                            <p className="mt-2 text-xs text-mute">
                               All Splitwise net balances were converted to your primary currency.
                             </p>
                           )}
                         </div>
-                        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
-                          <div className="text-sm font-semibold text-slate-900 dark:text-white">Original Breakdown</div>
+                        <div className="rounded-2xl border border-line bg-page p-4">
+                          <div className="text-sm font-semibold text-ink">Original Breakdown</div>
                           <div className="mt-2 space-y-1">
                             {splitwiseNetBalances.length > 0 ? (
                               splitwiseNetBalances.map((entry) => (
                                 <div key={`breakdown-${entry.currency}`} className="flex items-center justify-between text-sm">
-                                  <span className="text-slate-500 dark:text-slate-400">{entry.currency}</span>
-                                  <span className="font-semibold text-slate-900 dark:text-white">{formatCurrencyAmount(entry)}</span>
+                                  <span className="text-mute">{entry.currency}</span>
+                                  <span className="font-semibold text-ink">{formatCurrencyAmount(entry)}</span>
                                 </div>
                               ))
                             ) : (
-                              <p className="text-sm text-slate-500 dark:text-slate-400">No non-zero balances available.</p>
+                              <p className="text-sm text-mute">No non-zero balances available.</p>
                             )}
                           </div>
                         </div>
@@ -3033,25 +3033,25 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                     </div>
 
                     <div>
-                      <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Splitwise Balances (Original)</h3>
+                      <h3 className="text-sm font-semibold uppercase tracking-wider text-mute">Splitwise Balances (Original)</h3>
                       <div className="mt-3 grid gap-4 md:grid-cols-3">
                         {[
                           ['Owes', splitwiseOwesBalances],
                           ['Owed', splitwiseOwedBalances],
                           ['Net', splitwiseNetBalances],
                         ].map(([title, values]) => (
-                          <div key={title} className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900">
-                            <div className="text-sm font-semibold text-slate-900 dark:text-white">{title}</div>
+                          <div key={title} className="rounded-2xl border border-line bg-page p-4">
+                            <div className="text-sm font-semibold text-ink">{title}</div>
                             <div className="mt-2 space-y-1">
                               {(values as CurrencyAmount[]).length > 0 ? (
                                 (values as CurrencyAmount[]).map((entry) => (
                                   <div key={`${title}-${entry.currency}`} className="flex items-center justify-between text-sm">
-                                    <span className="text-slate-500 dark:text-slate-400">{entry.currency}</span>
-                                    <span className="font-semibold text-slate-900 dark:text-white">{formatCurrencyAmount(entry)}</span>
+                                    <span className="text-mute">{entry.currency}</span>
+                                    <span className="font-semibold text-ink">{formatCurrencyAmount(entry)}</span>
                                   </div>
                                 ))
                               ) : (
-                                <p className="text-sm text-slate-500 dark:text-slate-400">No non-zero balances in this section.</p>
+                                <p className="text-sm text-mute">No non-zero balances in this section.</p>
                               )}
                             </div>
                           </div>
@@ -3060,32 +3060,32 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                     </div>
 
                     <div>
-                      <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Groups</h3>
+                      <h3 className="text-sm font-semibold uppercase tracking-wider text-mute">Groups</h3>
                       <div className="mt-3 grid gap-4 md:grid-cols-2">
                         {splitwiseGroupsWithBalances.length > 0 ? (
                           splitwiseGroupsWithBalances.map((group) => (
-                            <div key={group.id} className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
+                            <div key={group.id} className="rounded-2xl border border-line bg-card p-4">
                               <div className="flex items-start justify-between gap-3">
                                 <div>
-                                  <div className="text-sm font-semibold text-slate-900 dark:text-white">{group.name}</div>
-                                  <div className="text-xs text-slate-500 dark:text-slate-400">Members: {group.memberCount}</div>
+                                  <div className="text-sm font-semibold text-ink">{group.name}</div>
+                                  <div className="text-xs text-mute">Members: {group.memberCount}</div>
                                 </div>
-                                <div className="text-xs text-slate-500 dark:text-slate-400">
+                                <div className="text-xs text-mute">
                                   {group.updatedAt ? new Date(group.updatedAt).toLocaleDateString() : 'No update time'}
                                 </div>
                               </div>
                               <div className="mt-3 space-y-1">
                                 {group.balances.map((entry) => (
                                   <div key={`${group.id}-${entry.currency}`} className="flex items-center justify-between text-sm">
-                                    <span className="text-slate-500 dark:text-slate-400">{entry.currency}</span>
-                                    <span className="font-semibold text-slate-900 dark:text-white">{formatCurrencyAmount(entry)}</span>
+                                    <span className="text-mute">{entry.currency}</span>
+                                    <span className="font-semibold text-ink">{formatCurrencyAmount(entry)}</span>
                                   </div>
                                 ))}
                               </div>
                             </div>
                           ))
                         ) : (
-                          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                          <div className="rounded-2xl border border-line bg-page p-4 text-sm text-mute">
                             No non-zero group balances available.
                           </div>
                         )}
@@ -3093,27 +3093,27 @@ export function Settings({ initialSection, onStartSetupWizard }: { initialSectio
                     </div>
 
                     <div>
-                      <h3 className="text-sm font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Recent Expenses</h3>
+                      <h3 className="text-sm font-semibold uppercase tracking-wider text-mute">Recent Expenses</h3>
                       <div className="mt-3 space-y-2">
                         {splitwiseRecentExpenses.length > 0 ? (
                           splitwiseRecentExpenses.map((expense) => (
-                            <div key={expense.id} className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-950">
+                            <div key={expense.id} className="rounded-2xl border border-line bg-card p-4">
                               <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
                                 <div>
-                                  <div className="text-sm font-semibold text-slate-900 dark:text-white">{expense.description}</div>
-                                  <div className="text-xs text-slate-500 dark:text-slate-400">
+                                  <div className="text-sm font-semibold text-ink">{expense.description}</div>
+                                  <div className="text-xs text-mute">
                                     {expense.groupName || 'No group'}{expense.createdBy ? ` • by ${expense.createdBy}` : ''}
                                   </div>
                                 </div>
                                 <div className="text-right">
-                                  <div className="text-sm font-semibold text-slate-900 dark:text-white">{expense.cost} {expense.currencyCode || ''}</div>
-                                  <div className="text-xs text-slate-500 dark:text-slate-400">{new Date(expense.date).toLocaleDateString()}</div>
+                                  <div className="text-sm font-semibold text-ink">{expense.cost} {expense.currencyCode || ''}</div>
+                                  <div className="text-xs text-mute">{new Date(expense.date).toLocaleDateString()}</div>
                                 </div>
                               </div>
                             </div>
                           ))
                         ) : (
-                          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                          <div className="rounded-2xl border border-line bg-page p-4 text-sm text-mute">
                             No non-zero recent expenses returned for this account.
                           </div>
                         )}

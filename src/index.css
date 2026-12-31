@@ -5,66 +5,123 @@
 /*
  * The whole look of Nexus. Colours once for light and once for dark, then type, corners and shadow.
  * Components use only these names (`bg-card`, `text-mute`, `rounded-box`, `font-title`), which look.test.ts checks.
- * The colour of the installed app's window is the one other place: `theme_color` in vite.config.ts.
+ * The colours of the browser and the installed app's window are the other places: index.html, vite.config.ts
+ * and the two icons in public/.
  */
 :root {
   --nx-font: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
   --nx-font-title: var(--nx-font);
-  --nx-title-weight: 660;
-  /* Cards, then fields and buttons, then the parts inside them, then logos. */
+  --nx-title-weight: 700;
+  /* Home's top panel, then cards, fields and buttons, the parts inside them, and logos. */
+  --nx-panel: 1.25rem;
   --nx-box: 1rem;
   --nx-control: 0.75rem;
   --nx-part: 0.5625rem;
   --nx-logo: 0.625rem;
   --nx-raised: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
-  --nx-shade: rgb(0 0 0 / 0.45);
+  --nx-lifted: 0 14px 34px -18px rgb(18 20 29 / 0.45);
+  --nx-shade: rgb(10 12 20 / 0.55);
   /* Logos are drawn for white, in dark too. */
   --nx-logo-back: #FFFFFF;
   --nx-on-action: #FFFFFF;
-  --nx-page: #F5F6F4;
+  --nx-page: #ECEEF4;
   --nx-card: #FFFFFF;
-  --nx-ink: #17201C;
-  --nx-mute: #5A655F;
-  --nx-line: #E1E5E1;
-  --nx-track: #E3E7E2;
-  /* Plain bars: green and red are kept for gains and losses. */
-  --nx-bar: #33413A;
-  --nx-action: #0B6B4F;
-  --nx-action-strong: #085A42;
-  --nx-link: #0B6B4F;
-  --nx-soft: #E3F0EA;
-  --nx-gain: #0B6B4F;
-  --nx-loss: #B3261E;
+  --nx-ink: #12141D;
+  --nx-mute: #5C6275;
+  --nx-line: #E3E6EF;
+  /* Around what can be typed in or chosen from. */
+  --nx-field: #8790A6;
+  --nx-track: #DEE2EE;
+  /* The one that is on, among a few side by side on a track. */
+  --nx-chosen: #FFFFFF;
+  --nx-bar: #2B50E2;
+  --nx-action: #2B50E2;
+  --nx-action-strong: #1F3EBB;
+  --nx-link: #2B50E2;
+  --nx-soft: #E6EBFF;
+  /* Green is only for gains. */
+  --nx-gain: #0B6B45;
+  --nx-loss: #C4283A;
+  --nx-loss-soft: #FCE8EB;
   --nx-warn: #8A5200;
   --nx-warn-soft: #FBF1E1;
   --nx-dot: #C77700;
+  --nx-panel-from: #171A28;
+  --nx-panel-to: #1D2547;
+  /* For charts with several kinds: easy to tell apart, also when colour-blind, in this order. */
+  --nx-chart-1: #2B50E2;
+  --nx-chart-2: #F47230;
+  --nx-chart-3: #1597BD;
+  --nx-chart-4: #F2A600;
+  --nx-chart-5: #8A3FFC;
+  --nx-chart-6: #EE7FAC;
 }
 
 .dark {
-  --nx-page: #111412;
-  --nx-card: #191D1B;
-  --nx-ink: #E9EDEA;
-  --nx-mute: #A5AFA8;
-  --nx-line: #2D332F;
-  --nx-track: #2D332F;
-  --nx-bar: #A5B3AA;
-  --nx-link: #6CCBA5;
-  --nx-soft: #1C3229;
-  --nx-gain: #6CCBA5;
-  --nx-loss: #F28B82;
+  --nx-page: #0D0F18;
+  --nx-card: #171A27;
+  --nx-ink: #ECEEF7;
+  --nx-mute: #A9B0C6;
+  --nx-line: #2A2F42;
+  --nx-field: #6B7493;
+  --nx-track: #262B3E;
+  --nx-chosen: #414A6E;
+  --nx-bar: #6F8BFF;
+  --nx-link: #9DB2FF;
+  --nx-soft: #1F2848;
+  --nx-gain: #7ADBA8;
+  --nx-loss: #FF9CA6;
+  --nx-loss-soft: #3A1C25;
   --nx-warn: #E7B15C;
   --nx-warn-soft: #33270F;
   --nx-dot: #E7A03C;
+  --nx-panel-from: #1A1F36;
+  --nx-panel-to: #24305F;
+  --nx-chart-1: #5B7BFF;
+  --nx-chart-2: #E76624;
+  --nx-chart-4: #D28E05;
+  --nx-chart-5: #9A62F0;
+  --nx-chart-6: #E24D8B;
+}
+
+/* Dark in both themes: inside these two the same names mean other colours. */
+.look-panel {
+  --nx-ink: #FFFFFF;
+  --nx-mute: #B4BCD6;
+  --nx-line: #39405E;
+  --nx-link: #8FA8FF;
+  --nx-page: var(--nx-panel-to);
+  --nx-chosen: #434D78;
+  --nx-track: #2A3152;
+  --nx-soft: #2A3152;
+  --nx-gain: #86E0B4;
+  --nx-loss: #FF9CA6;
+  --nx-warn: #F2C46D;
+  --nx-warn-soft: #40351F;
+  background-image: linear-gradient(135deg, var(--nx-panel-from), var(--nx-panel-to));
+}
+/* A utility, so that the menu can have it on a computer only. */
+@utility look-menu {
+  --nx-ink: #FFFFFF;
+  --nx-card: #12141D;
+  --nx-line: #262A3A;
+  --nx-mute: #A2A9BF;
+  --nx-link: #FFFFFF;
+  --nx-soft: #262A3A;
+  --nx-warn: #F2C46D;
+  --nx-warn-soft: #40351F;
 }
 
 @theme inline {
   --font-sans: var(--nx-font);
   --font-weight-title: var(--nx-title-weight);
+  --radius-panel: var(--nx-panel);
   --radius-box: var(--nx-box);
   --radius-control: var(--nx-control);
   --radius-part: var(--nx-part);
   --radius-logo: var(--nx-logo);
   --shadow-raised: var(--nx-raised);
+  --shadow-lifted: var(--nx-lifted);
   --color-shade: var(--nx-shade);
   --color-logo-back: var(--nx-logo-back);
   --color-on-action: var(--nx-on-action);
@@ -73,7 +130,9 @@
   --color-ink: var(--nx-ink);
   --color-mute: var(--nx-mute);
   --color-line: var(--nx-line);
+  --color-field: var(--nx-field);
   --color-track: var(--nx-track);
+  --color-chosen: var(--nx-chosen);
   --color-bar: var(--nx-bar);
   --color-action: var(--nx-action);
   --color-action-strong: var(--nx-action-strong);
@@ -81,6 +140,7 @@
   --color-soft: var(--nx-soft);
   --color-gain: var(--nx-gain);
   --color-loss: var(--nx-loss);
+  --color-loss-soft: var(--nx-loss-soft);
   --color-warn: var(--nx-warn);
   --color-warn-soft: var(--nx-warn-soft);
   --color-dot: var(--nx-dot);
@@ -88,4 +148,6 @@
 
 @layer base {
   h1, h2, h3 { font-family: var(--nx-font-title); }
+  :root { color-scheme: light; }
+  .dark { color-scheme: dark; }
 }

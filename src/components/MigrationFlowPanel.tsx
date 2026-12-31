@@ -121,7 +121,7 @@ export function MigrationFlowPanel({
       </CardHeader>
       <CardContent className="space-y-4">
         {error && (
-          <div className="flex items-start gap-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
+          <div className="flex items-start gap-3 rounded-lg border border-loss/30 bg-loss-soft p-3 text-sm text-loss">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{error}</span>
           </div>
@@ -187,7 +187,7 @@ export function MigrationFlowPanel({
         </div>
 
         {step === 'complete' && (
-          <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+          <div className="flex items-center gap-2 rounded-lg border border-line bg-soft p-3 text-sm text-link">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             Migration verified. Your self-hosted instance is ready.
           </div>
@@ -211,18 +211,18 @@ function StepRow({
   action: React.ReactNode | null;
 }) {
   const statusIcon = status === 'done'
-    ? <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+    ? <CheckCircle2 className="h-5 w-5 text-link" />
     : status === 'in_progress'
-      ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
-      : <div className={`flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold ${status === 'disabled' ? 'bg-slate-100 text-slate-300' : 'bg-slate-200 text-slate-500'}`}>{number}</div>;
+      ? <div className="h-5 w-5 animate-spin rounded-full border-2 border-action border-t-transparent" />
+      : <div className={`flex h-5 w-5 items-center justify-center rounded-full text-xs font-bold ${status === 'disabled' ? 'bg-track text-mute' : 'bg-track text-mute'}`}>{number}</div>;
 
   return (
-    <div className={`flex items-center justify-between gap-4 rounded-lg border p-3 ${status === 'disabled' ? 'border-slate-100 bg-slate-50 opacity-50' : 'border-slate-200 bg-white'}`}>
+    <div className={`flex items-center justify-between gap-4 rounded-lg border p-3 ${status === 'disabled' ? 'border-line bg-page opacity-50' : 'border-line bg-card'}`}>
       <div className="flex items-start gap-3">
         <div className="mt-0.5">{statusIcon}</div>
         <div>
-          <div className={`text-sm font-medium ${status === 'disabled' ? 'text-slate-400' : 'text-slate-900'}`}>{title}</div>
-          <div className="text-xs text-slate-500">{description}</div>
+          <div className={`text-sm font-medium ${status === 'disabled' ? 'text-mute' : 'text-ink'}`}>{title}</div>
+          <div className="text-xs text-mute">{description}</div>
         </div>
       </div>
       {action}

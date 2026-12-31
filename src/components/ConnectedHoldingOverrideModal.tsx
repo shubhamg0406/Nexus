@@ -74,24 +74,24 @@ export function ConnectedHoldingOverrideModal({
 
       <div className="mt-4 space-y-3">
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Custom label</label>
+          <label className="text-sm font-medium text-ink">Custom label</label>
           <Input value={customLabel} onChange={(event) => setCustomLabel(event.target.value)} placeholder="Optional custom display name" />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Owner override</label>
+          <label className="text-sm font-medium text-ink">Owner override</label>
           <Input value={ownerOverride} onChange={(event) => setOwnerOverride(event.target.value)} placeholder="Optional owner override" />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Type override</label>
+          <label className="text-sm font-medium text-ink">Type override</label>
           <Input value={assetClassOverride} onChange={(event) => setAssetClassOverride(event.target.value)} placeholder="Optional holding type override" />
         </div>
         <div className="space-y-1.5">
-          <label className="text-sm font-medium text-slate-700 dark:text-slate-300">Notes</label>
+          <label className="text-sm font-medium text-ink">Notes</label>
           <Input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Optional note" />
         </div>
 
         {error ? (
-          <p className="text-sm text-rose-600 dark:text-rose-300">{error}</p>
+          <p className="text-sm text-loss">{error}</p>
         ) : null}
 
         <div className="flex justify-end gap-2 pt-2">

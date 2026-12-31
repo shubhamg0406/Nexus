@@ -226,7 +226,7 @@ describe('GettingStartedChecklist', () => {
       'configure-price-providers': 'done',
     }));
     renderChecklist();
-    const bar = document.querySelector('.bg-\\[\\#00875A\\]');
+    const bar = document.querySelector('.bg-action');
     expect(bar).toBeTruthy();
   });
 

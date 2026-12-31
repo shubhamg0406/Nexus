@@ -103,7 +103,7 @@ export function Holdings(props: HoldingsProps) {
     <div>
       <PageTop title="Holdings" household={household} choices={props} />
       <div className="mb-2.5 flex gap-2.5">
-        <input type="search" aria-label="Search holdings" placeholder={isWide ? 'Search name, ticker, account or note' : 'Search holdings'} value={filter.text} onChange={(event) => setFilter({ ...filter, text: event.target.value })} className="h-12 min-w-0 flex-1 rounded-control border border-line bg-card px-3.5 text-base placeholder:text-mute" />
+        <input type="search" aria-label="Search holdings" placeholder={isWide ? 'Search name, ticker, account or note' : 'Search holdings'} value={filter.text} onChange={(event) => setFilter({ ...filter, text: event.target.value })} className="h-12 min-w-0 flex-1 rounded-control border border-field bg-card px-3.5 text-base placeholder:text-mute" />
         <PlainButton aria-label={filterLabel} className={cn('h-12 shrink-0 gap-2 rounded-control border-line bg-card px-3.5 text-[15px] font-semibold', (chips.length > 0 || isSorted) && 'border-transparent bg-soft text-link')} onClick={() => setIsFiltering(true)}><SlidersHorizontal aria-hidden className="h-5 w-5" /><span className="sm:hidden">Filter{chips.length ? ` (${chips.length})` : ''}</span><span className="hidden sm:inline">{filterLabel}</span></PlainButton>
       </div>
       <div className="flex flex-wrap items-center gap-2.5">

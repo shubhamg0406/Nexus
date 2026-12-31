@@ -143,7 +143,7 @@ export function AssetMarketLogo({
   }
 
   return (
-    <div className={`overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 ${className}`}>
+    <div className={`overflow-hidden rounded-lg border border-line bg-logo-back ${className}`}>
       <img
         src={resolution.src}
         alt={resolution.alt}
@@ -182,11 +182,11 @@ export function InstitutionLogo({
   }, [resolution?.cacheKey]);
 
   if (!resolution || failed) {
-    return <div className={`flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 ${className}`}>{fallback}</div>;
+    return <div className={`flex items-center justify-center rounded-lg border border-line bg-page text-mute ${className}`}>{fallback}</div>;
   }
 
   return (
-    <div className={`overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 ${className}`}>
+    <div className={`overflow-hidden rounded-lg border border-line bg-logo-back ${className}`}>
       <img
         src={resolution.src}
         alt={`${institutionName} logo`}
