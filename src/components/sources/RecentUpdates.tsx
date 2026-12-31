@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { usePortfolio } from '../../store/PortfolioContext';
-import { describeDay, findPerson, hasNewerUpdate, listRestorePoints, RESTORE_DAYS, SPREADSHEET_ID } from '../../lib/sources';
+import { BACKUP_ID, describeDay, findPerson, hasNewerUpdate, listRestorePoints, RESTORE_DAYS, SPREADSHEET_ID } from '../../lib/sources';
 import type { Person, RestorePoint } from '../../lib/sources';
 import { messageOf, Panel, PlainButton } from './parts';
 
@@ -29,6 +29,7 @@ export function RecentUpdates({ people, onNote }: { people: Person[]; onNote: (n
   };
   const nameOf = ({ undo: { source } }: RestorePoint) => (source.platformId === SPREADSHEET_ID
     ? 'My spreadsheet'
+    : source.platformId === BACKUP_ID ? 'Backup'
     : `${source.platformName || 'Other holdings'}, ${findPerson(people, source.owner)?.name ?? source.owner}`);
 
   return (

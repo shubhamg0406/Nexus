@@ -2,7 +2,10 @@ import { readFileSync } from 'node:fs';
 import { assertFails, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { doc, getDoc, setDoc, type Firestore } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { countChanges, readBackup, restoreBackup } from '../../src/lib/backup';
 import { totalOfToday } from '../../src/lib/dailyTotals';
+import { buildExportPayload } from '../../src/lib/dataPortability';
+import { buildHouseholdFinanceBaseline } from '../../src/lib/householdFinance';
 import { planByHand } from '../../src/lib/holdingsUpdate';
 import { applyHoldingsUpdate, MAX_RESTORE_BYTES, savedSize, undoHoldingsUpdate, type HoldingsUpdateInput, type RestorePoint } from '../../src/lib/sources';
 import type { Asset } from '../../src/store/db';
@@ -175,4 +178,27 @@ it('any member can save the day, and edits from an older screen keep it', async 
   expect([erased.assets, erased.dailyTotals]).toEqual([[], saved.dailyTotals]);
   await savePortfolio(as(OWNER), ID, { ...erased, dailyTotals: saved.dailyTotals!.slice(0, 1) }, erased);
   expect((await load(as(PARTNER))).dailyTotals).toHaveLength(1);
+});
+
+it('brings a backup back and takes it back after a reload, with the settings', async () => {
+  const before = [asset(1), asset(2), asset(3)];
+  await seed(before, { primaryCurrency: 'CAD', secondaryCurrency: 'USD', baseCurrency: 'CAD', currencySettingsVersion: 1 });
+  const household2 = buildHouseholdFinanceBaseline({ assets: before, members: [], now: 1 });
+  const { data } = readBackup(buildExportPayload({
+    assets: [asset(1), asset(2, { quantity: 99, comments: undefined }), asset(4), asset(5, { sourceManaged: true, connectedProvider: 'upstox' })],
+    assetClasses: [{ id: 'c1', country: 'Canada', name: 'TFSA' }], baseCurrency: 'INR', primaryCurrency: 'INR', secondaryCurrency: 'CAD', householdFinance: household2,
+  }));
+  const shown = await load(as(OWNER));
+  await changeSavedPortfolio(as(OWNER), ID, (current) => {
+    const { portfolio, undo: result } = restoreBackup(current, { data, mode: 'replace', expected: countChanges(shown.assets, data, 'replace') });
+    return { portfolio, result };
+  });
+  const saved = await load(as(PARTNER));
+  expect(saved.assets.map((item) => item.quantity)).toEqual([11, 99, 14]);
+  expect([saved.primaryCurrency, saved.assetClasses.length, saved.householdFinance?.people.length, saved.members.length]).toEqual(['INR', 1, household2.people.length, 2]);
+
+  expect(await undo(as(PARTNER), saved.restorePoints![0])).toBe(0);
+  const back = await load(as(OWNER));
+  expect(back.assets.map(clean).sort((left, right) => left.id.localeCompare(right.id))).toEqual(before.map(clean));
+  expect([back.primaryCurrency, back.secondaryCurrency, back.assetClasses, back.householdFinance]).toEqual(['CAD', 'USD', [], undefined]);
 });

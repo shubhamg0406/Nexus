@@ -1,20 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import type { PriceProviderSettings } from '../../lib/api';
 import type { SettingsPage } from '../../lib/appNavigation';
+import { withoutConnected } from '../../lib/backup';
+import { hasOldKeys, removeOldKeys } from '../../lib/oldKeys';
 import { useAuth } from '../../store/AuthContext';
 import { getAllAssetClasses, getAllAssets, getSetting } from '../../store/db';
 import type { Asset, AssetClassDef } from '../../store/db';
 import { usePortfolio } from '../../store/PortfolioContext';
 import type { PortfolioBaseCurrency, PortfolioCurrency } from '../../store/portfolioHelpers';
-import { clearSetupHistory, getSetupHistory, recordEvent } from '../../store/setupHistory';
-import type { BrokerConnectionConfig, UserBrokerConnections } from '../../store/userPreferences';
+import { clearSetupHistory, getSetupHistory } from '../../store/setupHistory';
 import { getWorkspaceOwnership, resetWorkspaceOwnership } from '../../store/workspaceOwnership';
 import { AiSettingsCard } from '../AiSettingsCard';
 import { ProviderCapabilityMatrix } from '../ProviderCapabilityMatrix';
-import { ProviderCredentialsSection } from '../ProviderCredentialsSection';
 import { SetupHealthCard } from '../SetupHealthCard';
 import { SetupHistoryPanel } from '../SetupHistoryPanel';
-import { Answers, Field, FIELD, MainButton, Notice, PlainButton } from '../sources/parts';
+import { Answers, Notice, PlainButton } from '../sources/parts';
 import { AskFirst, RowList, SettingsStep, useSaving } from './parts';
 
 interface PageProps { onBack: () => void }
@@ -34,9 +34,28 @@ export function AdvancedPage({ onPage, onStartSetupWizard, onBack }: PageProps &
         row('history', 'Setup history', 'What was changed on this device'),
         { id: 'wizard', label: 'Guided setup', detail: 'For whoever runs this Nexus', onPress: onStartSetupWizard },
         ...(isThisDevice() ? [row('this-device', 'Data on this device', 'Move an old copy to your account')] : []),
-        row('unused', 'Not used by Nexus', 'Saved entries that change nothing'),
       ]} />
+      <OldKeys />
     </SettingsStep>
+  );
+}
+
+/** Only for somebody who saved such keys in an earlier version. */
+function OldKeys() {
+  const uid = useAuth().user?.uid;
+  const { isBusy, run, message } = useSaving();
+  const [isHere, setIsHere] = useState(false);
+  useEffect(() => { if (uid) void hasOldKeys(uid).then(setIsHere).catch(() => undefined); }, [uid]);
+  return (
+    <>
+      {message}
+      {isHere && uid && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p>Nexus no longer uses the keys saved on this device.</p>
+          <PlainButton disabled={isBusy} onClick={() => void run(async () => { await removeOldKeys(uid); setIsHere(false); }, 'The keys are removed from this device.')}>Remove</PlainButton>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -83,7 +102,7 @@ export function ThisDevicePage({ onBack }: PageProps) {
     const [assets, classes, base, primary, secondary, prices] = await Promise.all([
       getAllAssets(), getAllAssetClasses(), getSetting<PortfolioBaseCurrency>('baseCurrency'), getSetting<PortfolioCurrency>('primaryCurrency'), getSetting<PortfolioCurrency>('secondaryCurrency'), getSetting<PriceProviderSettings>('priceProviderSettings'),
     ]);
-    setOld({ assets, assetClasses: classes, baseCurrency: base ?? undefined, primaryCurrency: primary ?? undefined, secondaryCurrency: secondary ?? undefined, priceProviderSettings: prices ?? undefined });
+    setOld({ assets: withoutConnected(assets), assetClasses: classes, baseCurrency: base ?? undefined, primaryCurrency: primary ?? undefined, secondaryCurrency: secondary ?? undefined, priceProviderSettings: prices ?? undefined });
   };
   useEffect(() => { void run(read); }, []);
   if (!isThisDevice()) return <SettingsStep title="Data on this device" back="Advanced" onBack={onBack}><p>This works only where Nexus runs on your own computer.</p></SettingsStep>;
@@ -100,39 +119,6 @@ export function ThisDevicePage({ onBack }: PageProps) {
           detail="Holdings, asset types, currency and price sources are overwritten. This cannot be undone." onYes={() => void run(() => replaceCloudPortfolio(source!), `Your account now has these ${size} holdings.`)}
         />
       )}
-    </SettingsStep>
-  );
-}
-
-const BROKER_FIELDS = [['accountLabel', 'Account name'], ['clientId', 'Client ID'], ['clientSecret', 'Client secret'], ['redirectUri', 'Return address'], ['accessToken', 'Access key']] as const satisfies ReadonlyArray<readonly [keyof BrokerConnectionConfig, string]>;
-
-/** Entries that are saved and that no part of Nexus reads. They stay until the owner decides. */
-export function UnusedPage({ onBack }: PageProps) {
-  const { userBrokerConnections, updateUserBrokerConnections, workspacePreferences, updateWorkspacePreferences } = usePortfolio();
-  const { isBusy, run, message } = useSaving();
-  const [name, setName] = useState(workspacePreferences?.workspaceName ?? '');
-  const [brokers, setBrokers] = useState<UserBrokerConnections>(userBrokerConnections);
-  const change = (broker: keyof UserBrokerConnections, values: Partial<BrokerConnectionConfig>) => setBrokers({ ...brokers, [broker]: { ...brokers[broker], ...values } });
-  return (
-    <SettingsStep title="Not used by Nexus" back="Advanced" onBack={onBack} detail="These can be saved on this device, but nothing in Nexus reads them. There is no reason to enter a key here.">
-      {message}
-      <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void run(() => updateWorkspacePreferences({ ...workspacePreferences, workspaceName: name.trim() }), 'Saved.'); }}>
-        <Field label="Name of this portfolio" hint="Leave it empty for the usual name."><input className={FIELD} value={name} onChange={(event) => setName(event.target.value)} /></Field>
-        <PlainButton type="submit" disabled={isBusy}>Save the name</PlainButton>
-      </form>
-      <form className="space-y-6" onSubmit={(event) => { event.preventDefault(); void run(async () => { await updateUserBrokerConnections(brokers); recordEvent('key_saved', 'Broker credentials saved', 'info'); }, 'Saved on this device.'); }}>
-        {([['upstox', 'Upstox'], ['groww', 'Groww']] as const).map(([broker, label]) => (
-          <fieldset key={broker} className="space-y-4 rounded-control border border-line bg-card p-4">
-            <legend className="sr-only">{label}</legend>
-            <label className="flex min-h-11 items-center gap-3 font-semibold"><input type="checkbox" className="h-5 w-5" checked={brokers[broker].enabled} onChange={(event) => change(broker, { enabled: event.target.checked })} />{label} keys for prices of Indian stocks</label>
-            {brokers[broker].enabled && BROKER_FIELDS.map(([field, title]) => (
-              <Field key={field} label={title}><input type={field === 'clientSecret' || field === 'accessToken' ? 'password' : 'text'} autoComplete="off" className={FIELD} value={brokers[broker][field]} onChange={(event) => change(broker, { [field]: event.target.value })} /></Field>
-            ))}
-          </fieldset>
-        ))}
-        <MainButton type="submit" disabled={isBusy}>Save the broker keys</MainButton>
-      </form>
-      <ProviderCredentialsSection />
     </SettingsStep>
   );
 }

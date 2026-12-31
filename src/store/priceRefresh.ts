@@ -13,7 +13,7 @@ export const SHEET_PROVIDER = 'google';
 
 const GRAMS_PER_OUNCE = 31.1035;
 
-const PRICE_FIELDS = [
+export const PRICE_FIELDS = [
   'currentPrice', 'previousClose', 'priceAsOf', 'priceCheckedAt', 'priceIssue', 'priceFetchStatus', 'priceFetchMessage', 'priceProvider', 'lastUpdated',
 ] as const satisfies ReadonlyArray<keyof Asset>;
 

@@ -6,12 +6,14 @@ import '@testing-library/jest-dom/vitest';
 import { buildExportPayload } from '../../lib/dataPortability';
 import { buildHouseholdFinanceBaseline } from '../../lib/householdFinance';
 import type { SettingsPage as PageName } from '../../lib/appNavigation';
+import { UndoTooLargeError } from '../../lib/sources';
 import type { Asset } from '../../store/db';
 
-const spies = vi.hoisted(() => ({ portfolio: vi.fn(), logout: vi.fn(), remove: vi.fn(), download: vi.fn(), signOut: vi.fn() }));
+const spies = vi.hoisted(() => ({ portfolio: vi.fn(), logout: vi.fn(), remove: vi.fn(), download: vi.fn(), signOut: vi.fn(), hasOldKeys: vi.fn(), removeOldKeys: vi.fn() }));
 vi.mock('../../store/PortfolioContext', () => ({ usePortfolio: spies.portfolio }));
 vi.mock('../../store/AuthContext', () => ({ useAuth: () => ({ user: { uid: 'u1', email: 'alex@example.com' }, logout: spies.logout }) }));
 vi.mock('../../lib/accountApi', () => ({ deleteAccount: spies.remove }));
+vi.mock('../../lib/oldKeys', () => ({ hasOldKeys: spies.hasOldKeys, removeOldKeys: spies.removeOldKeys }));
 vi.mock('../../lib/firebase', () => ({ auth: { currentUser: {} } }));
 vi.mock('firebase/auth', () => ({ signOut: spies.signOut }));
 vi.mock('../sources/useSources', () => ({ useSources: () => ({ people: [], sources: [] }) }));
@@ -41,9 +43,11 @@ beforeEach(() => {
   window.scrollTo = vi.fn() as typeof window.scrollTo;
   portfolio = {
     assets: [...saved, connected], savedAssets: saved, assetClasses: [{ id: 'c1', country: 'Canada', name: 'Stocks' }], members, currentUserRole: 'owner', membersWaitingToJoin: [], dailyTotals: [], sources: [],
+    portfolios: [{ id: 'p1', name: 'Example family' }], activePortfolioId: 'p1',
     rates: { USD: 1, CAD: 1.4, INR: 84 }, baseCurrency: 'CAD', primaryCurrency: 'CAD', secondaryCurrency: 'USD', householdFinance: finance, householdFinancePreview: finance,
-    ...Object.fromEntries(['linkFinancePerson', 'inviteMember', 'removeMember', 'refreshHouseholdFinance', 'upsertContributionRoom', 'recordContributionEvent', 'setPortfolioCurrencies', 'replaceCloudPortfolio', 'clearAllAssets', 'clearAllAssetClasses', 'removeAssetClass', 'importAssetClasses'].map((name) => [name, done()])),
+    ...Object.fromEntries(['linkFinancePerson', 'inviteMember', 'removeMember', 'refreshHouseholdFinance', 'upsertContributionRoom', 'recordContributionEvent', 'setPortfolioCurrencies', 'replaceCloudPortfolio', 'restoreBackup', 'clearAllAssets', 'clearAllAssetClasses', 'removeAssetClass', 'importAssetClasses'].map((name) => [name, done()])),
   };
+  spies.hasOldKeys.mockResolvedValue(false);
   spies.portfolio.mockImplementation(() => portfolio);
 });
 
@@ -63,6 +67,23 @@ describe('the list', () => {
     press(/^Asset types/);
     press('Advanced');
     expect(screen.getByRole('heading', { level: 1, name: 'Advanced' })).toBeInTheDocument();
+  });
+});
+
+describe('old keys', () => {
+  it('says nothing when none are saved', async () => {
+    render(<Page start="advanced" />);
+    await waitFor(() => expect(spies.hasOldKeys).toHaveBeenCalledWith('u1'));
+    expect(screen.queryByText(/no longer uses the keys/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Not used by Nexus/)).not.toBeInTheDocument();
+  });
+  it('offers to remove them when some are', async () => {
+    spies.hasOldKeys.mockResolvedValue(true);
+    render(<Page start="advanced" />);
+    expect(await screen.findByText('Nexus no longer uses the keys saved on this device.')).toBeInTheDocument();
+    press('Remove');
+    await waitFor(() => expect(screen.queryByText(/no longer uses the keys/)).not.toBeInTheDocument());
+    expect(spies.removeOldKeys).toHaveBeenCalledWith('u1');
   });
 });
 
@@ -110,18 +131,45 @@ describe('Backup', () => {
     press('Save a copy');
     await waitFor(() => expect(spies.download).toHaveBeenCalled());
     expect(spies.download.mock.calls[0][0].portfolios[0].assets.map(({ id }: Asset) => id)).toEqual(['one', 'two']);
+    expect(spies.download.mock.calls[0][0].portfolios[0].name).toBe('Example family');
+    expect(JSON.stringify(spies.download.mock.calls[0][0])).not.toMatch(/apiKey|clientSecret|accessToken/i);
   });
   it('shows a copy first, and replaces only after a second yes', async () => {
     render(<Page start="backup" />);
-    give(buildExportPayload({ assets: [saved[0], holding('new')], assetClasses: [], baseCurrency: 'CAD' }));
-    expect(await screen.findByText(/1 holding will be added/)).toBeInTheDocument();
+    give(buildExportPayload({ assets: [saved[0], holding('new'), connected], assetClasses: [], baseCurrency: 'CAD' }));
+    expect(await screen.findByText(/^2 holdings, saved on/)).toBeInTheDocument();
+    expect(screen.getByText(/1 holding from Upstox or Splitwise is left out/)).toBeInTheDocument();
+    expect(screen.queryByText(/earlier version of Nexus/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('What will change')).toHaveTextContent('Added1Changed0Removed0');
     fireEvent.click(screen.getByRole('radio', { name: 'Replace everything here' }));
+    expect(screen.getByLabelText('What will change')).toHaveTextContent('Added1Changed0Removed1');
     press('Replace everything');
-    expect(portfolio.replaceCloudPortfolio).not.toHaveBeenCalled();
+    expect(portfolio.restoreBackup).not.toHaveBeenCalled();
     press('Yes, replace');
-    await waitFor(() => expect(portfolio.replaceCloudPortfolio).toHaveBeenCalled());
-    expect(portfolio.replaceCloudPortfolio.mock.calls[0][0].assets.map(({ id }: Asset) => id)).toEqual(['one', 'new']);
-    expect(await screen.findByText('Your portfolio is now the copy, with 2 holdings.')).toBeInTheDocument();
+    await waitFor(() => expect(portfolio.restoreBackup).toHaveBeenCalledWith(expect.objectContaining({ mode: 'replace', expected: { added: 1, changed: 0, removed: 1 }, withoutUndo: false })));
+    expect(await screen.findByText(/1 added, 0 changed, 1 removed. You can undo this for 30 days/)).toBeInTheDocument();
+  });
+  it('warns about a copy of an earlier version, and asks before adding from it too', async () => {
+    render(<Page start="backup" />);
+    give([saved[0], holding('new')]);
+    expect(await screen.findByText(/It may be out of date, or miss holdings/)).toBeInTheDocument();
+    expect(screen.getByText(/without a date/)).toBeInTheDocument();
+    expect(screen.getByText('Example new', { exact: false })).toBeInTheDocument();
+    press('Add 1 holding');
+    expect(portfolio.restoreBackup).not.toHaveBeenCalled();
+    press('Yes, add');
+    await waitFor(() => expect(portfolio.restoreBackup).toHaveBeenCalled());
+  });
+  it('goes on without Undo only when somebody says so', async () => {
+    portfolio.restoreBackup = vi.fn().mockRejectedValueOnce(new UndoTooLargeError()).mockResolvedValue({});
+    render(<Page start="backup" />);
+    give([holding('new')]);
+    await screen.findByText(/without a date/);
+    press('Add 1 holding');
+    press('Yes, add');
+    fireEvent.click(await screen.findByRole('button', { name: 'Go ahead without Undo' }));
+    press('Yes, without Undo');
+    await waitFor(() => expect(portfolio.restoreBackup).toHaveBeenLastCalledWith(expect.objectContaining({ withoutUndo: true })));
   });
   it('refuses another file', async () => {
     render(<Page start="backup" />);
@@ -144,6 +192,17 @@ it('says how many holdings use the asset types before deleting them all', async 
   expect(question).toHaveTextContent('1 holding uses them and keeps the name');
   fireEvent.click(within(question).getByRole('button', { name: 'Yes, delete them all' }));
   await waitFor(() => expect(portfolio.clearAllAssetClasses).toHaveBeenCalled());
+});
+
+it('saves own Alpha Vantage and Finnhub keys for prices', async () => {
+  portfolio.sharedPriceProviderSettings = { alphaVantageApiKey: '', finnhubApiKey: '', primaryProvider: 'yahoo', secondaryProvider: 'alphavantage' };
+  portfolio.userProviderOverrides = { enabled: true, alphaVantageApiKey: '', finnhubApiKey: '', primaryProviderOverride: 'app-default', secondaryProviderOverride: 'app-default' };
+  portfolio.updateUserProviderOverrides = done();
+  render(<Page start="price-sources" />);
+  type('Alpha Vantage key', 'invented-a');
+  type('Finnhub key', 'invented-f');
+  press('Save on this device');
+  await waitFor(() => expect(portfolio.updateUserProviderOverrides).toHaveBeenCalledWith(expect.objectContaining({ enabled: true, alphaVantageApiKey: 'invented-a', finnhubApiKey: 'invented-f' })));
 });
 
 it('says what the estimate cannot know', () => {

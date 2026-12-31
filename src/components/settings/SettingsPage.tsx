@@ -4,7 +4,7 @@ import { useSampleMode } from '../../lib/samplePortfolio';
 import { useAuth } from '../../store/AuthContext';
 import { usePortfolio } from '../../store/PortfolioContext';
 import { LINK } from '../view/controls';
-import { AdvancedPage, ChecksPage, HistoryPage, KeysPage, StoragePage, ThisDevicePage, UnusedPage } from './AdvancedPages';
+import { AdvancedPage, ChecksPage, HistoryPage, KeysPage, StoragePage, ThisDevicePage } from './AdvancedPages';
 import { AssetTypesPage } from './AssetTypesPage';
 import { BackupPage } from './BackupPage';
 import { ContributionRoomPage } from './ContributionRoomPage';
@@ -47,7 +47,6 @@ export function SettingsPage({ page, onPage, isDark, onDark, onOpenDocs, onOpenC
     case 'history': return <HistoryPage {...toAdvanced} />;
     case 'storage': return <StoragePage {...toAdvanced} />;
     case 'this-device': return <ThisDevicePage {...toAdvanced} />;
-    case 'unused': return <UnusedPage {...toAdvanced} />;
     default: return <SettingsList isDark={isDark} onPage={onPage} />;
   }
 }

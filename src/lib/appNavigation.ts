@@ -1,6 +1,6 @@
 export const SETTINGS_PAGES = [
   'people', 'contribution-room', 'currency', 'backup', 'appearance', 'help', 'delete-account',
-  'advanced', 'keys', 'price-sources', 'asset-types', 'estimate', 'checks', 'history', 'storage', 'this-device', 'unused',
+  'advanced', 'keys', 'price-sources', 'asset-types', 'estimate', 'checks', 'history', 'storage', 'this-device',
 ] as const;
 export type SettingsPage = typeof SETTINGS_PAGES[number];
 

@@ -455,7 +455,6 @@ function AuthenticatedApp() {
       const state = await getOnboardingState();
       if (state && state.status === 'completed') {
         const prefs: WorkspacePreferences = {
-          workspaceName: '',
           baseCurrency: (state.primaryCurrency as WorkspacePreferences['baseCurrency']) || 'CAD',
           primaryRegion: state.primaryCountry || '',
           householdLabel: '',

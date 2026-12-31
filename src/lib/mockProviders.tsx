@@ -4,12 +4,12 @@ import type { Asset, AssetClassDef } from '../store/db';
 import type { PortfolioBaseCurrency, PortfolioCurrency, PortfolioDocument, PortfolioMember, PortfolioSummary } from '../store/portfolioHelpers';
 import type { PriceProviderSettings } from '../lib/api';
 import { PortfolioContext, type ImportProgress, type PortfolioContextType } from '../store/PortfolioContext';
-import type { UserBrokerConnections, UserProviderOverrides } from '../store/userPreferences';
+import type { UserProviderOverrides } from '../store/userPreferences';
 import { SplitwiseContext, type SplitwiseContextType } from '../store/SplitwiseContext';
 import { ConnectedAccountsContext, type ConnectedAccountsContextType } from '../store/ConnectedAccountsContext';
 import { AuthContext } from '../store/AuthContext';
 import { DEFAULT_PRICE_PROVIDER_SETTINGS } from '../lib/api';
-import { DEFAULT_BROKER_CONNECTIONS, DEFAULT_USER_PROVIDER_OVERRIDES } from '../store/userPreferences';
+import { DEFAULT_USER_PROVIDER_OVERRIDES } from '../store/userPreferences';
 import {
   addContributionEvent as appendContributionEvent,
   buildHouseholdFinanceBaseline,
@@ -19,6 +19,7 @@ import {
 import { copyForTest, TEST_PORTFOLIO_ID, TEST_SUMMARY } from '../store/testPortfolio';
 import { getScene } from './mockScenes';
 import { SampleModeProvider } from './samplePortfolio';
+import { restoreBackup } from './backup';
 import { applyHoldingsUpdate, saveSource, undoHoldingsUpdate } from './sources';
 
 const MOCK_USER = {
@@ -121,7 +122,6 @@ export function MockApp() {
   const portfolio = isTestPortfolio ? testPortfolio : mainPortfolio;
   const setPortfolio = (isTestPortfolio ? setTestPortfolio : setMainPortfolio) as React.Dispatch<React.SetStateAction<PortfolioDocument>>;
   const [userProviderOverrides, setUserProviderOverrides] = useState<UserProviderOverrides>(DEFAULT_USER_PROVIDER_OVERRIDES);
-  const [userBrokerConnections, setUserBrokerConnections] = useState<UserBrokerConnections>(DEFAULT_BROKER_CONNECTIONS);
 
   const currentUserRole = useMemo(() => {
     if (!user?.email) return null;
@@ -226,8 +226,6 @@ export function MockApp() {
     updatePriceProviderSettings: async () => {},
     userProviderOverrides,
     updateUserProviderOverrides: async (s) => { setUserProviderOverrides(s); },
-    userBrokerConnections,
-    updateUserBrokerConnections: async (s) => { setUserBrokerConnections(s); },
     addAsset: async (assetData) => {
       const newAsset: Asset = { ...assetData, id: crypto.randomUUID(), lastUpdated: Date.now() };
       setPortfolio((prev) => ({ ...prev, assets: [...prev.assets, newAsset] }));
@@ -250,6 +248,11 @@ export function MockApp() {
     saveSource: async (record) => { setPortfolio((prev) => saveSource(prev, record)); },
     applyHoldingsUpdate: async (input) => {
       const { portfolio: next, undo } = applyHoldingsUpdate(portfolio, input);
+      setPortfolio(next);
+      return undo;
+    },
+    restoreBackup: async (input) => {
+      const { portfolio: next, undo } = restoreBackup(portfolio, input);
       setPortfolio(next);
       return undo;
     },
@@ -303,7 +306,7 @@ export function MockApp() {
     accessError: null,
     importProgress: EMPTY_PROGRESS,
     setImportProgress: () => {},
-  }), [mergedAssets, portfolio, mainPortfolio, testPortfolio, activePortfolioId, currentUserRole, userProviderOverrides, userBrokerConnections, sheetConnected]);
+  }), [mergedAssets, portfolio, mainPortfolio, testPortfolio, activePortfolioId, currentUserRole, userProviderOverrides, sheetConnected]);
 
   const MockMainApp = lazy(() => import('../App').then((m) => ({ default: m.MainApp })));
 

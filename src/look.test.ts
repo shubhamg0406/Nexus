@@ -8,7 +8,7 @@ const FOLDERS = ['view', 'home', 'holdings', 'sources', 'settings', 'ui'];
 const files = [
   ...FOLDERS.flatMap((folder) => readdirSync(COMPONENTS + folder).filter(isComponent).map((name) => `${folder}/${name}`)),
   'AppMenu.tsx', 'HouseholdPendingNote.tsx', 'TickerRepairModal.tsx', 'PriceFreshness.tsx', 'AddAssetModal.tsx',
-  'AiSettingsCard.tsx', 'ProviderCapabilityMatrix.tsx', 'ProviderCredentialsSection.tsx', 'SetupHealthCard.tsx', 'SetupHistoryPanel.tsx', 'AddAssetClassModal.tsx',
+  'AiSettingsCard.tsx', 'ProviderCapabilityMatrix.tsx', 'SetupHealthCard.tsx', 'SetupHistoryPanel.tsx', 'AddAssetClassModal.tsx',
 ];
 // These take their colours from there, and still have corners and shadows of their own. Nothing opens the chat now.
 const onlyColours = readdirSync(COMPONENTS).filter((name) => isComponent(name) && !files.includes(name) && name !== 'AiChatWidget.tsx');

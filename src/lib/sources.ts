@@ -1,7 +1,7 @@
 import type { Asset } from '../store/db';
 import type { PortfolioDocument } from '../store/portfolioHelpers';
 import type { PersonProfile } from './householdFinance';
-import { applyUpdate, describePlan, netBought, trimUndo, undoUpdate } from './holdingsUpdate';
+import { applyUpdate, describePlan, isSame, netBought, trimUndo, undoUpdate } from './holdingsUpdate';
 import type { HoldingChange, UpdateUndo } from './holdingsUpdate';
 import { getPlatform } from './platforms';
 import type { Platform, SourceMethod } from './platforms';
@@ -42,6 +42,8 @@ export interface RestorePoint { at: number; summary: string; undo: HoldingsUndo 
 
 /** The whole portfolio in one spreadsheet. It is not a platform, so it has a place of its own on the page. */
 export const SPREADSHEET_ID = 'my-spreadsheet';
+/** A copy that was brought back. Not a platform either. */
+export const BACKUP_ID = 'nexus-backup';
 export const RESTORE_DAYS = 30;
 
 export interface SourceRow {
@@ -218,11 +220,17 @@ export class UndoTooLargeError extends Error {
   }
 }
 
+/** What a backup can change besides holdings. */
+export type RestoredSettings = Partial<Pick<PortfolioDocument, 'assetClasses' | 'householdFinance' | 'baseCurrency' | 'primaryCurrency' | 'secondaryCurrency'>>;
+
 export interface HoldingsUndo {
   holdings: UpdateUndo;
   updateId: string;
   previousSource: SourceRecord | null;
   source: SourceRecord;
+  /** Only for a backup. */
+  settings?: { before: RestoredSettings; after: RestoredSettings };
+  addedDays?: string[];
 }
 
 /** Applies an update and notes when it happened, as one change to the saved portfolio. */
@@ -292,6 +300,9 @@ export function hasNewerUpdate(points: RestorePoint[] = [], undo: HoldingsUndo) 
 export function undoHoldingsUpdate(portfolio: PortfolioDocument, undo: HoldingsUndo): { portfolio: PortfolioDocument; kept: number } {
   if (hasNewerUpdate(portfolio.restorePoints, undo)) throw new Error('A newer update changed the same holdings. Undo that one first, under Recent updates.');
   const { assets, kept } = undoUpdate(portfolio.assets, undo.holdings);
+  // A setting that was changed again since stays.
+  const settings = Object.keys(undo.settings?.after ?? {}) as Array<keyof RestoredSettings>;
+  const unchanged = settings.filter((name) => isSame(portfolio[name], undo.settings!.after[name]));
   const key = sourceKey(undo.source.platformId, undo.source.owner);
   const others = (portfolio.sources ?? []).filter((record) => sourceKey(record.platformId, record.owner) !== key);
   // A later update of the same source keeps its own date.
@@ -299,11 +310,13 @@ export function undoHoldingsUpdate(portfolio: PortfolioDocument, undo: HoldingsU
   return {
     portfolio: {
       ...portfolio,
+      ...Object.fromEntries(unchanged.map((name) => [name, undo.settings!.before[name]])),
+      ...(undo.addedDays ? { dailyTotals: (portfolio.dailyTotals ?? []).filter(({ day }) => !undo.addedDays!.includes(day)) } : {}),
       assets,
       sources: !isLatest ? portfolio.sources ?? [] : undo.previousSource ? [...others, undo.previousSource] : others,
       holdingsUpdates: (portfolio.holdingsUpdates ?? []).filter((record) => record.id !== undo.updateId),
       ...(portfolio.restorePoints ? { restorePoints: portfolio.restorePoints.filter((point) => point.undo.updateId !== undo.updateId) } : {}),
     },
-    kept,
+    kept: kept + settings.length - unchanged.length,
   };
 }

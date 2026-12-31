@@ -58,11 +58,8 @@ vi.mock('../lib/api', () => ({
 
 vi.mock('../store/userPreferences', () => ({
   DEFAULT_USER_PROVIDER_OVERRIDES: {},
-  DEFAULT_BROKER_CONNECTIONS: {},
   normalizeUserProviderOverrides: (s: any) => s,
-  normalizeUserBrokerConnections: (s: any) => s,
   getUserProviderOverridesKey: () => 'overrides',
-  getUserBrokerConnectionsKey: () => 'broker',
   mergePriceProviderSettings: (a: any) => a,
 }));
 

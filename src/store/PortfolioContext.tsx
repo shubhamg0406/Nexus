@@ -42,19 +42,11 @@ import {
   selectActivePortfolioId,
 } from './portfolioHelpers';
 import {
-  DEFAULT_BROKER_CONNECTIONS,
   DEFAULT_USER_PROVIDER_OVERRIDES,
-  DEFAULT_WORKSPACE_PREFERENCES,
-  type UserBrokerConnections,
   type UserProviderOverrides,
-  type WorkspacePreferences,
-  getUserBrokerConnectionsKey,
   getUserProviderOverridesKey,
-  getWorkspacePreferencesKey,
   mergePriceProviderSettings,
-  normalizeUserBrokerConnections,
   normalizeUserProviderOverrides,
-  normalizeWorkspacePreferences,
 } from './userPreferences';
 import { useConnectedAccounts } from './ConnectedAccountsContext';
 import { useSplitwise } from './SplitwiseContext';
@@ -79,6 +71,7 @@ import {
   type RestorePoint,
   type SourceRecord,
 } from '../lib/sources';
+import { restoreBackup as restoreInPortfolio, type RestoreInput } from '../lib/backup';
 import { copyForTest, loadTestPortfolio, storeTestPortfolio, TEST_PORTFOLIO_ID, TEST_SUMMARY } from './testPortfolio';
 
 export interface ImportProgress {
@@ -121,10 +114,6 @@ export interface PortfolioContextType {
   updatePriceProviderSettings: (settings: PriceProviderSettings) => Promise<void>;
   userProviderOverrides: UserProviderOverrides;
   updateUserProviderOverrides: (settings: UserProviderOverrides) => Promise<void>;
-  userBrokerConnections: UserBrokerConnections;
-  updateUserBrokerConnections: (settings: UserBrokerConnections) => Promise<void>;
-  workspacePreferences: WorkspacePreferences;
-  updateWorkspacePreferences: (prefs: WorkspacePreferences) => Promise<void>;
   addAsset: (asset: Omit<Asset, 'id'>) => Promise<void>;
   duplicateAsset: (id: string) => Promise<void>;
   updateAsset: (asset: Asset) => Promise<void>;
@@ -140,6 +129,8 @@ export interface PortfolioContextType {
   applyHoldingsUpdate: (input: HoldingsUpdateInput) => Promise<HoldingsUndo>;
   /** Returns how many holdings were edited since and so kept their edit. */
   undoHoldingsUpdate: (undo: HoldingsUndo) => Promise<number>;
+  /** Brings a copy back, with a way back as for any other update. */
+  restoreBackup: (input: RestoreInput) => Promise<HoldingsUndo>;
   /** Updates that can still be taken back. */
   restorePoints: RestorePoint[];
   /** One per day Nexus was opened, oldest first. */
@@ -253,8 +244,6 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const [activePortfolioId, setActivePortfolioIdState] = useState<string | null>(null);
   const [baseRates, setBaseRates] = useState<Record<string, number> | null>(readSavedRates);
   const [userProviderOverrides, setUserProviderOverrides] = useState<UserProviderOverrides>(DEFAULT_USER_PROVIDER_OVERRIDES);
-  const [userBrokerConnections, setUserBrokerConnections] = useState<UserBrokerConnections>(DEFAULT_BROKER_CONNECTIONS);
-  const [workspacePreferences, setWorkspacePreferences] = useState<WorkspacePreferences>(DEFAULT_WORKSPACE_PREFERENCES);
   const [isPortfolioLoading, setIsPortfolioLoading] = useState(true);
   const [hasAccess, setHasAccess] = useState(false);
   const [accessError, setAccessError] = useState<string | null>(null);
@@ -363,8 +352,6 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       activePortfolioIdRef.current = null;
       setSharedIntegrationMembers([]);
       setUserProviderOverrides(DEFAULT_USER_PROVIDER_OVERRIDES);
-      setUserBrokerConnections(DEFAULT_BROKER_CONNECTIONS);
-      setWorkspacePreferences(DEFAULT_WORKSPACE_PREFERENCES);
       setHasAccess(false);
       setAccessError(null);
       setIsPortfolioLoading(false);
@@ -539,26 +526,17 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!user?.uid) {
       setUserProviderOverrides(DEFAULT_USER_PROVIDER_OVERRIDES);
-      setUserBrokerConnections(DEFAULT_BROKER_CONNECTIONS);
       return;
     }
 
     let cancelled = false;
 
-    void Promise.all([
-      getSetting<UserProviderOverrides>(getUserProviderOverridesKey(user.uid)),
-      getSetting<UserBrokerConnections>(getUserBrokerConnectionsKey(user.uid)),
-      getSetting<WorkspacePreferences>(getWorkspacePreferencesKey(user.uid)),
-    ]).then(([storedOverrides, storedBrokerConnections, storedWorkspace]) => {
+    void getSetting<UserProviderOverrides>(getUserProviderOverridesKey(user.uid)).then((storedOverrides) => {
       if (cancelled) return;
       setUserProviderOverrides(normalizeUserProviderOverrides(storedOverrides));
-      setUserBrokerConnections(normalizeUserBrokerConnections(storedBrokerConnections));
-      setWorkspacePreferences(normalizeWorkspacePreferences(storedWorkspace));
     }).catch(() => {
       if (cancelled) return;
       setUserProviderOverrides(DEFAULT_USER_PROVIDER_OVERRIDES);
-      setUserBrokerConnections(DEFAULT_BROKER_CONNECTIONS);
-      setWorkspacePreferences(DEFAULT_WORKSPACE_PREFERENCES);
     });
 
     return () => {
@@ -617,6 +595,11 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     return { portfolio: next, result: undo };
   });
 
+  const restoreBackup = (input: RestoreInput) => transactPortfolio((current) => {
+    const { portfolio: next, undo } = restoreInPortfolio(current, input);
+    return { portfolio: next, result: undo };
+  });
+
   const undoHoldingsUpdate = (undo: HoldingsUndo) => transactPortfolio((current) => {
     const { portfolio: next, kept } = undoInPortfolio(current, undo);
     return { portfolio: next, result: kept };
@@ -647,20 +630,6 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
     setUserProviderOverrides(normalized);
     if (!user?.uid) return;
     await saveSetting(getUserProviderOverridesKey(user.uid), normalized);
-  };
-
-  const updateUserBrokerConnections = async (settings: UserBrokerConnections) => {
-    const normalized = normalizeUserBrokerConnections(settings);
-    setUserBrokerConnections(normalized);
-    if (!user?.uid) return;
-    await saveSetting(getUserBrokerConnectionsKey(user.uid), normalized);
-  };
-
-  const updateWorkspacePreferences = async (prefs: WorkspacePreferences) => {
-    const normalized = normalizeWorkspacePreferences(prefs);
-    setWorkspacePreferences(normalized);
-    if (!user?.uid) return;
-    await saveSetting(getWorkspacePreferencesKey(user.uid), normalized);
   };
 
   const disconnectMemberIntegration = React.useCallback(async (
@@ -1059,10 +1028,6 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       updatePriceProviderSettings,
       userProviderOverrides,
       updateUserProviderOverrides,
-      userBrokerConnections,
-      updateUserBrokerConnections,
-      workspacePreferences,
-      updateWorkspacePreferences,
       addAsset,
       duplicateAsset,
       updateAsset,
@@ -1075,6 +1040,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       saveSource,
       applyHoldingsUpdate,
       undoHoldingsUpdate,
+      restoreBackup,
       restorePoints: portfolio.restorePoints ?? NO_RESTORE_POINTS,
       dailyTotals: portfolio.dailyTotals ?? NO_DAYS,
       isTestPortfolio,
