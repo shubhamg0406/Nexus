@@ -8,7 +8,7 @@ export function SignInNotice({ message, className = '' }: { message: string | nu
   }, [message]);
   if (!message) return null;
   return (
-    <p ref={ref} role="alert" className={`mx-auto max-w-2xl scroll-my-4 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-center text-sm text-rose-700 ${className}`}>
+    <p ref={ref} role="alert" className={`mx-auto max-w-2xl scroll-my-4 rounded-2xl border border-loss/30 bg-loss-soft px-5 py-4 text-center text-sm text-loss ${className}`}>
       {message}
     </p>
   );

@@ -73,7 +73,7 @@ export function Answers<T extends string>({ label, options, value, onChange }: {
   );
 }
 
-export const FIELD = 'h-11 w-full rounded-control border border-line bg-card px-3 text-base text-ink sm:text-sm';
+export const FIELD = 'h-11 w-full rounded-control border border-field bg-card px-3 text-base text-ink sm:text-sm';
 
 export function Field({ label, hint, children }: { key?: React.Key; label: string; hint?: string; children: React.ReactNode }) {
   return (

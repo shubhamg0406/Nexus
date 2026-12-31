@@ -232,7 +232,7 @@ export function AccountsRoom({ mode = 'all', embedded = false }: { mode?: 'all' 
   };
 
   const renderAccountList = (accountsToRender: typeof filteredAccounts, emptyText: string) => (
-    <div className="divide-y divide-slate-200 dark:divide-slate-800">
+    <div className="divide-y divide-line">
       {accountsToRender.map((account) => {
         const definition = FINANCIAL_ACCOUNT_TYPE_BY_CODE.get(account.accountType);
         const isLiability = definition?.category === 'liability';
@@ -242,7 +242,7 @@ export function AccountsRoom({ mode = 'all', embedded = false }: { mode?: 'all' 
             key={account.id}
             type="button"
             onClick={() => selectAccount(account.id)}
-            className={`grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left transition-colors ${isSelected ? 'bg-soft dark:bg-soft' : 'hover:bg-slate-50 dark:hover:bg-slate-900'}`}
+            className={`grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left transition-colors ${isSelected ? 'bg-soft ' : 'hover:bg-page '}`}
           >
             <InstitutionLogo
               institutionName={account.institutionName}
@@ -250,37 +250,37 @@ export function AccountsRoom({ mode = 'all', embedded = false }: { mode?: 'all' 
               className="h-10 w-10"
             />
             <span className="min-w-0">
-              <span className="block truncate text-sm font-medium text-slate-900 dark:text-white">{definition?.label || account.displayName}</span>
-              <span className="mt-0.5 block truncate text-xs text-slate-500 dark:text-slate-400">
+              <span className="block truncate text-sm font-medium text-ink">{definition?.label || account.displayName}</span>
+              <span className="mt-0.5 block truncate text-xs text-mute">
                 {account.institutionName === 'Unspecified' ? jurisdictionLabel(account.jurisdiction) : account.institutionName} · {account.currency}
               </span>
             </span>
-            <span className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <span className="flex items-center gap-2 text-xs text-mute">
               {account.legacyHoldingIds.length} holding{account.legacyHoldingIds.length === 1 ? '' : 's'}
               <ChevronRight className="h-4 w-4" />
             </span>
           </button>
         );
       })}
-      {accountsToRender.length === 0 && <p className="px-4 py-4 text-sm text-slate-500 dark:text-slate-400">{emptyText}</p>}
+      {accountsToRender.length === 0 && <p className="px-4 py-4 text-sm text-mute">{emptyText}</p>}
     </div>
   );
 
   if (!selectedPerson) {
     return (
-      <div className="rounded-lg border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-950">
+      <div className="rounded-lg border border-line bg-card p-6">
         <h1 className="text-xl font-semibold">Accounts & contribution room</h1>
-        <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">Add an owned asset before creating person profiles and financial accounts.</p>
+        <p className="mt-2 text-sm text-mute">Add an owned asset before creating person profiles and financial accounts.</p>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      <div className={`flex flex-col gap-4 md:flex-row md:items-end md:justify-between ${embedded ? '' : 'border-b border-slate-200 pb-5 dark:border-slate-800'}`}>
+      <div className={`flex flex-col gap-4 md:flex-row md:items-end md:justify-between ${embedded ? '' : 'border-b border-line pb-5 '}`}>
         <div>
           <h1 className={`${embedded ? 'text-xl' : 'text-2xl'} font-semibold tracking-tight`}>{mode === 'household' ? 'Profiles and access' : 'Accounts & limits'}</h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{mode === 'household' ? 'Profiles represent financial ownership; logins control app access.' : 'Manage accounts, liabilities, contribution room, and activity in one place.'}</p>
+          <p className="mt-1 text-sm text-mute">{mode === 'household' ? 'Profiles represent financial ownership; logins control app access.' : 'Manage accounts, liabilities, contribution room, and activity in one place.'}</p>
         </div>
         {mode !== 'household' && <div className="flex gap-2">
           {householdFinance ? (
@@ -289,7 +289,7 @@ export function AccountsRoom({ mode = 'all', embedded = false }: { mode?: 'all' 
               Refresh from holdings
             </Button>
           ) : (
-            <Button onClick={() => void run('initialize', initializeHouseholdFinance)} disabled={busy !== null || currentUserRole !== 'owner'} className="rounded-lg bg-action text-white hover:bg-action-strong">
+            <Button onClick={() => void run('initialize', initializeHouseholdFinance)} disabled={busy !== null || currentUserRole !== 'owner'} className="rounded-lg bg-action text-on-action hover:bg-action-strong">
               <Save className="mr-2 h-4 w-4" />
               Save account structure
             </Button>
@@ -298,29 +298,29 @@ export function AccountsRoom({ mode = 'all', embedded = false }: { mode?: 'all' 
       </div>
 
       {!householdFinance && mode !== 'household' && (
-        <div className="border-l-4 border-amber-500 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+        <div className="border-l-4 border-warn bg-warn-soft px-4 py-3 text-sm text-warn">
           This is a migration preview derived from existing owner, country, legacy category, and platform fields. Saving it does not change holding values.
         </div>
       )}
 
       {error && (
-        <div className="border-l-4 border-rose-500 bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:bg-rose-950/30 dark:text-rose-200">{error}</div>
+        <div className="border-l-4 border-loss bg-loss-soft px-4 py-3 text-sm text-loss">{error}</div>
       )}
 
-      {(mode === 'all' || mode === 'household') && <section className="rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
-        <div className="border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+      {(mode === 'all' || mode === 'household') && <section className="rounded-lg border border-line bg-card">
+        <div className="border-b border-line px-5 py-4">
           <h2 className="font-semibold">People and access</h2>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">A login grants access; the person profile owns the financial accounts.</p>
+          <p className="mt-1 text-sm text-mute">A login grants access; the person profile owns the financial accounts.</p>
         </div>
-        <div className="divide-y divide-slate-200 dark:divide-slate-800">
+        <div className="divide-y divide-line">
           {finance.people.map((person) => (
             <div key={person.id} className="grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,1fr)_220px] md:items-center">
               <div>
                 <div className="font-medium">{person.displayName}</div>
-                <div className="mt-1 text-sm text-slate-500">{person.jurisdictions.map(jurisdictionLabel).join(' · ') || 'No country assigned'}</div>
+                <div className="mt-1 text-sm text-mute">{person.jurisdictions.map(jurisdictionLabel).join(' · ') || 'No country assigned'}</div>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">Linked login</label>
+                <label className="mb-1 block text-xs font-medium text-mute">Linked login</label>
                 <Select
                   value={person.linkedMemberEmail || ''}
                   onChange={(event) => void run('link', () => linkFinancePerson(person.id, event.target.value || null))}
@@ -336,11 +336,11 @@ export function AccountsRoom({ mode = 'all', embedded = false }: { mode?: 'all' 
         </div>
       </section>}
 
-      {(mode === 'all' || mode === 'accounts') && <section className="overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
-        <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 md:flex-row md:items-end md:justify-between dark:border-slate-800">
+      {(mode === 'all' || mode === 'accounts') && <section className="overflow-hidden rounded-lg border border-line bg-card">
+        <div className="flex flex-col gap-3 border-b border-line px-5 py-4 md:flex-row md:items-end md:justify-between">
           <div>
             <h2 className="font-semibold">Accounts, liabilities & contribution room</h2>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">Choose an account or program to review and update it without leaving this workspace.</p>
+            <p className="mt-1 text-sm text-mute">Choose an account or program to review and update it without leaving this workspace.</p>
           </div>
           <div className="grid grid-cols-2 gap-2 md:w-[420px]">
             <Select value={selectedPerson.id} onChange={(event) => { setSelectedPersonId(event.target.value); setMobileDetailOpen(false); }} className="rounded-lg" aria-label="Person">
@@ -355,44 +355,44 @@ export function AccountsRoom({ mode = 'all', embedded = false }: { mode?: 'all' 
         </div>
 
         <div className="grid min-h-[560px] lg:h-[680px] lg:grid-cols-[minmax(0,0.9fr)_minmax(380px,1.1fr)]">
-          <div className={`${mobileDetailOpen ? 'hidden lg:block' : ''} border-b border-slate-200 lg:overflow-y-auto lg:border-b-0 lg:border-r dark:border-slate-800`}>
-            <div className="border-b border-slate-200 px-4 py-3 dark:border-slate-800">
+          <div className={`${mobileDetailOpen ? 'hidden lg:block' : ''} border-b border-line lg:overflow-y-auto lg:border-b-0 lg:border-r `}>
+            <div className="border-b border-line px-4 py-3">
               <h3 className="text-sm font-semibold">Owned accounts</h3>
             </div>
             {renderAccountList(assetAccounts, 'No owned accounts match this person and country.')}
 
-            <div className="border-y border-slate-200 px-4 py-3 dark:border-slate-800">
+            <div className="border-y border-line px-4 py-3">
               <h3 className="text-sm font-semibold">Liabilities</h3>
             </div>
             {renderAccountList(liabilityAccounts, 'No credit, loan, or mortgage accounts identified.')}
 
-            <div className="border-y border-slate-200 px-4 py-3 dark:border-slate-800">
+            <div className="border-y border-line px-4 py-3">
               <h3 className="text-sm font-semibold">Contribution room</h3>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Common programs are shown first.</p>
+              <p className="mt-1 text-xs text-mute">Common programs are shown first.</p>
             </div>
-            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+            <div className="divide-y divide-line">
               {visibleRoomPrograms.map((program) => {
                 const defaultPeriod = getDefaultPeriodKey(program.jurisdiction);
                 const record = finance.roomRecords.find((candidate) => candidate.personId === selectedPerson.id && candidate.programCode === program.code && candidate.periodKey === defaultPeriod);
                 const summary = calculateRoomSummary(record, finance.contributionEvents);
                 const isSelected = selection === 'program' && programCode === program.code;
                 return (
-                  <button key={program.code} type="button" onClick={() => selectProgram(program.code)} className={`grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left transition-colors ${isSelected ? 'bg-soft dark:bg-soft' : 'hover:bg-slate-50 dark:hover:bg-slate-900'}`}>
+                  <button key={program.code} type="button" onClick={() => selectProgram(program.code)} className={`grid w-full grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-left transition-colors ${isSelected ? 'bg-soft ' : 'hover:bg-page '}`}>
                     <InstitutionLogo institutionName={programInstitution(program.code)} fallback={<Landmark className="h-4 w-4" />} className="h-10 w-10" />
                     <span>
-                      <span className="block text-sm font-medium text-slate-900 dark:text-white">{program.label}</span>
-                      <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{record?.periodKey || defaultPeriod} · {jurisdictionLabel(program.jurisdiction)}</span>
+                      <span className="block text-sm font-medium text-ink">{program.label}</span>
+                      <span className="mt-0.5 block text-xs text-mute">{record?.periodKey || defaultPeriod} · {jurisdictionLabel(program.jurisdiction)}</span>
                     </span>
                     <span className="flex items-center gap-2 text-right text-xs">
-                      <span className={summary && summary.remaining < 0 ? 'font-medium text-rose-700 dark:text-rose-300' : 'text-slate-600 dark:text-slate-300'}>{record && summary ? `${formatMoney(summary.remaining, record.currency)} left` : 'Set room'}</span>
-                      <ChevronRight className="h-4 w-4 text-slate-400" />
+                      <span className={summary && summary.remaining < 0 ? 'font-medium text-loss ' : 'text-mute '}>{record && summary ? `${formatMoney(summary.remaining, record.currency)} left` : 'Set room'}</span>
+                      <ChevronRight className="h-4 w-4 text-mute" />
                     </span>
                   </button>
                 );
               })}
             </div>
             {roomPrograms.length > featuredRoomPrograms.length && (
-              <button type="button" onClick={() => setShowAllPrograms((current) => !current)} className="flex w-full items-center justify-center gap-2 border-t border-slate-200 px-4 py-3 text-sm font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-white">
+              <button type="button" onClick={() => setShowAllPrograms((current) => !current)} className="flex w-full items-center justify-center gap-2 border-t border-line px-4 py-3 text-sm font-medium text-mute hover:bg-page hover:text-ink">
                 {showAllPrograms ? 'Show common programs' : `Show ${roomPrograms.length - featuredRoomPrograms.length} more programs`}
                 <ChevronDown className={`h-4 w-4 transition-transform ${showAllPrograms ? 'rotate-180' : ''}`} />
               </button>
@@ -400,56 +400,56 @@ export function AccountsRoom({ mode = 'all', embedded = false }: { mode?: 'all' 
           </div>
 
           <div className={`${mobileDetailOpen ? 'block' : 'hidden lg:block'} min-w-0 lg:overflow-y-auto`}>
-            <button type="button" onClick={() => setMobileDetailOpen(false)} className="flex w-full items-center gap-2 border-b border-slate-200 px-4 py-3 text-sm font-medium text-slate-600 dark:border-slate-800 dark:text-slate-300 lg:hidden"><ChevronLeft className="h-4 w-4" />Back to accounts</button>
+            <button type="button" onClick={() => setMobileDetailOpen(false)} className="flex w-full items-center gap-2 border-b border-line px-4 py-3 text-sm font-medium text-mute lg:hidden"><ChevronLeft className="h-4 w-4" />Back to accounts</button>
             {selection === 'account' && selectedAccount ? (
               <div>
-                <div className="flex items-start gap-4 border-b border-slate-200 p-5 dark:border-slate-800">
+                <div className="flex items-start gap-4 border-b border-line p-5">
                   <InstitutionLogo institutionName={selectedAccount.institutionName} fallback={selectedAccountDefinition?.category === 'liability' ? <CreditCard className="h-5 w-5" /> : <Building2 className="h-5 w-5" />} className="h-12 w-12 shrink-0" />
                   <div className="min-w-0 flex-1">
-                    <h3 className="font-semibold text-slate-900 dark:text-white">{selectedAccountDefinition?.label || selectedAccount.displayName}</h3>
-                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{selectedAccount.institutionName === 'Unspecified' ? 'Institution not set' : selectedAccount.institutionName} · {jurisdictionLabel(selectedAccount.jurisdiction)} · {selectedAccount.currency}</p>
+                    <h3 className="font-semibold text-ink">{selectedAccountDefinition?.label || selectedAccount.displayName}</h3>
+                    <p className="mt-1 text-sm text-mute">{selectedAccount.institutionName === 'Unspecified' ? 'Institution not set' : selectedAccount.institutionName} · {jurisdictionLabel(selectedAccount.jurisdiction)} · {selectedAccount.currency}</p>
                   </div>
                 </div>
-                <dl className="grid grid-cols-3 divide-x divide-slate-200 border-b border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-                  <div className="px-4 py-3"><dt className="text-xs text-slate-500">Owner</dt><dd className="mt-1 text-sm font-medium">{selectedPerson.displayName}</dd></div>
-                  <div className="px-4 py-3"><dt className="text-xs text-slate-500">Holdings</dt><dd className="mt-1 text-sm font-medium tabular-nums">{selectedAccount.legacyHoldingIds.length}</dd></div>
-                  <div className="px-4 py-3"><dt className="text-xs text-slate-500">Source</dt><dd className="mt-1 text-sm font-medium capitalize">{selectedAccount.source.replaceAll('_', ' ')}</dd></div>
+                <dl className="grid grid-cols-3 divide-x divide-line border-b border-line">
+                  <div className="px-4 py-3"><dt className="text-xs text-mute">Owner</dt><dd className="mt-1 text-sm font-medium">{selectedPerson.displayName}</dd></div>
+                  <div className="px-4 py-3"><dt className="text-xs text-mute">Holdings</dt><dd className="mt-1 text-sm font-medium tabular-nums">{selectedAccount.legacyHoldingIds.length}</dd></div>
+                  <div className="px-4 py-3"><dt className="text-xs text-mute">Source</dt><dd className="mt-1 text-sm font-medium capitalize">{selectedAccount.source.replaceAll('_', ' ')}</dd></div>
                 </dl>
                 <div className="p-5">
                   <h4 className="text-sm font-semibold">Linked holdings</h4>
-                  <div className="mt-3 divide-y divide-slate-200 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                  <div className="mt-3 divide-y divide-line rounded-lg border border-line">
                     {selectedAccountHoldings.map((asset) => (
                       <div key={asset.id} className="flex items-center gap-3 px-3 py-3">
                         <AssetMarketLogo asset={asset} className="h-9 w-9 shrink-0" />
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-sm font-medium">{asset.name}</div>
-                          <div className="truncate text-xs text-slate-500 dark:text-slate-400">{asset.ticker || asset.assetClass} · {asset.country}</div>
+                          <div className="truncate text-xs text-mute">{asset.ticker || asset.assetClass} · {asset.country}</div>
                         </div>
                         <div className="text-right text-sm font-medium tabular-nums">{formatMoney(asset.quantity * (asset.currentPrice ?? (asset.quantity ? asset.costBasis / asset.quantity : 0)), asset.currency)}</div>
                       </div>
                     ))}
-                    {selectedAccountHoldings.length === 0 && <p className="px-3 py-4 text-sm text-slate-500">No holdings are linked to this account.</p>}
+                    {selectedAccountHoldings.length === 0 && <p className="px-3 py-4 text-sm text-mute">No holdings are linked to this account.</p>}
                   </div>
                 </div>
               </div>
             ) : selectedProgram ? (
               <div>
-                <div className="flex items-start gap-4 border-b border-slate-200 p-5 dark:border-slate-800">
+                <div className="flex items-start gap-4 border-b border-line p-5">
                   <InstitutionLogo institutionName={programInstitution(programCode)} fallback={<Landmark className="h-5 w-5" />} className="h-12 w-12 shrink-0" />
                   <div className="min-w-0 flex-1">
-                    <h3 className="font-semibold text-slate-900 dark:text-white">{selectedProgram.label}</h3>
-                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">{periodKey} · {jurisdictionLabel(selectedProgram.jurisdiction)} · {selectedProgram.roomTracking.replaceAll('_', ' ')}</p>
+                    <h3 className="font-semibold text-ink">{selectedProgram.label}</h3>
+                    <p className="mt-1 text-sm text-mute">{periodKey} · {jurisdictionLabel(selectedProgram.jurisdiction)} · {selectedProgram.roomTracking.replaceAll('_', ' ')}</p>
                   </div>
-                  {selectedProgram.sourceUrl && <a href={selectedProgram.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 text-sm text-link hover:underline dark:text-emerald-300">Guidance <ExternalLink className="h-3.5 w-3.5" /></a>}
+                  {selectedProgram.sourceUrl && <a href={selectedProgram.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 text-sm text-link hover:underline">Guidance <ExternalLink className="h-3.5 w-3.5" /></a>}
                 </div>
-                <dl className="grid grid-cols-3 divide-x divide-slate-200 border-b border-slate-200 dark:divide-slate-800 dark:border-slate-800">
-                  <div className="px-4 py-3"><dt className="text-xs text-slate-500">Opening room</dt><dd className="mt-1 text-sm font-medium tabular-nums">{selectedRoomRecord ? formatMoney(selectedRoomRecord.openingRoom, selectedRoomRecord.currency) : 'Not set'}</dd></div>
-                  <div className="px-4 py-3"><dt className="text-xs text-slate-500">Contributed</dt><dd className="mt-1 text-sm font-medium tabular-nums">{selectedRoomRecord && selectedRoomSummary ? formatMoney(selectedRoomSummary.contributed, selectedRoomRecord.currency) : '—'}</dd></div>
-                  <div className="px-4 py-3"><dt className="text-xs text-slate-500">Remaining</dt><dd className={`mt-1 text-sm font-medium tabular-nums ${selectedRoomSummary && selectedRoomSummary.remaining < 0 ? 'text-rose-700 dark:text-rose-300' : ''}`}>{selectedRoomRecord && selectedRoomSummary ? formatMoney(selectedRoomSummary.remaining, selectedRoomRecord.currency) : '—'}</dd></div>
+                <dl className="grid grid-cols-3 divide-x divide-line border-b border-line">
+                  <div className="px-4 py-3"><dt className="text-xs text-mute">Opening room</dt><dd className="mt-1 text-sm font-medium tabular-nums">{selectedRoomRecord ? formatMoney(selectedRoomRecord.openingRoom, selectedRoomRecord.currency) : 'Not set'}</dd></div>
+                  <div className="px-4 py-3"><dt className="text-xs text-mute">Contributed</dt><dd className="mt-1 text-sm font-medium tabular-nums">{selectedRoomRecord && selectedRoomSummary ? formatMoney(selectedRoomSummary.contributed, selectedRoomRecord.currency) : '—'}</dd></div>
+                  <div className="px-4 py-3"><dt className="text-xs text-mute">Remaining</dt><dd className={`mt-1 text-sm font-medium tabular-nums ${selectedRoomSummary && selectedRoomSummary.remaining < 0 ? 'text-loss ' : ''}`}>{selectedRoomRecord && selectedRoomSummary ? formatMoney(selectedRoomSummary.remaining, selectedRoomRecord.currency) : '—'}</dd></div>
                 </dl>
-                <div className="flex border-b border-slate-200 px-5 dark:border-slate-800">
-                  <button type="button" onClick={() => setEditorMode('room')} className={`border-b-2 px-3 py-3 text-sm font-medium ${editorMode === 'room' ? 'border-action text-link dark:text-emerald-300' : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>Room balance</button>
-                  <button type="button" onClick={() => setEditorMode('activity')} className={`border-b-2 px-3 py-3 text-sm font-medium ${editorMode === 'activity' ? 'border-action text-link dark:text-emerald-300' : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white'}`}>Record activity</button>
+                <div className="flex border-b border-line px-5">
+                  <button type="button" onClick={() => setEditorMode('room')} className={`border-b-2 px-3 py-3 text-sm font-medium ${editorMode === 'room' ? 'border-action text-link ' : 'border-transparent text-mute hover:text-ink '}`}>Room balance</button>
+                  <button type="button" onClick={() => setEditorMode('activity')} className={`border-b-2 px-3 py-3 text-sm font-medium ${editorMode === 'activity' ? 'border-action text-link ' : 'border-transparent text-mute hover:text-ink '}`}>Record activity</button>
                 </div>
                 {editorMode === 'room' ? (
                   <div className="space-y-4 p-5">
@@ -461,7 +461,7 @@ export function AccountsRoom({ mode = 'all', embedded = false }: { mode?: 'all' 
                       <label className="space-y-1 text-sm"><span className="font-medium">As of</span><Input type="date" value={asOfDate} onChange={(event) => setAsOfDate(event.target.value)} className="rounded-lg" /></label>
                       <label className="space-y-1 text-sm"><span className="font-medium">Source</span><Select value={roomSource} onChange={(event) => setRoomSource(event.target.value as typeof roomSource)} className="rounded-lg"><option value="government_record">Government record</option><option value="institution_statement">Institution statement</option><option value="user_entered">User entered</option></Select></label>
                     </div>
-                    <Button onClick={() => void saveRoom()} disabled={busy !== null || !openingRoom} className="rounded-lg bg-action text-white hover:bg-action-strong"><Save className="mr-2 h-4 w-4" />Save room</Button>
+                    <Button onClick={() => void saveRoom()} disabled={busy !== null || !openingRoom} className="rounded-lg bg-action text-on-action hover:bg-action-strong"><Save className="mr-2 h-4 w-4" />Save room</Button>
                   </div>
                 ) : (
                   <div className="space-y-4 p-5">
@@ -473,12 +473,12 @@ export function AccountsRoom({ mode = 'all', embedded = false }: { mode?: 'all' 
                       <label className="space-y-1 text-sm sm:col-span-2"><span className="font-medium">Notes</span><Input value={eventNotes} onChange={(event) => setEventNotes(event.target.value)} placeholder="Optional reconciliation note" className="rounded-lg" /></label>
                     </div>
                     <Button onClick={() => void saveContribution()} disabled={busy !== null || !eventAmount} className="rounded-lg"><Plus className="mr-2 h-4 w-4" />Add activity</Button>
-                    <div className="flex items-start gap-2 text-xs text-slate-500 dark:text-slate-400"><Link2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />Transfers and withdrawals are recorded but do not reduce current-period room automatically.</div>
+                    <div className="flex items-start gap-2 text-xs text-mute"><Link2 className="mt-0.5 h-3.5 w-3.5 shrink-0" />Transfers and withdrawals are recorded but do not reduce current-period room automatically.</div>
                   </div>
                 )}
               </div>
             ) : (
-              <div className="flex min-h-[360px] items-center justify-center p-8 text-center text-sm text-slate-500">Choose an account or contribution program to view its details.</div>
+              <div className="flex min-h-[360px] items-center justify-center p-8 text-center text-sm text-mute">Choose an account or contribution program to view its details.</div>
             )}
           </div>
         </div>

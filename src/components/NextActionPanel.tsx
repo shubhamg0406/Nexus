@@ -80,10 +80,10 @@ export function NextActionPanel({
   const Icon = primary ? ACTION_ICONS[primary.id] : Lightbulb;
 
   return (
-    <Card className="border-none shadow-sm rounded-2xl mb-6 bg-gradient-to-br from-slate-50 to-white dark:from-slate-900 dark:to-slate-950">
+    <Card className="border-none shadow-sm rounded-2xl mb-6 bg-card">
       <CardHeader>
         <div className="flex items-center gap-2">
-          <Lightbulb className="h-5 w-5 text-amber-500" />
+          <Lightbulb className="h-5 w-5 text-warn" />
           <CardTitle>What should I do next?</CardTitle>
         </div>
       </CardHeader>
@@ -91,22 +91,22 @@ export function NextActionPanel({
         {primary && (
           <div
             data-testid="next-action-primary"
-            className="flex items-start gap-4 rounded-xl border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-900/40 dark:bg-amber-950/10"
+            className="flex items-start gap-4 rounded-xl border border-warn/30 bg-warn-soft p-4"
           >
-            <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-100 dark:bg-amber-900/30">
-              <Icon className="h-5 w-5 text-amber-700 dark:text-amber-400" />
+            <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-warn-soft">
+              <Icon className="h-5 w-5 text-warn" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+              <div className="text-sm font-semibold text-ink">
                 {primary.title}
               </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <div className="text-xs text-mute mt-0.5">
                 {primary.description}
               </div>
             </div>
             <Button
               size="sm"
-              className="shrink-0 rounded-full bg-amber-600 text-white hover:bg-amber-700 h-8 px-3 text-xs"
+              className="shrink-0 rounded-full bg-warn text-page hover:opacity-90 h-8 px-3 text-xs"
               onClick={() => handleAction(primary)}
               data-testid={`next-action-go-${primary.id}`}
             >
@@ -126,20 +126,20 @@ export function NextActionPanel({
             <div
               key={action.id}
               data-testid={`next-action-secondary-${action.id}`}
-              className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-950"
+              className="flex items-start gap-3 rounded-xl border border-line bg-card p-3"
             >
-              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800">
-                <SecIcon className="h-4 w-4 text-slate-600 dark:text-slate-400" />
+              <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-track">
+                <SecIcon className="h-4 w-4 text-mute" />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-medium text-slate-900 dark:text-white">
+                <div className="text-sm font-medium text-ink">
                   {action.title}
                 </div>
               </div>
               <Button
                 variant="ghost"
                 size="sm"
-                className="shrink-0 h-7 px-2 text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200"
+                className="shrink-0 h-7 px-2 text-xs text-mute hover:text-ink"
                 onClick={() => handleAction(action)}
                 data-testid={`next-action-go-${action.id}`}
               >

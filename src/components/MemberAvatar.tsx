@@ -8,7 +8,7 @@ function getInitials(name: string) {
 
 export function MemberAvatar({ name }: { name: string }) {
   return (
-    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-800 text-[10px] font-semibold text-white dark:bg-slate-200 dark:text-slate-900">
+    <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-bar text-[10px] font-semibold text-page">
       {getInitials(name)}
     </span>
   );

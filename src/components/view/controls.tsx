@@ -15,7 +15,7 @@ export function useMedia(query: string) {
 export const useIsWide = () => useMedia('(min-width: 1024px)');
 
 const SEGMENT = 'min-h-11 min-w-11 shrink-0 whitespace-nowrap rounded-part px-[7px] text-[15px] font-medium min-[380px]:px-[9px] sm:px-[11px]';
-const SEGMENT_ON = 'bg-card text-ink shadow-raised';
+const SEGMENT_ON = 'bg-chosen text-ink shadow-raised';
 const SEGMENT_OFF = 'text-mute hover:text-ink';
 
 /** One of a few, shown side by side. */
@@ -31,7 +31,7 @@ export function Choice<T extends string>({ label, options, value, onChange, clas
   );
 }
 
-const SELECT = 'h-[50px] shrink-0 rounded-control border border-line bg-card px-3 text-[15px] font-medium';
+const SELECT = 'h-[50px] shrink-0 rounded-control border border-field bg-card px-3 text-[15px] font-medium';
 export const EVERYONE = 'Everyone';
 
 /** Every name side by side, or a menu beside Everyone when they do not fit. */

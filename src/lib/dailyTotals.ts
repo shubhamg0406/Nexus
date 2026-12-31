@@ -26,8 +26,10 @@ export interface DailyTotal {
 const MAX_OLD_SHARE = 0.5;
 /** The same day is saved again only when this much more of it has the latest price. */
 const WORTH_REPLACING = 0.05;
-/** Each day for a little over a year, then the last one of each month. */
-const DAYS_KEPT = 400;
+/** Every day for this long, then the last one of each week for two years, then the last one of each month. */
+const EVERY_DAY = 100;
+const EVERY_WEEK = 2 * 365;
+/** A last resort. dailyTotals.test.ts says how many years fit. */
 export const MAX_HISTORY_BYTES = 100_000;
 
 const cents = (amount: number) => Math.round(amount * 100) / 100;
@@ -84,10 +86,21 @@ export function addDay(history: DailyTotal[] = [], today: DailyTotal): DailyTota
   return fitDays([...history.filter(({ day }) => day !== today.day), today]);
 }
 
+/** Days since 1970, without the clock changes of a time zone. */
+const numberOf = (day: string) => Date.parse(day) / 86_400_000;
+/** Weeks run from Monday to Sunday. */
+const weekOf = (day: string) => Math.floor((numberOf(day) + 3) / 7);
+
+/** Counted from the newest day, so that a visit after a long break thins out what is old and nothing else. */
 function fitDays(unsorted: DailyTotal[]): DailyTotal[] {
   const days = [...unsorted].sort((left, right) => left.day.localeCompare(right.day));
-  const recent = Math.max(0, days.length - DAYS_KEPT);
-  const kept = days.filter(({ day }, index) => index >= recent || days[index + 1].day.slice(0, 7) !== day.slice(0, 7));
+  const newest = days.length ? numberOf(days[days.length - 1].day) : 0;
+  const kept = days.filter(({ day }, index) => {
+    const age = newest - numberOf(day);
+    if (age < EVERY_DAY) return true;
+    const next = days[index + 1].day;
+    return age < EVERY_DAY + EVERY_WEEK ? weekOf(next) !== weekOf(day) : next.slice(0, 7) !== day.slice(0, 7);
+  });
   let room = MAX_HISTORY_BYTES;
   let first = kept.length;
   while (first > 0 && (room -= savedSize(kept[first - 1])) >= 0) first -= 1;

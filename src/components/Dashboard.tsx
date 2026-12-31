@@ -32,12 +32,12 @@ import {
 import { Asset } from '../store/db';
 import { useSampleMode } from '../lib/samplePortfolio';
 
-const COLORS = ['#00875A', '#00B8D9', '#FFAB00', '#FF5630', '#6554C0', '#36B37E', '#FF8B00', '#4C9AFF'];
+const COLORS = [1, 2, 3, 4, 5, 6].map((place) => `var(--nx-chart-${place})`);
 const WATERFALL_COLORS = {
-  deposits: '#00875A',
-  market: '#4C9AFF',
-  fx: '#FFAB00',
-  current: '#172B4D',
+  deposits: 'var(--nx-chart-1)',
+  market: 'var(--nx-chart-3)',
+  fx: 'var(--nx-chart-4)',
+  current: 'var(--nx-chart-5)',
 };
 
 type DashboardScope = 'ALL' | 'INDIA' | 'CANADA';
@@ -322,8 +322,8 @@ export function Dashboard() {
               currentBalance,
               steps: [
                 { name: 'New Deposits', value: newDeposits, fill: WATERFALL_COLORS.deposits },
-                { name: 'Market Gains/Losses', value: marketGains, fill: marketGains >= 0 ? WATERFALL_COLORS.market : '#DE350B' },
-                { name: 'FX Impact', value: fxImpact, fill: fxImpact >= 0 ? WATERFALL_COLORS.fx : '#FF8B00' },
+                { name: 'Market Gains/Losses', value: marketGains, fill: marketGains >= 0 ? WATERFALL_COLORS.market : 'var(--nx-loss)' },
+                { name: 'FX Impact', value: fxImpact, fill: fxImpact >= 0 ? WATERFALL_COLORS.fx : 'var(--nx-chart-2)' },
                 { name: 'Current Balance', value: currentBalance, fill: WATERFALL_COLORS.current },
               ],
             },
@@ -341,11 +341,11 @@ export function Dashboard() {
     }
     if (analytics.countryData.length <= 1) {
       return (
-        <div className="flex min-h-[160px] items-center justify-center rounded-2xl bg-slate-50 px-4 py-8 text-center dark:bg-slate-900">
+        <div className="flex min-h-[160px] items-center justify-center rounded-2xl bg-page px-4 py-8 text-center">
           <div>
-            <Globe className="mx-auto mb-2 h-6 w-6 text-slate-300 dark:text-slate-600" />
-            <p className="text-sm font-medium text-slate-500 dark:text-slate-400">All assets are in {analytics.countryData[0].name}</p>
-            <p className="mt-1 text-[13px] text-slate-400 dark:text-slate-500">The By Country chart is hidden because all holdings are in a single country.</p>
+            <Globe className="mx-auto mb-2 h-6 w-6 text-mute" />
+            <p className="text-sm font-medium text-mute">All assets are in {analytics.countryData[0].name}</p>
+            <p className="mt-1 text-[13px] text-mute">The By Country chart is hidden because all holdings are in a single country.</p>
           </div>
         </div>
       );
@@ -382,12 +382,12 @@ export function Dashboard() {
     ) : (
       <div className="space-y-4">
         <div className="flex items-center justify-end">
-          <label className="flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+          <label className="flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.18em] text-mute">
             Last
             <select
               value={String(growthWindowMonths)}
               onChange={(event) => setGrowthWindowMonths(Number(event.target.value))}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium tracking-normal text-slate-900 outline-none transition-colors focus:border-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+              className="rounded-xl border border-line bg-card px-3 py-2 text-sm font-medium tracking-normal text-ink outline-none transition-colors focus:border-field"
             >
               {Array.from({ length: maxGrowthWindowMonths }, (_, index) => {
                 const value = index + 1;
@@ -403,11 +403,11 @@ export function Dashboard() {
         <div className="h-[280px]">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={analytics.growthData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--nx-line)" />
               <XAxis dataKey="label" tickLine={false} axisLine={false} />
               <YAxis tickFormatter={(value) => compactNumber(value)} tickLine={false} axisLine={false} width={56} />
               <Tooltip formatter={(value: number) => formatCurrency(value, currency)} />
-              <Bar dataKey="current" fill="#172B4D" radius={[8, 8, 0, 0]} />
+              <Bar dataKey="current" fill="var(--nx-chart-1)" radius={[8, 8, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -456,7 +456,7 @@ export function Dashboard() {
       <div className="h-[260px]">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={analytics.performanceAttribution.steps} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--nx-line)" />
             <XAxis dataKey="name" tickLine={false} axisLine={false} />
             <YAxis tickFormatter={(value) => compactNumber(value)} tickLine={false} axisLine={false} width={56} />
             <Tooltip formatter={(value: number) => formatCurrency(value, currency)} />
@@ -473,7 +473,7 @@ export function Dashboard() {
         <CompactAttribution label="Deposits" value={analytics.performanceAttribution.steps[0].value} currency={currency} />
         <CompactAttribution label="Current Balance" value={analytics.performanceAttribution.currentBalance} currency={currency} />
       </div>
-      <div className="flex items-start gap-2 rounded-2xl bg-amber-50 p-3 text-[13px] text-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+      <div className="flex items-start gap-2 rounded-2xl bg-warn-soft p-3 text-[13px] text-warn">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <p>FX Impact measures gain or loss from exchange rate changes on foreign-currency holdings. Even if an asset price stays flat, currency movement between the original currency and your display currency affects total value.</p>
       </div>
@@ -494,7 +494,7 @@ export function Dashboard() {
         <div className="h-[280px]">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={analytics.memberContributionData.rows} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--nx-line)" />
             <XAxis dataKey="name" tickLine={false} axisLine={false} />
             <YAxis tickFormatter={(value) => compactNumber(value)} tickLine={false} axisLine={false} width={56} />
             <Tooltip formatter={(value: number) => formatCurrency(value, currency)} />
@@ -520,24 +520,24 @@ export function Dashboard() {
       <div>
         <div>
           <div className="mb-2 flex items-center gap-3">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">More charts</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-ink">More charts</h1>
             {isSampleMode && (
-              <span className="rounded-full border border-amber-300 bg-amber-50 px-3 py-0.5 text-[13px] font-semibold text-amber-700 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-300" title="Not your real portfolio">
+              <span className="rounded-full border border-warn/30 bg-warn-soft px-3 py-0.5 text-[13px] font-semibold text-warn" title="Not your real portfolio">
                 Sample data
               </span>
             )}
           </div>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{isSampleMode ? 'Sample household portfolio' : 'The charts Nexus had before. Some are estimates.'}</p>
+          <p className="mt-1 text-sm text-mute">{isSampleMode ? 'Sample household portfolio' : 'The charts Nexus had before. Some are estimates.'}</p>
         </div>
       </div>
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end dark:border-slate-800" aria-label="Chart scope">
-        <label className="min-w-[180px] space-y-1 text-[13px] font-medium text-slate-500 dark:text-slate-400">Person
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end" aria-label="Chart scope">
+        <label className="min-w-[180px] space-y-1 text-[13px] font-medium text-mute">Person
           <Select value={memberFilter} onChange={(event) => setMemberFilter(event.target.value)} className="h-9 rounded-lg text-sm">
             <option value="ALL">Entire household</option>
             {members.map((member) => <option key={member} value={member}>{member}</option>)}
           </Select>
         </label>
-        <label className="min-w-[180px] space-y-1 text-[13px] font-medium text-slate-500 dark:text-slate-400">Country
+        <label className="min-w-[180px] space-y-1 text-[13px] font-medium text-mute">Country
           <Select value={scope} onChange={(event) => setScope(event.target.value as DashboardScope)} className="h-9 rounded-lg text-sm">
             <option value="ALL">All countries</option>
             <option value="CANADA">Canada</option>
@@ -551,7 +551,7 @@ export function Dashboard() {
           {currencySelection === 'ORIGINAL' ? (
             <div className="space-y-6">
               {chartCurrencies.length > 1 ? (
-                <div className="flex items-start gap-2 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-200">
+                <div className="flex items-start gap-2 rounded-2xl border border-line bg-soft px-4 py-3 text-sm text-link">
                   <Info className="mt-0.5 h-4 w-4 shrink-0" />
                   <p>Charts shown per currency because Original mode keeps INR and CAD separate. Switch to <strong>Unified — INR</strong> or <strong>Unified — CAD</strong> above to see a single combined view.</p>
                 </div>
@@ -639,8 +639,8 @@ export function Dashboard() {
 
               return (
                 <div key={`charts-${currency}`} className="space-y-6">
-                  <div className="flex items-end justify-between border-b border-slate-200 pb-3 dark:border-slate-800">
-                    <div><h2 className="text-lg font-semibold text-slate-900 dark:text-white">Portfolio analysis</h2><p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Allocation and exposure in {analytics.subtitleLabel}.</p></div>
+                  <div className="flex items-end justify-between border-b border-line pb-3">
+                    <div><h2 className="text-lg font-semibold text-ink">Portfolio analysis</h2><p className="mt-1 text-sm text-mute">Allocation and exposure in {analytics.subtitleLabel}.</p></div>
                   </div>
 
                   <div className="grid gap-6 xl:grid-cols-2">
@@ -652,9 +652,9 @@ export function Dashboard() {
                     </ChartCard>
                   </div>
 
-                  <details className="rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-card">
-                    <summary className="cursor-pointer px-5 py-4 text-sm font-semibold text-slate-800 dark:text-slate-200">More analysis</summary>
-                    <div className="grid gap-6 border-t border-slate-200 p-5 dark:border-slate-800 xl:grid-cols-2">
+                  <details className="rounded-lg border border-line bg-card">
+                    <summary className="cursor-pointer px-5 py-4 text-sm font-semibold text-ink">More analysis</summary>
+                    <div className="grid gap-6 border-t border-line p-5 xl:grid-cols-2">
                       <ChartCard title="Estimated growth" subtitle={`Uses available holding dates; not a historical account statement`}>{renderGrowthChart(currency)}</ChartCard>
                       <ChartCard title="Estimated attribution" subtitle="Contribution and market movement based on available holding data">{renderAttributionChart(currency)}</ChartCard>
                       <ChartCard title="Ownership by person" subtitle={`Current holdings by person and internal category`}>{renderMemberContributionChart(currency)}</ChartCard>
@@ -682,12 +682,12 @@ function ChartCard({
   children: React.ReactNode;
 }) {
   return (
-    <Card className="overflow-hidden rounded-2xl border border-slate-100 shadow-sm transition-shadow hover:shadow-md dark:border-slate-800">
+    <Card className="overflow-hidden rounded-2xl border border-line shadow-sm transition-shadow hover:shadow-md">
       <CardContent className="p-0">
-        <div className="flex items-start justify-between gap-3 border-b border-slate-50 bg-gradient-to-r from-slate-50/80 to-white px-5 py-4 dark:border-slate-800 dark:from-slate-900/80 dark:to-slate-950">
+        <div className="flex items-start justify-between gap-3 border-b border-line bg-card px-5 py-4">
           <div className="min-w-0">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white">{title}</h3>
-            {subtitle && <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{subtitle}</p>}
+            <h3 className="text-base font-bold text-ink">{title}</h3>
+            {subtitle && <p className="mt-0.5 text-sm text-mute">{subtitle}</p>}
           </div>
         </div>
         <div className="p-5">{children}</div>
@@ -698,21 +698,21 @@ function ChartCard({
 
 function LegendRow({ label, value, color }: { label: string; value: string; color: string }) {
   return (
-    <div className="flex items-center justify-between rounded-2xl bg-slate-50 px-3 py-3 dark:bg-slate-900">
+    <div className="flex items-center justify-between rounded-2xl bg-page px-3 py-3">
       <div className="flex min-w-0 items-center gap-3">
         <span className="h-3 w-3 rounded-full" style={{ backgroundColor: color }} />
-        <span className="truncate text-sm font-medium text-slate-700 dark:text-slate-200">{label}</span>
+        <span className="truncate text-sm font-medium text-ink">{label}</span>
       </div>
-      <span className="text-sm font-semibold text-slate-900 dark:text-white">{value}</span>
+      <span className="text-sm font-semibold text-ink">{value}</span>
     </div>
   );
 }
 
 function EmptyChartState({ message }: { message: string }) {
   return (
-    <div className="flex min-h-[200px] flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 px-6 text-center dark:border-slate-700 dark:bg-slate-900/50">
-      <BarChart3 className="h-8 w-8 text-slate-300 dark:text-slate-600" />
-      <p className="text-sm text-slate-400 dark:text-slate-500">{message}</p>
+    <div className="flex min-h-[200px] flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-line bg-page px-6 text-center">
+      <BarChart3 className="h-8 w-8 text-mute" />
+      <p className="text-sm text-mute">{message}</p>
     </div>
   );
 }
@@ -727,9 +727,9 @@ function CompactAttribution({
   currency: DisplayCurrency;
 }) {
   return (
-    <div className="rounded-2xl bg-slate-50 px-4 py-3 dark:bg-slate-900">
-      <div className="text-[13px] font-semibold uppercase tracking-[0.16em] text-slate-500">{label}</div>
-      <div className={`mt-2 text-lg font-semibold ${value >= 0 ? 'text-slate-900 dark:text-slate-100' : 'text-red-500'}`}>
+    <div className="rounded-2xl bg-page px-4 py-3">
+      <div className="text-[13px] font-semibold uppercase tracking-[0.16em] text-mute">{label}</div>
+      <div className={`mt-2 text-lg font-semibold ${value >= 0 ? 'text-ink ' : 'text-loss'}`}>
         {formatCurrency(value, currency)}
       </div>
     </div>

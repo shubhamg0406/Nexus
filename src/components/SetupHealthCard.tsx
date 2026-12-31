@@ -432,9 +432,9 @@ function formatTimeAgo(isoString: string | null): string {
 
 function ModeBadge({ mode }: { mode: SetupStatusResponse['mode'] }) {
   const colors: Record<string, string> = {
-    development: 'bg-sky-100 text-sky-800 dark:bg-sky-950/40 dark:text-sky-200',
-    'self-hosted': 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-    hosted: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200',
+    development: 'bg-soft text-link ',
+    'self-hosted': 'bg-warn-soft text-warn ',
+    hosted: 'bg-soft text-link ',
   };
   const labels: Record<string, string> = {
     development: 'Development',
@@ -452,11 +452,11 @@ function ModeBadge({ mode }: { mode: SetupStatusResponse['mode'] }) {
 function StatusIcon({ status }: { status: HealthItemStatus }) {
   switch (status) {
     case 'trusted':
-      return <CheckCircle className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />;
+      return <CheckCircle className="h-4 w-4 text-link shrink-0 mt-0.5" />;
     case 'needs-attention':
-      return <AlertCircle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />;
+      return <AlertCircle className="h-4 w-4 text-warn shrink-0 mt-0.5" />;
     case 'unavailable':
-      return <XCircle className="h-4 w-4 text-slate-300 dark:text-slate-600 shrink-0 mt-0.5" />;
+      return <XCircle className="h-4 w-4 text-mute shrink-0 mt-0.5" />;
   }
 }
 
@@ -468,9 +468,9 @@ const STATUS_LABELS: Record<HealthItemStatus, string> = {
 
 function StatusBadge({ status }: { status: HealthItemStatus }) {
   const styles: Record<HealthItemStatus, string> = {
-    trusted: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
-    'needs-attention': 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
-    unavailable: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
+    trusted: 'bg-soft text-link ',
+    'needs-attention': 'bg-warn-soft text-warn ',
+    unavailable: 'bg-track text-mute ',
   };
   return (
     <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${styles[status]}`}>
@@ -481,9 +481,9 @@ function StatusBadge({ status }: { status: HealthItemStatus }) {
 
 function ImportanceBadge({ importance }: { importance: FeatureImportance }) {
   const styles: Record<FeatureImportance, string> = {
-    required: 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300',
-    recommended: 'bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300',
-    optional: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
+    required: 'bg-loss-soft text-loss ',
+    recommended: 'bg-soft text-link ',
+    optional: 'bg-track text-mute ',
   };
   return (
     <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${styles[importance]}`}>
@@ -495,9 +495,9 @@ function ImportanceBadge({ importance }: { importance: FeatureImportance }) {
 function VerificationBadge({ status }: { status: ClientVerificationResult['status'] }) {
   if (status === 'configured-not-tested') return null;
   const styles: Record<string, string> = {
-    working: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
-    failed: 'bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300',
-    'not-configured': 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
+    working: 'bg-soft text-link ',
+    failed: 'bg-loss-soft text-loss ',
+    'not-configured': 'bg-track text-mute ',
   };
   const icons: Record<string, React.ReactNode> = {
     working: <CheckCircle className="h-3 w-3" />,
@@ -524,15 +524,15 @@ function EnvBlock({ snippet }: { snippet: EnvSnippet; key?: number }) {
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
+        <span className="text-xs font-medium text-mute">
           {snippet.vars.length === 1 ? 'Env var' : 'Env vars'}
         </span>
-        <button type="button" onClick={handleCopy} className="flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-300">
+        <button type="button" onClick={handleCopy} className="flex items-center gap-1 text-xs text-mute hover:text-mute">
           <Copy className="h-3 w-3" />
           {copied ? 'Copied!' : 'Copy'}
         </button>
       </div>
-      <code className="block rounded-lg bg-slate-50 p-2.5 text-xs text-slate-800 dark:bg-slate-900 dark:text-slate-200 overflow-x-auto leading-relaxed">
+      <code className="block rounded-lg bg-page p-2.5 text-xs text-ink overflow-x-auto leading-relaxed">
         {snippet.template || snippet.vars.join('\n')}
       </code>
     </div>
@@ -561,12 +561,12 @@ function SetupDetailPanel({ item, open, onClose }: { item: HealthItem; open: boo
         {detail && (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400">
+              <span className="flex items-center gap-1.5 text-xs text-mute">
                 <AlertCircle className="h-3 w-3" />
                 {detail.importance}
               </span>
               {detail.needsRestart && (
-                <span className="flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-400">
+                <span className="flex items-center gap-1.5 text-xs text-warn">
                   <RefreshCw className="h-3 w-3" />
                   Restart or redeploy required
                 </span>
@@ -580,18 +580,18 @@ function SetupDetailPanel({ item, open, onClose }: { item: HealthItem; open: boo
             </div>
 
             {detail.redirectUri && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-900">
-                <p className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Redirect URI</p>
-                <code className="text-xs text-slate-800 dark:text-slate-200 break-all">{detail.redirectUri}</code>
+              <div className="rounded-xl border border-line bg-page p-3">
+                <p className="text-xs font-medium text-mute mb-1">Redirect URI</p>
+                <code className="text-xs text-ink break-all">{detail.redirectUri}</code>
               </div>
             )}
 
             <div className="space-y-2">
-              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Setup steps</p>
+              <p className="text-sm font-medium text-ink">Setup steps</p>
               <ol className="space-y-2">
                 {detail.instructions.map((step, idx) => (
-                  <li key={idx} className="flex items-start gap-2 text-sm text-slate-600 dark:text-slate-400">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                  <li key={idx} className="flex items-start gap-2 text-sm text-mute">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-track text-xs font-medium text-mute">
                       {idx + 1}
                     </span>
                     <span>{step}</span>
@@ -601,9 +601,9 @@ function SetupDetailPanel({ item, open, onClose }: { item: HealthItem; open: boo
             </div>
 
             {verifyHint && (
-              <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 dark:border-sky-900/40 dark:bg-sky-950/20">
-                <p className="text-xs font-medium text-sky-700 dark:text-sky-300 mb-1">Verification info</p>
-                <p className="text-xs text-sky-600 dark:text-sky-400">{verifyHint}</p>
+              <div className="rounded-xl border border-line bg-soft p-3">
+                <p className="text-xs font-medium text-link mb-1">Verification info</p>
+                <p className="text-xs text-link">{verifyHint}</p>
               </div>
             )}
 
@@ -612,7 +612,7 @@ function SetupDetailPanel({ item, open, onClose }: { item: HealthItem; open: boo
                 <Button
                   variant="default"
                   size="sm"
-                  className="rounded-full bg-[#00875A] text-white hover:bg-[#007A51]"
+                  className="rounded-full bg-action text-on-action hover:bg-action-strong"
                   onClick={onClose}
                 >
                   <Settings className="mr-1.5 h-3.5 w-3.5" />
@@ -733,7 +733,7 @@ export function SetupHealthCard() {
       <CardHeader>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Activity className="h-5 w-5 text-slate-700 dark:text-slate-300" />
+            <Activity className="h-5 w-5 text-ink" />
             <CardTitle>Setup Health</CardTitle>
           </div>
           <div className="flex items-center gap-2">
@@ -767,18 +767,18 @@ export function SetupHealthCard() {
       <CardContent>
         {loading && (
           <div className="flex items-center justify-center py-6">
-            <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+            <Loader2 className="h-6 w-6 animate-spin text-mute" />
           </div>
         )}
 
         {error && (
           <div className="flex flex-col items-center gap-4 py-6">
-            <div className="flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 dark:border-rose-900/40 dark:bg-rose-950/20">
-              <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-500" />
+            <div className="flex items-start gap-3 rounded-2xl border border-loss/30 bg-loss-soft px-5 py-4">
+              <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-loss" />
               <div className="space-y-1">
-                <p className="text-sm font-semibold text-rose-800 dark:text-rose-200">Diagnostics Unavailable</p>
-                <p className="text-sm text-rose-700 dark:text-rose-300">{error}</p>
-                <p className="text-xs text-rose-600 dark:text-rose-400">
+                <p className="text-sm font-semibold text-loss">Diagnostics Unavailable</p>
+                <p className="text-sm text-loss">{error}</p>
+                <p className="text-xs text-loss">
                   Setup health diagnostics could not be loaded. The status endpoint may be unreachable or the server environment is still initializing.
                 </p>
               </div>
@@ -802,13 +802,13 @@ export function SetupHealthCard() {
               return (
                 <div
                   key={item.key}
-                  className="flex flex-col gap-2 rounded-xl border border-slate-100 bg-white p-3 dark:border-slate-800 dark:bg-slate-950"
+                  className="flex flex-col gap-2 rounded-xl border border-line bg-card p-3"
                 >
                   <div className="flex items-start gap-3">
                     <StatusIcon status={item.status} />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                        <span className="text-sm font-medium text-ink truncate">
                           {item.label}
                         </span>
                         <StatusBadge status={item.status} />
@@ -816,11 +816,11 @@ export function SetupHealthCard() {
                         {result && !isNotReady && <VerificationBadge status={result.status} />}
                       </div>
                       {result && !isNotReady && result.checkedAt && (
-                        <p className="mt-0.5 text-[10px] text-slate-400 dark:text-slate-500">
+                        <p className="mt-0.5 text-[10px] text-mute">
                           Last tested: {formatTimeAgo(result.checkedAt)}
                         </p>
                       )}
-                      <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                      <p className="mt-0.5 text-xs text-mute leading-relaxed">
                         {item.hint}
                       </p>
                     </div>
@@ -828,15 +828,15 @@ export function SetupHealthCard() {
 
                   {result?.status === 'failed' && result.errorMessage && (
                     <div className="flex items-start gap-2 pl-7">
-                      <div className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-xs text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-300 flex-1">
+                      <div className="rounded-lg border border-loss/30 bg-loss-soft p-2 text-xs text-loss flex-1">
                         <p className="font-semibold mb-1">Verification failed — action needed</p>
                         <p>{result.errorMessage}</p>
                         {result.guidance.missingEnvKeys.length > 0 && (
                           <div className="mt-2 space-y-1">
-                            <p className="text-[11px] font-medium uppercase tracking-wider text-rose-600 dark:text-rose-400">Missing environment variables</p>
+                            <p className="text-[11px] font-medium uppercase tracking-wider text-loss">Missing environment variables</p>
                             <div className="flex flex-wrap gap-1">
                               {result.guidance.missingEnvKeys.map((key) => (
-                                <code key={key} className="rounded-md bg-rose-100 px-1.5 py-0.5 text-[11px] font-mono text-rose-800 dark:bg-rose-900/40 dark:text-rose-200">
+                                <code key={key} className="rounded-md bg-loss-soft px-1.5 py-0.5 text-[11px] font-mono text-loss">
                                   {key}
                                 </code>
                               ))}
@@ -852,7 +852,7 @@ export function SetupHealthCard() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 text-xs rounded-full text-emerald-600 dark:text-emerald-400"
+                        className="h-7 text-xs rounded-full text-link"
                         onClick={() => setDetailItem(item)}
                       >
                         <CheckCircle className="h-3 w-3 mr-1" />
@@ -863,12 +863,12 @@ export function SetupHealthCard() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-7 text-xs rounded-full text-slate-500"
+                          className="h-7 text-xs rounded-full text-mute"
                           onClick={() => setDetailItem(item)}
                         >
                           View steps
                         </Button>
-                        <span className="text-xs text-slate-400">Optional</span>
+                        <span className="text-xs text-mute">Optional</span>
                       </>
                     ) : (
                       <Button
@@ -900,7 +900,7 @@ export function SetupHealthCard() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-7 text-xs rounded-full text-rose-500"
+                        className="h-7 text-xs rounded-full text-loss"
                         onClick={() => setDetailItem(item)}
                       >
                         <HelpCircle className="h-3 w-3 mr-1" />
