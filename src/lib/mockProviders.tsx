@@ -256,6 +256,8 @@ export function MockApp() {
     tradePeriods: portfolio.tradePeriods ?? [],
     taxPools: portfolio.taxPools ?? [],
     rightNumbers: portfolio.rightNumbers ?? [],
+    changeMonths: portfolio.changeMonths ?? [],
+    changeBase: portfolio.changeBase ?? null,
     sayNumberIsRight: async (mark, isRight) => { setPortfolio((prev) => ({ ...prev, rightNumbers: markNumber(prev.rightNumbers, mark, isRight) })); },
     tradeRoom: tradeRoom(portfolio),
     holdingsUpdates: portfolio.holdingsUpdates ?? [],
@@ -305,7 +307,7 @@ export function MockApp() {
       setPortfolio((prev) => ({ ...prev, assetClasses: prev.assetClasses.filter((c) => c.id !== id) }));
     },
     clearAllAssets: async (withHistory = false) => {
-      setPortfolio((prev) => ({ ...prev, assets: [], ...(withHistory ? { dailyTotals: [], dividends: [], dividendPeriods: [], trades: [], tradePeriods: [], taxPools: [], rightNumbers: [] } : {}) }));
+      setPortfolio((prev) => ({ ...prev, assets: [], ...(withHistory ? { dailyTotals: [], changeMonths: [], changeBase: null, dividends: [], dividendPeriods: [], trades: [], tradePeriods: [], taxPools: [], rightNumbers: [] } : {}) }));
     },
     clearAllAssetClasses: async () => {
       setPortfolio((prev) => ({ ...prev, assetClasses: [] }));

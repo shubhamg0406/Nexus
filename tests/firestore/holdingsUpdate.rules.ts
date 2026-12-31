@@ -3,7 +3,6 @@ import { assertFails, initializeTestEnvironment, type RulesTestEnvironment } fro
 import { doc, getDoc, setDoc, type Firestore } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { countChanges, readBackup, restoreBackup } from '../../src/lib/backup';
-import { totalOfToday } from '../../src/lib/dailyTotals';
 import { buildExportPayload } from '../../src/lib/dataPortability';
 import { buildHouseholdFinanceBaseline } from '../../src/lib/householdFinance';
 import { planByHand } from '../../src/lib/holdingsUpdate';
@@ -158,16 +157,22 @@ it('ordinary edits and prices still save when undo data has filled the portfolio
 it('any member can save the day, and edits from an older screen keep it', async () => {
   const rates = { CAD: 1.4, INR: 90 };
   const noon = Date.UTC(2026, 11, 16, 17);
-  const total = (now: number) => (assets: Asset[]) => totalOfToday(assets, 'CAD', rates, now);
+  const day = (person: typeof OWNER, now: number, change = (assets: Asset[]) => assets) => saveDailyTotal(as(person), ID, 'CAD', rates, change, now);
+  const growth = ({ changeMonths = [] }: PortfolioDocument) => changeMonths.flatMap(({ owners }) => owners).reduce((sum, one) => sum + one.growth[0], 0);
   await seed([asset(1, { autoUpdate: false })]);
   const old = await load(as(OWNER));
-  await Promise.all([saveDailyTotal(as(OWNER), ID, total(noon)), saveDailyTotal(as(PARTNER), ID, total(noon))]);
-  await saveDailyTotal(as(PARTNER), ID, total(noon + 86_400_000));
+  await Promise.all([day(OWNER, noon), day(PARTNER, noon)]);
+  // Both see a price that rose by 1 since, and both save. It counts once.
+  const risen = (assets: Asset[]) => assets.map((item) => ({ ...item, currentPrice: item.currentPrice! + 1 }));
+  await Promise.all([day(OWNER, noon + 86_400_000, risen), day(PARTNER, noon + 86_400_000, risen)]);
+  expect(growth(await load(as(OWNER)))).toBe(asset(1).quantity);
   await savePortfolio(as(OWNER), ID, { ...old, name: 'Renamed' }, old);
   await apply(as(OWNER), update(old.assets, { [asset(1).id]: { quantity: 50 } }));
   const saved = await load(as(OWNER));
   expect([saved.name, saved.assets[0].quantity, saved.dailyTotals?.map(({ day }) => day)]).toEqual(['Renamed', 50, ['2026-12-16', '2026-12-17']]);
-  await assertFails(saveDailyTotal(as(STRANGER), ID, total(noon)));
+  // A screen from before the first day was saved knows neither field, and keeps both.
+  expect([growth(saved), saved.changeBase?.day, saved.holdingsUpdates?.[0].moved?.length]).toEqual([asset(1).quantity, '2026-12-17', 1]);
+  await assertFails(day(STRANGER, noon));
 
   // Taking an update back, and erasing the holdings, leave the days. Only a restored backup or a clear request changes them.
   await undo(as(PARTNER), saved.restorePoints![0]);

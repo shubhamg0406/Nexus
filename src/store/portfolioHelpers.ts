@@ -1,6 +1,7 @@
 import type { RightNumber } from '../lib/numberChecks';
 import type { Dividend, DividendPeriod } from '../lib/dividends';
 import type { TaxPool, Trade, TradePeriod } from '../lib/trades';
+import type { ChangeBase, MonthParts } from '../lib/changeParts';
 import type { DailyTotal } from '../lib/dailyTotals';
 import { DEFAULT_PRICE_PROVIDER_SETTINGS } from '../lib/api';
 import type { Asset, AssetClassDef } from './db';
@@ -107,6 +108,10 @@ export interface PortfolioDocument {
   restorePoints?: RestorePoint[];
   /** Oldest first. */
   dailyTotals?: DailyTotal[];
+  /** Money, growth, exchange rates and what is not known, by month. Oldest first. */
+  changeMonths?: MonthParts[];
+  /** What the next saved day is compared with. */
+  changeBase?: ChangeBase | null;
   /** Oldest first. */
   dividends?: Dividend[];
   dividendPeriods?: DividendPeriod[];
@@ -243,6 +248,8 @@ export function normalizePortfolio(data: Partial<PortfolioDocument>): PortfolioD
     ...(Array.isArray(data.holdingsUpdates) ? { holdingsUpdates: data.holdingsUpdates } : {}),
     ...(Array.isArray(data.restorePoints) ? { restorePoints: data.restorePoints } : {}),
     ...(Array.isArray(data.dailyTotals) ? { dailyTotals: data.dailyTotals } : {}),
+    ...(Array.isArray(data.changeMonths) ? { changeMonths: data.changeMonths } : {}),
+    ...(data.changeBase && typeof data.changeBase === 'object' ? { changeBase: data.changeBase } : {}),
     ...(Array.isArray(data.dividends) ? { dividends: data.dividends } : {}),
     ...(Array.isArray(data.dividendPeriods) ? { dividendPeriods: data.dividendPeriods } : {}),
     ...(Array.isArray(data.trades) ? { trades: data.trades } : {}),

@@ -1,6 +1,7 @@
 import type { Asset } from '../store/db';
 import type { PortfolioDocument } from '../store/portfolioHelpers';
 import { PRICE_FIELDS } from '../store/priceRefresh';
+import { copiedChange } from './changeParts';
 import { readDays } from './dailyTotals';
 import { NEXUS_APP_ID, NEXUS_EXPORT_VERSION, computeImportResult, validateImportPayload } from './dataPortability';
 import type { ImportMode, NexusExportData } from './dataPortability';
@@ -121,6 +122,7 @@ export function restoreBackup(portfolio: PortfolioDocument, { data, mode, expect
   // Days saved here always stay. The copy only adds the ones from before them.
   const days = portfolio.dailyTotals ?? [];
   const addedDays = mode === 'replace' ? readDays(data.portfolios[0].dailyTotals).filter(({ day }) => !days.length || day < days[0].day) : [];
+  const change = mode === 'replace' ? copiedChange(portfolio, data.portfolios[0]) : { months: [], base: null };
   // The same goes for dividends, whichever way the copy is brought back.
   const copied = { add: missingDividends(portfolio.dividends, data.portfolios[0].dividends), periods: readPeriods(data.portfolios[0].dividendPeriods) };
   const paid = hasDividendChange(copied) ? applyDividends(portfolio, copied) : null;
@@ -130,11 +132,11 @@ export function restoreBackup(portfolio: PortfolioDocument, { data, mode, expect
   const undo: HoldingsUndo = {
     holdings: { appliedAt: now, steps: trimSteps(steps), isWhole: true }, updateId: crypto.randomUUID(), previousSource: null,
     source: { platformId: BACKUP_ID, platformName: 'Backup', owner: '', method: 'file' },
-    settings: { before, after }, ...(addedDays.length ? { addedDays: addedDays.map(({ day }) => day) } : {}), ...paid?.undo, ...traded?.undo,
+    settings: { before, after }, ...(addedDays.length ? { addedDays: addedDays.map(({ day }) => day) } : {}), ...(change.months.length ? { addedMonths: change.months.map(({ since }) => since) } : {}), ...(change.base ? { addedBase: change.base.at } : {}), ...paid?.undo, ...traded?.undo,
   };
   const point: RestorePoint = { at: now, summary, undo };
   const marks = missingMarks(portfolio.rightNumbers, data.portfolios[0].rightNumbers);
-  const next: PortfolioDocument = { ...portfolio, ...(marks.length ? { rightNumbers: [...(portfolio.rightNumbers ?? []), ...marks] } : {}), ...(paid ? { dividends: paid.portfolio.dividends, dividendPeriods: paid.portfolio.dividendPeriods } : {}), ...(traded ? { trades: traded.portfolio.trades, tradePeriods: traded.portfolio.tradePeriods, taxPools: traded.portfolio.taxPools } : {}), ...after, assets, ...(addedDays.length ? { dailyTotals: [...addedDays, ...days] } : {}) };
+  const next: PortfolioDocument = { ...portfolio, ...(marks.length ? { rightNumbers: [...(portfolio.rightNumbers ?? []), ...marks] } : {}), ...(paid ? { dividends: paid.portfolio.dividends, dividendPeriods: paid.portfolio.dividendPeriods } : {}), ...(traded ? { trades: traded.portfolio.trades, tradePeriods: traded.portfolio.tradePeriods, taxPools: traded.portfolio.taxPools } : {}), ...after, assets, ...(addedDays.length ? { dailyTotals: [...addedDays, ...days] } : {}), ...(change.months.length ? { changeMonths: [...change.months, ...(portfolio.changeMonths ?? [])] } : {}), ...(change.base ? { changeBase: change.base } : {}) };
   const fitted = fitRestorePoints({ ...next, restorePoints: [...listRestorePoints(portfolio.restorePoints, now), point] });
   if (!fitted.restorePoints!.includes(point) && !withoutUndo) throw new UndoTooLargeError();
   if (traded?.added.length) keepYoungUndo(portfolio.restorePoints, fitted.restorePoints, now);
