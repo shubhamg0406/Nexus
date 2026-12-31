@@ -38,7 +38,7 @@ export function PeoplePage({ onBack }: { onBack: () => void }) {
             </label>
           </div>
         ))}
-        {people.length === 0 && <p className="px-4 py-3 text-mute">People appear here once a holding has an owner.</p>}
+        {people.length === 0 && <p className="px-4 py-3 text-mute">People appear here once a holding or a place has an owner.</p>}
       </Panel>
       <Panel title="Who can sign in">
         {members.map((member) => {
@@ -78,7 +78,7 @@ export function PeoplePage({ onBack }: { onBack: () => void }) {
       )}
       {isOwner && <div>
         <PlainButton disabled={isBusy || people.length === 0} onClick={() => void run(refreshHouseholdFinance, 'Read again. Names and accounts match your holdings.')}>Read people again</PlainButton>
-        <p className="mt-2 text-[15px] text-mute">Names come from the owners of your holdings.</p>
+        <p className="mt-2 text-[15px] text-mute">Names come from your holdings and places.</p>
       </div>}
     </SettingsStep>
   );

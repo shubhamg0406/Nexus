@@ -1,17 +1,19 @@
 import { useMemo } from 'react';
 import { useAuth } from '../../store/AuthContext';
 import { usePortfolio } from '../../store/PortfolioContext';
+import { knownOwners } from '../../lib/householdFinance';
 import { findPerson, listPeople, listSources } from '../../lib/sources';
 import type { LiveConnection, Person, SourceRow } from '../../lib/sources';
 
 /** Who is in the household, and where each person's holdings come from. */
 export function useSources() {
   const { user } = useAuth();
-  const { savedAssets, sources, householdFinancePreview, members, sharedIntegrationMembers } = usePortfolio();
+  const { savedAssets, sources, householdFinance, householdFinancePreview, members, sharedIntegrationMembers, dividends, trades, taxPools } = usePortfolio();
 
+  const known = useMemo(() => knownOwners({ assets: savedAssets, members, householdFinance, sources, dividends, trades, taxPools }), [savedAssets, members, householdFinance, sources, dividends, trades, taxPools]);
   const people = useMemo(() => listPeople(savedAssets, householdFinancePreview.people, members, [
     { email: user?.email ?? '', name: user?.displayName ?? '' },
-  ]), [savedAssets, householdFinancePreview.people, members, user?.email, user?.displayName]);
+  ], known), [savedAssets, householdFinancePreview.people, members, user?.email, user?.displayName, known]);
   const live = useMemo(() => sharedIntegrationMembers
     .filter(({ upstox }) => upstox.status.status !== 'disconnected')
     .map(({ member, upstox }): LiveConnection => ({

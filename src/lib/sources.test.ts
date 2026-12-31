@@ -32,16 +32,16 @@ describe('listSources', () => {
     ]);
   });
   it('asks only when the usual time has passed', () => {
-    const state = (days: number) => listSources({ assets: [], records: [record({ updatedAt: NOW - days * DAY })], now: NOW })[0];
+    const state = (days: number) => listSources({ assets: [asset('A')], records: [record({ updatedAt: NOW - days * DAY })], now: NOW })[0];
     expect(state(34)).toMatchObject({ state: 'fine' });
     expect(state(35)).toMatchObject({ state: 'due', headline: 'Last updated 35 days ago' });
   });
   it('says when access ends before it does', () => {
-    const headline = (days: number) => listSources({ assets: [], records: [record({ platformId: 'ibkr', platformName: 'Interactive Brokers', method: 'direct', updatedAt: NOW, accessEndsAt: NOW + days * DAY })], now: NOW })[0].headline;
+    const headline = (days: number) => listSources({ assets: [asset('A', { holdingPlatform: 'Interactive Brokers' })], records: [record({ platformId: 'ibkr', platformName: 'Interactive Brokers', method: 'direct', updatedAt: NOW, accessEndsAt: NOW + days * DAY })], now: NOW })[0].headline;
     expect([headline(15), headline(9), headline(0), headline(-1)]).toEqual(['Today', 'Access ends in 9 days', 'Access ends today', 'Access has ended']);
   });
   it('honours a reminder', () => {
-    const at = (now: number) => listSources({ assets: [], records: [record({ remindAt: NOW + DAY })], now })[0].state;
+    const at = (now: number) => listSources({ assets: [asset('A')], records: [record({ remindAt: NOW + DAY })], now })[0].state;
     expect([at(NOW), at(NOW + DAY)]).toEqual(['fine', 'due']);
   });
   it('shows a person with two labels once', () => {

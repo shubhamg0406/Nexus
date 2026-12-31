@@ -40,6 +40,7 @@ import type { FirebaseRuntime } from './lib/firebaseRuntime';
 import { setWorkspaceMode } from './lib/workspaceGuard';
 import { getWorkspacePreferencesKey, type WorkspacePreferences } from './store/userPreferences';
 import { useSetupTabVisibility } from './lib/useSetupTabVisibility';
+import { useSources } from './components/sources/useSources';
 
 const DividendsPage = React.lazy(() => import('./components/dividends/DividendsPage').then((page) => ({ default: page.DividendsPage })));
 const AverageCostPage = React.lazy(() => import('./components/tax/AverageCostPage').then((page) => ({ default: page.AverageCostPage })));
@@ -52,6 +53,7 @@ type AppView = 'dashboard' | 'dividends' | 'change' | 'average-cost' | 'numbers'
 export function MainApp() {
   const { user } = useAuth();
   const { assets, primaryCurrency, isTestPortfolio, closeTestPortfolio, removeTestPortfolio } = usePortfolio();
+  const { people } = useSources();
   const { upstox } = useConnectedAccounts();
   const { status: splitwiseStatus } = useSplitwise();
   const { isSampleMode, disableSampleMode } = useSampleMode();
@@ -262,6 +264,7 @@ export function MainApp() {
           if (!open) setEditingAsset(undefined);
         }}
         assetToEdit={editingAsset}
+        people={people}
       />
       <ImportProgressOverlay />
       <SetupWizard

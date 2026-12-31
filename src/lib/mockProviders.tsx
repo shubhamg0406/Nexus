@@ -13,7 +13,8 @@ import { DEFAULT_PRICE_PROVIDER_SETTINGS } from '../lib/api';
 import { DEFAULT_USER_PROVIDER_OVERRIDES } from '../store/userPreferences';
 import {
   addContributionEvent as appendContributionEvent,
-  buildHouseholdFinanceBaseline,
+  householdOf,
+  householdWith,
   linkPersonToMember as linkFinancePersonToMember,
   upsertRoomRecord as upsertFinanceRoomRecord,
 } from './householdFinance';
@@ -24,7 +25,7 @@ import { restoreBackup } from './backup';
 import { dividendRoom } from './dividends';
 import { tradeRoom } from './trades';
 import { settleEditedCost } from './holdingsUpdate';
-import { applyHoldingsUpdate, saveSource, undoHoldingsUpdate } from './sources';
+import { deleteHoldings, applyHoldingsUpdate, saveSource, undoHoldingsUpdate } from './sources';
 
 const MOCK_USER = {
   uid: 'mock-user-1',
@@ -174,26 +175,22 @@ export function MockApp() {
     setActivePortfolioId: setActivePortfolioIdState,
     currentUserRole,
     householdFinance: portfolio.householdFinance,
-    householdFinancePreview: buildHouseholdFinanceBaseline({
-      assets: portfolio.assets,
-      members: portfolio.members,
-      existing: portfolio.householdFinance,
-    }),
+    householdFinancePreview: householdOf(portfolio),
     initializeHouseholdFinance: async () => {
       setPortfolio((prev) => ({
         ...prev,
-        householdFinance: prev.householdFinance || buildHouseholdFinanceBaseline({ assets: prev.assets, members: prev.members }),
+        householdFinance: prev.householdFinance || householdOf(prev),
       }));
     },
     refreshHouseholdFinance: async () => {
       setPortfolio((prev) => ({
         ...prev,
-        householdFinance: buildHouseholdFinanceBaseline({ assets: prev.assets, members: prev.members, existing: prev.householdFinance }),
+        householdFinance: householdOf(prev),
       }));
     },
     linkFinancePerson: async (personId, memberEmail) => {
       setPortfolio((prev) => {
-        const base = prev.householdFinance || buildHouseholdFinanceBaseline({ assets: prev.assets, members: prev.members });
+        const base = householdWith(prev, personId);
         const member = memberEmail
           ? prev.members.find((candidate) => candidate.email.toLowerCase() === memberEmail.toLowerCase()) || null
           : null;
@@ -202,13 +199,13 @@ export function MockApp() {
     },
     upsertContributionRoom: async (record) => {
       setPortfolio((prev) => {
-        const base = prev.householdFinance || buildHouseholdFinanceBaseline({ assets: prev.assets, members: prev.members });
+        const base = householdWith(prev, record.personId);
         return { ...prev, householdFinance: upsertFinanceRoomRecord(base, record) };
       });
     },
     recordContributionEvent: async (event) => {
       setPortfolio((prev) => {
-        const base = prev.householdFinance || buildHouseholdFinanceBaseline({ assets: prev.assets, members: prev.members });
+        const base = householdWith(prev, event.personId);
         return { ...prev, householdFinance: appendContributionEvent(base, event) };
       });
     },
@@ -307,7 +304,7 @@ export function MockApp() {
       setPortfolio((prev) => ({ ...prev, assetClasses: prev.assetClasses.filter((c) => c.id !== id) }));
     },
     clearAllAssets: async (withHistory = false) => {
-      setPortfolio((prev) => ({ ...prev, assets: [], ...(withHistory ? { dailyTotals: [], changeMonths: [], changeBase: null, dividends: [], dividendPeriods: [], trades: [], tradePeriods: [], taxPools: [], rightNumbers: [] } : {}) }));
+      setPortfolio((prev) => deleteHoldings(prev, withHistory));
     },
     clearAllAssetClasses: async () => {
       setPortfolio((prev) => ({ ...prev, assetClasses: [] }));

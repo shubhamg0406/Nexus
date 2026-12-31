@@ -30,12 +30,13 @@ vi.mock('../lib/assetClassBranding', () => ({
 
 const onOpenChange = vi.fn();
 
-function renderModal(props: { open?: boolean; assetToEdit?: any } = {}) {
+function renderModal(props: { open?: boolean; assetToEdit?: any; people?: any } = {}) {
   return render(
     <AddAssetModal
       open={props.open ?? true}
       onOpenChange={onOpenChange}
       assetToEdit={props.assetToEdit}
+      people={props.people}
     />
   );
 }
@@ -92,6 +93,19 @@ describe('AddAssetModal', () => {
       expect(ownerSelect).toBeTruthy();
       expect(screen.getByText('alice@test.com')).toBeTruthy();
       expect(screen.getByText('bob@test.com')).toBeTruthy();
+    });
+
+    it('offers names instead of addresses, and takes a new name', async () => {
+      const user = userEvent.setup();
+      const person = (name: string, more = {}) => ({ label: name, name, aliases: [name], hasHoldings: false, ...more });
+      renderModal({ people: [person('Alice', { isKnown: true }), person('alice@test.com')] });
+      const owner = screen.getByDisplayValue('Select owner...');
+      expect([...owner.querySelectorAll('option')].map(({ textContent }) => textContent)).toEqual(['Select owner...', 'Alice', 'Somebody else']);
+      await user.type(screen.getByPlaceholderText('Search by name or symbol...'), 'AAPL');
+      await user.selectOptions(owner, 'Somebody else');
+      expect(screen.getByText('Next').closest('button')).toBeDisabled();
+      await user.type(screen.getByLabelText('Their name'), 'Priya');
+      expect(screen.getByText('Next').closest('button')).not.toBeDisabled();
     });
 
     it('does not include Joint as default option', () => {

@@ -1,4 +1,5 @@
 import type { Asset } from '../store/db';
+import type { PortfolioDocument } from '../store/portfolioHelpers';
 
 export type JurisdictionCode = 'CA' | 'IN' | 'US';
 export type TaxPeriodBasis = 'calendar_year' | 'india_financial_year';
@@ -100,6 +101,8 @@ export interface PersonProfile {
   sourceOwnerLabel: string;
   linkedMemberEmail?: string;
   linkedUserUid?: string;
+  /** Had holdings when all of them were deleted, so the name stays. */
+  isKept?: boolean;
   jurisdictions: JurisdictionCode[];
   createdAt: number;
   updatedAt: number;
@@ -246,14 +249,19 @@ export function buildHouseholdFinanceBaseline({
   assets,
   members,
   existing,
+  known = [],
   now = Date.now(),
 }: {
   assets: Asset[];
   members: LegacyMember[];
   existing?: HouseholdFinanceState;
+  /** Owners Nexus knows from elsewhere, so that nobody is forgotten when their holdings are gone. */
+  known?: string[];
   now?: number;
 }): HouseholdFinanceState {
-  const ownerLabels = [...new Set(assets.map((asset) => asset.owner.trim()).filter(Boolean))];
+  const distinct = (labels: string[]) => labels.map((label) => label.trim()).filter((label, index, all) => label && all.findIndex((other) => normalize(other) === normalize(label)) === index);
+  const holders = distinct(assets.map((asset) => asset.owner));
+  const ownerLabels = distinct([...holders, ...known]);
   if (ownerLabels.length === 0) {
     ownerLabels.push(...members.map((member) => member.email.trim()).filter(Boolean));
   }
@@ -262,9 +270,11 @@ export function buildHouseholdFinanceBaseline({
   const people = ownerLabels.map((ownerLabel) => {
     const previous = existingByOwner.get(normalize(ownerLabel));
     const ownerAssets = assets.filter((asset) => normalize(asset.owner) === normalize(ownerLabel));
-    const jurisdictions = [...new Set(ownerAssets.map((asset) => jurisdictionForCountry(asset.country)))] as JurisdictionCode[];
+    const jurisdictions = ownerAssets.length === 0 && previous ? previous.jurisdictions
+      : [...new Set(ownerAssets.map((asset) => jurisdictionForCountry(asset.country)))] as JurisdictionCode[];
     const directMember = members.find((member) => normalize(member.email) === normalize(ownerLabel));
-    const singleMember = ownerLabels.length === 1 && members.length === 1 ? members[0] : undefined;
+    const only = holders.length > 0 ? holders : ownerLabels;
+    const singleMember = only.length === 1 && only[0] === ownerLabel && members.length === 1 ? members[0] : undefined;
     const matchedMember = directMember || singleMember;
     return {
       id: previous?.id || stableId('person', normalize(ownerLabel)),
@@ -272,6 +282,7 @@ export function buildHouseholdFinanceBaseline({
       sourceOwnerLabel: ownerLabel,
       linkedMemberEmail: previous?.linkedMemberEmail || matchedMember?.email,
       linkedUserUid: previous?.linkedUserUid || matchedMember?.uid,
+      ...(previous?.isKept ? { isKept: true } : {}),
       jurisdictions,
       createdAt: previous?.createdAt || now,
       updatedAt: now,
@@ -321,6 +332,41 @@ export function buildHouseholdFinanceBaseline({
     legacyDerivedAt: now,
   };
 }
+
+type Household = Pick<PortfolioDocument, 'assets' | 'members' | 'householdFinance' | 'sources' | 'dividends' | 'trades' | 'taxPools'>;
+
+/** Everybody Nexus knows by name besides the owners of today's holdings: from places, contribution room, dividends and trades. */
+export function knownOwners({ assets = [], members = [], householdFinance, sources = [], dividends = [], trades = [], taxPools = [] }: Partial<Household>): string[] {
+  const { people = [], roomRecords = [], contributionEvents = [] } = householdFinance ?? {};
+  const withRoom = new Set([...roomRecords, ...contributionEvents].map(({ personId }) => personId));
+  const used = [...sources, ...people.filter(({ id }) => withRoom.has(id)).map(({ sourceOwnerLabel }) => ({ owner: sourceOwnerLabel })), ...dividends, ...trades, ...taxPools].map(({ owner }) => owner);
+  const inUse = new Set([...used, ...assets.map(({ owner }) => owner)].map(normalize));
+  const linkOf = ({ linkedMemberEmail }: PersonProfile) => normalize(linkedMemberEmail);
+  // Names kept when the holdings were deleted, or given to a member, unless that member has a newer name.
+  const taken = new Set(people.filter(({ sourceOwnerLabel }) => inUse.has(normalize(sourceOwnerLabel))).map(linkOf));
+  const others = people.filter((person) => {
+    const link = linkOf(person);
+    const isMember = members.some(({ email }) => normalize(email) === link);
+    return !person.sourceOwnerLabel.includes('@') && (person.isKept || isMember) && !(link && taken.has(link));
+  });
+  return [...new Set([...used, ...others.map(({ sourceOwnerLabel }) => sourceOwnerLabel)].map((owner) => owner.trim()).filter(Boolean))];
+}
+
+export const householdOf = (portfolio: Household) => buildHouseholdFinanceBaseline({
+  assets: portfolio.assets, members: portfolio.members, existing: portfolio.householdFinance, known: knownOwners(portfolio),
+});
+
+/** Keeps everybody's name for when their holdings are gone. What is saved about them stays. */
+export function keepPeople(portfolio: Household): HouseholdFinanceState {
+  const now = householdOf(portfolio);
+  const saved = portfolio.householdFinance ?? now;
+  const missing = now.people.filter(({ id }) => !saved.people.some((person) => person.id === id));
+  const holders = new Set(portfolio.assets.map(({ owner }) => normalize(owner)));
+  return { ...saved, people: [...saved.people, ...missing].map((person) => (holders.has(normalize(person.sourceOwnerLabel)) && !person.sourceOwnerLabel.includes('@') ? { ...person, isKept: true } : person)) };
+}
+
+/** What is saved, unless it does not have this person yet. */
+export const householdWith = (portfolio: Household, personId: string) => (portfolio.householdFinance?.people.some(({ id }) => id === personId) ? portfolio.householdFinance : householdOf(portfolio));
 
 export function normalizeHouseholdFinance(value: unknown): HouseholdFinanceState | undefined {
   if (!value || typeof value !== 'object') return undefined;

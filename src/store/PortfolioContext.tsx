@@ -62,7 +62,8 @@ import { mapSplitwiseSummaryToAssets } from './splitwiseAssetMapper';
 import { disconnectSharedIntegration, getSharedIntegrations, refreshSharedIntegration, type SharedIntegrationMember } from '../lib/sharedIntegrationsApi';
 import {
   addContributionEvent as appendContributionEvent,
-  buildHouseholdFinanceBaseline,
+  householdOf,
+  householdWith,
   linkPersonToMember as linkFinancePersonToMember,
   upsertRoomRecord as upsertFinanceRoomRecord,
   type ContributionEvent,
@@ -79,6 +80,7 @@ import {
   type HoldingsUpdateRecord,
   type RestorePoint,
   type SourceRecord,
+  deleteHoldings,
 } from '../lib/sources';
 import { restoreBackup as restoreInPortfolio, type RestoreInput } from '../lib/backup';
 import { copyForTest, loadTestPortfolio, storeTestPortfolio, TEST_PORTFOLIO_ID, TEST_SUMMARY } from './testPortfolio';
@@ -892,11 +894,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       secondaryCurrency: data.secondaryCurrency ?? current.secondaryCurrency,
       priceProviderSettings: data.priceProviderSettings ?? current.priceProviderSettings,
       householdFinance: data.householdFinance ?? (current.householdFinance
-        ? buildHouseholdFinanceBaseline({
-            assets: data.assets,
-            members: current.members,
-            existing: current.householdFinance,
-          })
+        ? householdOf({ ...current, assets: data.assets })
         : undefined),
     }));
   };
@@ -924,11 +922,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   };
 
   const clearAllAssets = async (withHistory = false) => {
-    await mutatePortfolio((current) => ({
-      ...current,
-      ...(withHistory ? { dailyTotals: [], changeMonths: [], changeBase: null, dividends: [], dividendPeriods: [], trades: [], tradePeriods: [], taxPools: [], rightNumbers: [] } : {}),
-      assets: [],
-    }));
+    await mutatePortfolio((current) => deleteHoldings(current, withHistory));
   };
 
   const clearAllAssetClasses = async () => {
@@ -967,30 +961,20 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const initializeHouseholdFinance = async () => {
     await mutatePortfolio((current) => ({
       ...current,
-      householdFinance: current.householdFinance || buildHouseholdFinanceBaseline({
-        assets: current.assets,
-        members: current.members,
-      }),
+      householdFinance: current.householdFinance || householdOf(current),
     }));
   };
 
   const refreshHouseholdFinance = async () => {
     await mutatePortfolio((current) => ({
       ...current,
-      householdFinance: buildHouseholdFinanceBaseline({
-        assets: current.assets,
-        members: current.members,
-        existing: current.householdFinance,
-      }),
+      householdFinance: householdOf(current),
     }));
   };
 
   const linkFinancePerson = async (personId: string, memberEmail: string | null) => {
     await mutatePortfolio((current) => {
-      const base = current.householdFinance || buildHouseholdFinanceBaseline({
-        assets: current.assets,
-        members: current.members,
-      });
+      const base = householdWith(current, personId);
       const member = memberEmail
         ? current.members.find((candidate) => candidate.email.toLowerCase() === memberEmail.toLowerCase()) || null
         : null;
@@ -1003,10 +987,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
 
   const upsertContributionRoom = async (record: Omit<ContributionRoomRecord, 'id' | 'updatedAt'>) => {
     await mutatePortfolio((current) => {
-      const base = current.householdFinance || buildHouseholdFinanceBaseline({
-        assets: current.assets,
-        members: current.members,
-      });
+      const base = householdWith(current, record.personId);
       return {
         ...current,
         householdFinance: upsertFinanceRoomRecord(base, record),
@@ -1016,10 +997,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
 
   const recordContributionEvent = async (event: Omit<ContributionEvent, 'id' | 'createdAt'>) => {
     await mutatePortfolio((current) => {
-      const base = current.householdFinance || buildHouseholdFinanceBaseline({
-        assets: current.assets,
-        members: current.members,
-      });
+      const base = householdWith(current, event.personId);
       return {
         ...current,
         householdFinance: appendContributionEvent(base, event),
@@ -1037,11 +1015,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       setActivePortfolioId,
       currentUserRole,
       householdFinance: portfolio.householdFinance,
-      householdFinancePreview: buildHouseholdFinanceBaseline({
-        assets: portfolio.assets,
-        members: portfolio.members,
-        existing: portfolio.householdFinance,
-      }),
+      householdFinancePreview: householdOf(portfolio),
       initializeHouseholdFinance,
       refreshHouseholdFinance,
       linkFinancePerson,
