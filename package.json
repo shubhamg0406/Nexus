@@ -16,6 +16,7 @@
     "test:run": "vitest run",
     "samples:cas": "tsx src/test/statements/writeSamples.ts",
     "samples:dividends": "tsx src/test/dividends/writeSamples.ts",
+    "samples:average-cost": "tsx src/test/averageCost/writeSamples.ts",
     "test:rules": "npx -y firebase-tools@16.0.1 emulators:exec --only firestore --project demo-nexus \"vitest run --config vitest.rules.config.ts\""
   },
   "dependencies": {

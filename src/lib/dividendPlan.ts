@@ -18,7 +18,7 @@ export interface DividendPlan {
 }
 
 /** Short codes that say nothing about what they were made of. */
-function code(text: string) {
+export function code(text: string) {
   const parts = [0x811c9dc5, 0x9e3779b9].map((start) => {
     let hash = start;
     for (let index = 0; index < text.length; index += 1) hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);

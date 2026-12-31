@@ -11,7 +11,7 @@ import { mergeRefreshedPrices, withoutSheetPrices } from './priceRefresh';
 /** Every write of holdings to the saved portfolio. */
 const refOf = (db: Firestore, id: string) => doc(db, 'portfolios', id);
 
-const OTHER_FIELDS = ['assetClasses', 'householdFinance', 'baseCurrency', 'primaryCurrency', 'secondaryCurrency', 'dailyTotals', 'dividends', 'dividendPeriods'] as const satisfies ReadonlyArray<keyof PortfolioDocument>;
+const OTHER_FIELDS = ['assetClasses', 'householdFinance', 'baseCurrency', 'primaryCurrency', 'secondaryCurrency', 'dailyTotals', 'dividends', 'dividendPeriods', 'trades', 'tradePeriods', 'taxPools'] as const satisfies ReadonlyArray<keyof PortfolioDocument>;
 
 /** Changes holdings as they are on the server now, so another person's edit is never overwritten. Fails offline. */
 export function changeSavedPortfolio<T>(db: Firestore, id: string, change: (current: PortfolioDocument) => { portfolio: PortfolioDocument; result: T }): Promise<T> {
@@ -20,7 +20,7 @@ export function changeSavedPortfolio<T>(db: Firestore, id: string, change: (curr
     if (!saved || !Array.isArray(saved.assets)) throw new Error('This portfolio could not be read.');
     const current = normalizePortfolio(saved);
     const { portfolio: next, result } = change(current);
-    // Only a backup changes these, and an update the dividends.
+    // Only a backup changes these, and an update the dividends and trades.
     const others = OTHER_FIELDS.filter((field) => next[field] !== current[field]);
     const { restorePoints } = fitRestorePoints(next);
     transaction.set(refOf(db, id), {
@@ -34,7 +34,7 @@ export function changeSavedPortfolio<T>(db: Firestore, id: string, change: (curr
 
 /** An ordinary edit. Works offline. Old undo data makes room when the portfolio has grown too large for it. */
 export function savePortfolio(db: Firestore, id: string, next: PortfolioDocument, shown: PortfolioDocument): Promise<void> {
-  const { sources, holdingsUpdates, restorePoints: _points, dailyTotals, dividends, dividendPeriods, ...rest } = next;
+  const { sources, holdingsUpdates, restorePoints: _points, dailyTotals, dividends, dividendPeriods, trades, tradePeriods, taxPools, ...rest } = next;
   const { restorePoints } = fitRestorePoints(next);
   return setDoc(refOf(db, id), {
     ...stripUndefinedDeep({
@@ -46,6 +46,9 @@ export function savePortfolio(db: Firestore, id: string, next: PortfolioDocument
       ...(dailyTotals !== shown.dailyTotals ? { dailyTotals } : {}),
       ...(dividends !== shown.dividends ? { dividends } : {}),
       ...(dividendPeriods !== shown.dividendPeriods ? { dividendPeriods } : {}),
+      ...(trades !== shown.trades ? { trades } : {}),
+      ...(tradePeriods !== shown.tradePeriods ? { tradePeriods } : {}),
+      ...(taxPools !== shown.taxPools ? { taxPools } : {}),
       assets: withoutSheetPrices(next.assets, shown.assets),
       memberEmails: next.members.map((member) => member.email.toLowerCase()),
       currencySettingsVersion: 1 as const,

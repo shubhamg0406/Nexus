@@ -2,6 +2,8 @@ import type { Asset } from '../store/db';
 import type { PortfolioDocument } from '../store/portfolioHelpers';
 import { applyDividends, describeDividends, hasDividendChange, reinvestedMoney, undoDividends } from './dividends';
 import type { DividendChange, DividendUndo } from './dividends';
+import { applyTrades, describeTrades, hasTradeChange, keepYoungUndo, touchedBy, undoTrades } from './trades';
+import type { TradeChange, TradeUndo } from './trades';
 import type { PersonProfile } from './householdFinance';
 import { applyUpdate, describePlan, isSame, netBought, trimUndo, undoUpdate } from './holdingsUpdate';
 import type { HoldingChange, UpdateUndo } from './holdingsUpdate';
@@ -46,6 +48,8 @@ export interface RestorePoint { at: number; summary: string; undo: HoldingsUndo 
 export const SPREADSHEET_ID = 'my-spreadsheet';
 /** A copy that was brought back. Not a platform either. */
 export const BACKUP_ID = 'nexus-backup';
+/** What somebody entered or answered on the page "Average cost for tax". */
+export const AVERAGE_COST_ID = 'average-cost';
 export const RESTORE_DAYS = 30;
 
 export interface SourceRow {
@@ -209,6 +213,7 @@ export function saveSource(portfolio: PortfolioDocument, record: SourceRecord): 
 export interface HoldingsUpdateInput {
   changes: HoldingChange[];
   dividends?: DividendChange;
+  trades?: TradeChange;
   source: SourceRecord;
   /** The other people the same statement brought up to date. */
   otherSources?: SourceRecord[];
@@ -231,7 +236,7 @@ export class UndoTooLargeError extends Error {
 /** What a backup can change besides holdings. */
 export type RestoredSettings = Partial<Pick<PortfolioDocument, 'assetClasses' | 'householdFinance' | 'baseCurrency' | 'primaryCurrency' | 'secondaryCurrency'>>;
 
-export interface HoldingsUndo extends DividendUndo {
+export interface HoldingsUndo extends DividendUndo, TradeUndo {
   holdings: UpdateUndo;
   updateId: string;
   previousSource: SourceRecord | null;
@@ -243,14 +248,14 @@ export interface HoldingsUndo extends DividendUndo {
   addedDays?: string[];
 }
 
-/** What an update does, to holdings and to dividends. */
-export function describeUpdate(changes: HoldingChange[], dividends?: DividendChange) {
-  const paid = describeDividends(dividends);
+/** What an update does, to holdings, to dividends and to trades. */
+export function describeUpdate(changes: HoldingChange[], dividends?: DividendChange, trades?: TradeChange) {
+  const paid = [describeDividends(dividends), describeTrades(trades)].filter(Boolean).join(', ');
   return !paid ? describePlan(changes) : changes.some(({ kind }) => kind !== 'matched') ? `${describePlan(changes)}, ${paid}` : paid;
 }
 
 /** Applies an update and notes when it happened, as one change to the saved portfolio. */
-export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, dividends, source, otherSources = [], newMoney, summary = describeUpdate(changes, dividends), isSorting, withoutUndo }: HoldingsUpdateInput, now = Date.now()): { portfolio: PortfolioDocument; undo: HoldingsUndo } {
+export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, dividends, trades, source, otherSources = [], newMoney, summary = describeUpdate(changes, dividends, trades), isSorting, withoutUndo }: HoldingsUpdateInput, now = Date.now()): { portfolio: PortfolioDocument; undo: HoldingsUndo } {
   const { assets, undo } = applyUpdate(portfolio.assets, changes, now);
   // Bringing holdings over from a spreadsheet is not new money.
   const isSheet = source.platformId === SPREADSHEET_ID;
@@ -262,6 +267,7 @@ export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, div
       for (const [currency, amount] of Object.entries(reinvestedMoney(portfolio, source, list)) as Array<[Asset['currency'], number]>) net[currency] = Math.round(((net[currency] ?? 0) + sign * amount) * 100) / 100;
     }
   }
+  const traded = trades && hasTradeChange(trades) ? applyTrades(paid?.portfolio ?? portfolio, trades, now) : null;
   const record: HoldingsUpdateRecord = {
     id: crypto.randomUUID(), at: now, platformId: source.platformId, owner: source.owner, summary,
     ...(newMoney ? { newMoney } : {}), ...(Object.keys(net).length > 0 ? { net } : {}),
@@ -270,15 +276,17 @@ export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, div
     const { remindAt: _done, ...checked } = { ...given, updatedAt: now };
     return { previousSource: (portfolio.sources ?? []).find((other) => keyOf(other) === keyOf(given)) ?? null, source: checked };
   });
-  const taken: HoldingsUndo = { holdings: undo, updateId: record.id, ...first, ...(others.length > 0 ? { otherSources: others } : {}), ...paid?.undo };
-  const start = paid?.portfolio ?? portfolio;
+  const taken: HoldingsUndo = { holdings: undo, updateId: record.id, ...first, ...(others.length > 0 ? { otherSources: others } : {}), ...paid?.undo, ...traded?.undo };
+  const start = traded?.portfolio ?? paid?.portfolio ?? portfolio;
   const dated = isSorting ? start : [first, ...others].reduce((saved, each) => saveSource(saved, each.source), start);
   const next: PortfolioDocument = { ...dated, assets, holdingsUpdates: [...(portfolio.holdingsUpdates ?? []), record].slice(-MAX_UPDATES) };
   // Remembering which holding is which changes nothing anyone would want back.
-  if (!paid?.added.length && !paid?.undo.replacedDividends && changes.every((change) => change.kind === 'matched')) return { portfolio: next, undo: taken };
+  const hasTrades = Boolean(traded && (traded.added.length || traded.undo.replacedTrades || traded.undo.removedTrades || traded.undo.taxPools || (trades!.periods?.length && !trades!.add)));
+  if (!paid?.added.length && !paid?.undo.replacedDividends && !hasTrades && changes.every((change) => change.kind === 'matched')) return { portfolio: next, undo: taken };
   const point: RestorePoint = { at: now, summary, undo: { ...taken, holdings: trimUndo(undo) } };
   const fitted = fitRestorePoints({ ...next, restorePoints: [...listRestorePoints(portfolio.restorePoints, now), point] });
   if (!fitted.restorePoints!.includes(point) && !withoutUndo) throw new UndoTooLargeError();
+  if (hasTrades) keepYoungUndo(portfolio.restorePoints, fitted.restorePoints, now);
   if (savedSize(fitted) > MAX_SAVED_BYTES) throw new Error('This is more than one portfolio can hold. Nothing was changed.');
   return { portfolio: fitted, undo: taken };
 }
@@ -319,7 +327,7 @@ const sourcesOf = ({ previousSource, source, otherSources = [] }: HoldingsUndo) 
 
 /** Whether a newer update builds on this one, so that taking this one back alone would leave a mix of both. */
 export function hasNewerUpdate(points: RestorePoint[] = [], undo: HoldingsUndo) {
-  const idsOf = ({ holdings }: HoldingsUndo) => holdings.steps.map(({ before, after }) => (after ?? before)!.id);
+  const idsOf = (point: HoldingsUndo) => [...point.holdings.steps.map(({ before, after }) => (after ?? before)!.id), ...touchedBy(point)];
   const ids = new Set(idsOf(undo));
   const keys = new Set(sourcesOf(undo).map(({ source }) => keyOf(source)));
   const own = points.findIndex((point) => point.undo.updateId === undo.updateId);
@@ -343,6 +351,7 @@ export function undoHoldingsUpdate(portfolio: PortfolioDocument, undo: HoldingsU
       ...portfolio,
       ...Object.fromEntries(unchanged.map((name) => [name, undo.settings!.before[name]])),
       ...undoDividends(portfolio, undo),
+      ...undoTrades(portfolio, undo),
       ...(undo.addedDays ? { dailyTotals: (portfolio.dailyTotals ?? []).filter(({ day }) => !undo.addedDays!.includes(day)) } : {}),
       assets,
       sources,

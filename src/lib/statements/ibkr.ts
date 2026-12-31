@@ -1,6 +1,6 @@
 import { readCsv, readDate } from './table';
 import { readAccountKind, readCurrency, readExchange, readNumber, StatementError } from './types';
-import type { Statement, StatementAccount, StatementDividends, StatementHolding, StatementPayment } from './types';
+import type { Statement, StatementAccount, StatementDividends, StatementHolding, StatementPayment, StatementTrade, StatementTrades } from './types';
 
 const PLATFORM = { platform: 'Interactive Brokers', platformAliases: ['interactivebrokers', 'ibkr', 'interactivebroker'] };
 
@@ -43,6 +43,32 @@ function toPayment({ type, accountKey, day, currency, amount, description, symbo
   return [{ kind, accountKey, day, currency: known, amount: value, symbol: security, ...(id ? { isin: id } : {}), name: security }];
 }
 
+const isShare = (category = '') => !category || /^(STK|FUND|Stocks|Mutual Funds)$/i.test(category);
+
+/** Options, futures and money changed into another currency have their own rules, so they never count as a purchase or sale. */
+function toTrade({ side, accountKey, day, settled, category, currency, feeCurrency, units, amount, fees, symbol, isin, name }: {
+  side: string; accountKey: string; day: string | null; settled?: string | null; category?: string; currency?: string; feeCurrency?: string; units?: string; amount?: string; fees: Array<string | undefined>; symbol?: string; isin?: string; name?: string;
+}, warnings: string[]): StatementTrade[] {
+  if (!isShare(category)) {
+    if (!/^(CASH|Forex)$/i.test(category ?? '')) warnings.push(`A trade of ${name || symbol || 'something'}${day ? ` on ${day}` : ''} is not a share or fund. It is not part of the average cost.`);
+    return [];
+  }
+  const what = `${symbol || name || 'One holding'}${day ? ` on ${day}` : ''}`;
+  const [size, value, known] = [readNumber(units), readNumber(amount), readCurrency(currency)];
+  const paid = fees.map((fee) => (fee?.trim() ? readNumber(fee) : 0));
+  const kind = /^buy$/i.test(side) ? 'buy' as const : /^sell$/i.test(side) ? 'sell' as const : null;
+  if (!kind || !day || !size || value === null || !known || paid.includes(null)) {
+    warnings.push(`A trade of ${what} ${currency && !known ? `is in ${currency}, which Nexus does not count` : /\(ca/i.test(side) ? 'is a cancellation, which Nexus cannot place' : 'could not be read'}. It was left out.`);
+    return [];
+  }
+  const fee = -paid.reduce((sum: number, part) => sum + part!, 0);
+  if (fee !== 0 && feeCurrency && feeCurrency.toUpperCase() !== known) {
+    warnings.push(`The trade of ${what} has its fee in ${feeCurrency}, not in ${known}. It was left out; add it by hand.`);
+    return [];
+  }
+  return [{ kind, accountKey, day, ...(settled ? { settled } : {}), currency: known, units: Math.abs(size), amount: Math.abs(value), ...(fee ? { fee: Math.round(fee * 1e6) / 1e6 } : {}), ...(symbol ? { symbol } : {}), ...(isIsin(isin) ? { isin } : {}), name: name || symbol || '' }];
+}
+
 const tagsNamed = (xml: string, name: string) => (xml.match(new RegExp(`<${name}\\s[^>]*>`, 'g')) ?? []).map(readAttributes);
 
 /** A Flex report: flat tags with every value in an attribute, so it needs no XML library here or on the server. */
@@ -53,6 +79,8 @@ export function readIbkrFlex(xml: string): Statement {
   let asOf: number | null = null;
   const dividends: StatementDividends = { payments: [], periods: [] };
   let hasDividends = true;
+  const trades: StatementTrades = { trades: [], periods: [] };
+  let hasTrades = true;
 
   const accounts = statements.map((part): StatementAccount => {
     const statement = tagsNamed(part, 'FlexStatement')[0];
@@ -101,9 +129,39 @@ export function readIbkrFlex(xml: string): Statement {
       }, warnings)));
       if (from && to) dividends.periods.push({ accountKey: id, from, to });
     }
+    if (!/<Trades[\s/>]/.test(part)) hasTrades = false;
+    else {
+      const all = tagsNamed(part, 'Trade');
+      const level = (name: string) => all.filter(({ levelOfDetail }) => levelOfDetail?.toUpperCase() === name);
+      // The same trade appears once at every level that is switched on.
+      const lines = [level('EXECUTION'), all.filter(({ levelOfDetail }) => !levelOfDetail)].find((list) => list.length > 0) ?? tagsNamed(part, 'Order');
+      if (lines.length === 0 && all.length > 0) warnings.push('The trades in this report could not be read. Tick “Execution” for the section Trades.');
+      trades.trades.push(...lines.flatMap((line) => toTrade({
+        side: line.buySell ?? '', accountKey: line.accountId || id, day: isoDay(line.tradeDate) ?? isoDay(line.dateTime), settled: isoDay(line.settleDateTarget), category: line.assetCategory, currency: line.currency, feeCurrency: line.ibCommissionCurrency,
+        units: line.quantity, amount: line.proceeds, fees: [line.ibCommission, line.taxes], symbol: line.symbol, isin: line.isin, name: line.description,
+      }, warnings)));
+      for (const [tag, kind] of [['CorporateAction', 'event'], ['Transfer', 'move']] as const) {
+        const items = tagsNamed(part, tag);
+        const details = items.filter(({ levelOfDetail }) => levelOfDetail?.toUpperCase() !== 'SUMMARY');
+        for (const line of details.length > 0 ? details : items) {
+          const [on, units, currency] = [isoDay(line.reportDate) ?? isoDay(line.date) ?? isoDay(line.dateTime), readNumber(line.quantity), readCurrency(line.currency)];
+          const name = line.description || line.symbol;
+          if (!isShare(line.assetCategory) || (kind === 'move' && !line.symbol)) continue;
+          if (!on || !name || !currency) {
+            warnings.push(`${kind === 'move' ? 'A transfer' : 'A corporate action'}${name ? ` of ${name}` : ''} could not be read. Check the units of that holding.`);
+            continue;
+          }
+          const isOut = /^out$/i.test(line.direction ?? '') || (units ?? 0) < 0;
+          trades.trades.push({ kind, accountKey: line.accountId || id, day: on, currency, units: Math.abs(units ?? 0) * (isOut ? -1 : 1), ...(line.symbol ? { symbol: line.symbol } : {}), ...(isIsin(line.isin) ? { isin: line.isin } : {}), name: line.symbol || name, note: (kind === 'move' ? `Transfer ${isOut ? 'out' : 'in'}` : line.description || line.type || 'Corporate action').slice(0, 120) });
+        }
+      }
+      const left = [['CorporateActions', 'Corporate Actions'], ['Transfers', 'Transfers']].filter(([tag]) => !new RegExp(`<${tag}[\\s/>]`).test(part)).map(([, name]) => `“${name}”`);
+      if (left.length > 0) warnings.push(`This report has no section ${left.join(' or ')}, so Nexus cannot see splits or moved units in it.`);
+      if (from && to) trades.periods.push({ accountKey: id, accountKind: account.kind, from, to });
+    }
     return account;
   });
-  return { ...PLATFORM, asOf, accounts, warnings, ...(hasDividends || dividends.payments.length > 0 ? { dividends } : {}) };
+  return { ...PLATFORM, asOf, accounts, warnings: [...new Set(warnings)], ...(hasDividends || dividends.payments.length > 0 ? { dividends } : {}), ...(hasTrades || trades.trades.length > 0 ? { trades } : {}) };
 }
 
 export function isIbkrActivity(lines: string[][]) {
@@ -166,19 +224,31 @@ export function readIbkrActivity(text: string): Statement {
   }, warnings)));
   const [from, to] = [ends[0], asOf].map((at) => (at == null ? null : new Date(at).toISOString().slice(0, 10)));
   const dividends = paid.length > 0 ? { payments: paid, periods: from && to ? [{ accountKey: id, from, to }] : [] } : undefined;
-  return { ...PLATFORM, asOf, accounts: [account], warnings, ...(dividends ? { dividends } : {}) };
+  // One line for each order, and again for its parts when they are switched on.
+  const orders = section('Trades').filter((row) => row.Symbol && row.Quantity);
+  const parts = orders.filter((row) => row.DataDiscriminator === 'Order');
+  const list = (parts.length > 0 ? parts : orders.filter((row) => !row.DataDiscriminator || row.DataDiscriminator === 'Trade')).flatMap((row) => {
+    const instrument = instruments.get(`${row['Asset Category']}|${row.Symbol}`);
+    return toTrade({
+      side: (readNumber(row.Quantity) ?? 0) < 0 ? 'SELL' : 'BUY', accountKey: id, day: isoDay(row['Date/Time']), category: row['Asset Category'], currency: row.Currency, units: row.Quantity, amount: row.Proceeds, fees: [row['Comm/Fee'] ?? row['Comm in CAD']],
+      symbol: row.Symbol, isin: instrument?.['Security ID'], name: instrument?.Description || row.Symbol,
+    }, warnings);
+  });
+  const other = [...section('Corporate Actions'), ...section('Transfers')].filter((row) => !/^total/i.test(row['Asset Category'] ?? '') && isShare(row['Asset Category']) && (row.Symbol || row.Description)).length;
+  if (other > 0 && list.length > 0) warnings.push(`This statement lists ${other} ${other === 1 ? 'corporate action or transfer' : 'corporate actions or transfers'}, which Nexus reads only from the report (Flex Query). Enter ${other === 1 ? 'it' : 'them'} by hand if the units changed.`);
+  const trades: StatementTrades | undefined = list.length > 0 ? { trades: list, periods: from && to ? [{ accountKey: id, accountKind: account.kind, from, to }] : [] } : undefined;
+  return { ...PLATFORM, asOf, accounts: [account], warnings: [...new Set(warnings)], ...(dividends ? { dividends } : {}), ...(trades ? { trades } : {}) };
 }
 
 function toHolding({ name, symbol, exchange, category, isin, quantity, currency, price, multiplier, cost }: {
   name: string; symbol?: string; exchange?: string; category?: string; isin?: string; quantity: number; currency: StatementHolding['currency'];
   price: number | null; multiplier: number | null; cost: number | null;
 }): StatementHolding {
-  const isShare = !category || /^(STK|FUND|Stocks|Mutual Funds)$/i.test(category);
   return {
     kind: 'security',
     name,
     ...(symbol ? { symbol } : {}),
-    ...(isShare ? { exchange: readExchange(exchange) } : {}),
+    ...(isShare(category) ? { exchange: readExchange(exchange) } : {}),
     ...(isin && /^[A-Z]{2}[A-Z0-9]{9}\d$/.test(isin) ? { isin } : {}),
     quantity,
     currency,

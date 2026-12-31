@@ -67,11 +67,11 @@ function PersonChoice({ people, value, onChange }: { key?: React.Key; people: st
 }
 
 /** Whose holdings, and in which currency. The same on Home and Holdings. */
-export function PersonAndCurrency({ people, person, onPerson, currency, onCurrency }: { people: string[]; person: string; onPerson: (person: string) => void; currency: DisplayCurrency; onCurrency: (currency: DisplayCurrency) => void }) {
+export function PersonAndCurrency({ people, person, onPerson, currency, onCurrency }: { people: string[]; person: string; onPerson: (person: string) => void; currency: DisplayCurrency; /** Left out where only one currency makes sense. */ onCurrency?: (currency: DisplayCurrency) => void }) {
   return (
     <div className="flex items-center justify-between gap-2.5">
       {people.length > 1 && <PersonChoice key={people.join()} people={people} value={person} onChange={onPerson} />}
-      <select aria-label="Currency" className={SELECT} value={currency} onChange={(event) => onCurrency(event.target.value as DisplayCurrency)}>{['CAD', 'USD', 'INR'].map((name) => <option key={name}>{name}</option>)}</select>
+      {onCurrency && <select aria-label="Currency" className={SELECT} value={currency} onChange={(event) => onCurrency(event.target.value as DisplayCurrency)}>{['CAD', 'USD', 'INR'].map((name) => <option key={name}>{name}</option>)}</select>}
     </div>
   );
 }

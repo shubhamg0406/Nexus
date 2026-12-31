@@ -3,6 +3,7 @@ import type { Asset } from '../../store/db';
 import { useConnectedAccounts } from '../../store/ConnectedAccountsContext';
 import { usePortfolio } from '../../store/PortfolioContext';
 import type { ConnectedHolding } from '../../lib/connectedAccountsApi';
+import { canHaveCost } from '../../lib/averageCost';
 import { hasUnknownCost, toRows } from '../../lib/figures';
 import type { Row, Valued } from '../../lib/figures';
 import { describeAge } from '../../lib/freshness';
@@ -12,6 +13,7 @@ import { getAssetXirr } from '../../lib/portfolioMetrics';
 import type { DisplayCurrency } from '../../lib/portfolioMetrics';
 import { formatPriceDate } from '../../lib/priceStatus';
 import { Field, FIELD, MainButton, messageOf, PlainButton } from '../sources/parts';
+import { TaxLine } from '../tax/TaxLine';
 import { TickerRepairModal } from '../TickerRepairModal';
 import { Amount, Change, LINK, toneOf } from '../view/controls';
 import { HoldingLogo } from '../view/HoldingLogo';
@@ -39,6 +41,7 @@ interface PanelProps {
   onEdit: (asset: Asset) => void;
   onOpenUpdate: () => void;
   onRepair: (asset: Asset) => void;
+  onOpenAverageCost?: () => void;
 }
 
 interface DetailsProps {
@@ -52,10 +55,11 @@ interface DetailsProps {
   currency: DisplayCurrency;
   onEdit: (asset: Asset) => void;
   onOpenUpdate: () => void;
+  onOpenAverageCost?: () => void;
 }
 
 /** The details that open from a row, on Home and on Holdings. */
-export function HoldingDetails({ openKey, onKey, household, holdings, total, currency, onEdit, onOpenUpdate }: DetailsProps) {
+export function HoldingDetails({ openKey, onKey, household, holdings, total, currency, onEdit, onOpenUpdate, onOpenAverageCost }: DetailsProps) {
   const { assets } = usePortfolio();
   const [repairId, setRepairId] = useState<string | null>(null);
   // Looked up again each time, so it follows a price check or an edit.
@@ -69,7 +73,7 @@ export function HoldingDetails({ openKey, onKey, household, holdings, total, cur
       {row && (
         <HoldingPanel
           key={openKey} row={row} total={total} currency={currency} rates={household.rates} isSample={household.isSample} onClose={() => onKey(null)}
-          onOpen={(item) => onKey(item.main.asset.id)} onEdit={(asset) => { onKey(null); onEdit(asset); }} onOpenUpdate={onOpenUpdate} onRepair={(asset) => { onKey(null); setRepairId(asset.id); }}
+          onOpen={(item) => onKey(item.main.asset.id)} onEdit={(asset) => { onKey(null); onEdit(asset); }} onOpenUpdate={onOpenUpdate} onRepair={(asset) => { onKey(null); setRepairId(asset.id); }} onOpenAverageCost={onOpenAverageCost}
         />
       )}
       <TickerRepairModal asset={assets.find(({ id }) => id === repairId)} open={repairId !== null} onOpenChange={(open) => { if (!open) setRepairId(null); }} />
@@ -78,7 +82,7 @@ export function HoldingDetails({ openKey, onKey, household, holdings, total, cur
 }
 
 /** Everything about one holding, and what can be done with it. */
-function HoldingPanel({ row, total, currency, rates, isSample, onClose, onOpen, onEdit, onOpenUpdate, onRepair }: PanelProps) {
+function HoldingPanel({ row, total, currency, rates, isSample, onClose, onOpen, onEdit, onOpenUpdate, onRepair, onOpenAverageCost }: PanelProps) {
   const { removeAsset, duplicateAsset, refreshAsset } = usePortfolio();
   const { upstoxHoldings } = useConnectedAccounts();
   const [isDeleting, setIsDeleting] = useState(false);
@@ -160,6 +164,7 @@ function HoldingPanel({ row, total, currency, rates, isSample, onClose, onOpen, 
       <dl className="mt-4 divide-y divide-line border-y border-line">
         {facts.map(([name, value], index) => <div key={index} className="flex justify-between gap-6 py-2.5"><dt className="shrink-0 text-mute">{name}</dt><dd className="min-w-0 break-words text-right">{value}</dd></div>)}
       </dl>
+      {isOne && !isSample && onOpenAverageCost && canHaveCost(asset) && <TaxLine asset={asset} onOpen={onOpenAverageCost} />}
       {isOne && asset.comments?.trim() && <section className="mt-4"><h3 className="font-semibold">Notes</h3><p className="mt-1 whitespace-pre-wrap break-words">{asset.comments}</p></section>}
 
       {!isOne && (

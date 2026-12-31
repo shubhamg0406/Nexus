@@ -78,6 +78,10 @@ Three places: Interactive Brokers (the connection with the section **Cash Transa
 
 `npm run samples:dividends -- <folder>` writes invented files to try it with.
 
+## Purchases and sales
+
+The same Interactive Brokers and Wealthsimple files give purchases and sales, for the average cost for tax. See [average-cost.md](average-cost.md).
+
 ## Where it is saved
 
 The portfolio document gains three lists: `sources` (last update per platform and person), `holdingsUpdates` (a short log of the last 300 updates) and `restorePoints` (what each update replaced, for up to 30 days). Holdings can have an `accountType`, and after an Indian statement `costIsEstimate` and `unitsAsOf`. Undo data of a statement for several people has `otherSources`. Dividends add `dividends` (up to 200 KB) and `dividendPeriods` (which days the files covered), and to undo data `addedDividends`, `replacedDividends` and `dividendPeriods`. All are optional and missing when they do not apply. Firestore rules need no change.

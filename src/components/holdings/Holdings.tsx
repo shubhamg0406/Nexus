@@ -1,6 +1,7 @@
 import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, SlidersHorizontal, X } from 'lucide-react';
 import type { Asset } from '../../store/db';
+import { canHaveCost } from '../../lib/averageCost';
 import { addUp, isUnnamed, labelOf, sortRows, toRows, yearlyReturn } from '../../lib/figures';
 import type { Row, Sort, SortKey, Totals, Valued } from '../../lib/figures';
 import { describePrices } from '../../lib/freshness';
@@ -30,6 +31,7 @@ export interface HoldingsProps extends PageChoices {
   start?: HoldingsStart;
   onEditAsset: (asset: Asset) => void;
   onOpenUpdate: () => void;
+  onOpenAverageCost?: () => void;
 }
 
 const GROUPS: Array<{ value: GroupBy; label: string }> = [{ value: 'platform', label: 'Place' }, { value: 'account', label: 'Account' }, { value: 'class', label: 'Type' }, { value: 'none', label: 'One list' }];
@@ -156,7 +158,8 @@ export function Holdings(props: HoldingsProps) {
           })}
         </Sheet>
       )}
-      <HoldingDetails openKey={openKey} onKey={setOpenKey} household={household} holdings={shown} total={totals.assets} currency={currency} onEdit={props.onEditAsset} onOpenUpdate={onOpenUpdate} />
+      {props.onOpenAverageCost && !isSample && all.some(({ asset }) => canHaveCost(asset)) && <button type="button" className={cn(LINK, 'mt-4 flex items-center gap-1')} onClick={props.onOpenAverageCost}>Average cost for tax<ChevronRight aria-hidden className="h-4 w-4" /></button>}
+      <HoldingDetails openKey={openKey} onKey={setOpenKey} household={household} holdings={shown} total={totals.assets} currency={currency} onEdit={props.onEditAsset} onOpenUpdate={onOpenUpdate} onOpenAverageCost={props.onOpenAverageCost} />
     </div>
   );
 }

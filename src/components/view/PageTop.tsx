@@ -15,7 +15,7 @@ export interface PageChoices {
   onCurrency: (currency: DisplayCurrency) => void;
 }
 
-export function PageTop({ title, household, choices }: { title: string; household: Household; choices: PageChoices }) {
+export function PageTop({ title, household, choices, isCanadian }: { title: string; household: Household; choices: PageChoices; /** Always in Canadian dollars. */ isCanadian?: boolean }) {
   const { portfolios, activePortfolioId, setActivePortfolioId } = usePortfolio();
   const { disableSampleMode } = useSampleMode();
   const isHidden = useHiddenAmounts();
@@ -34,14 +34,14 @@ export function PageTop({ title, household, choices }: { title: string; househol
           {portfolios.map(({ id, name, ownerEmail }) => <option key={id} value={id}>{name}{ownerEmail && portfolios.filter((other) => other.name === name).length > 1 ? `, ${ownerEmail}` : ''}</option>)}
         </select>
       )}
-      <div className="mb-4 mt-1"><PersonAndCurrency people={household.names} person={household.person} onPerson={choices.onPerson} currency={choices.currency} onCurrency={choices.onCurrency} /></div>
+      <div className="mb-4 mt-1"><PersonAndCurrency people={household.names} person={household.person} onPerson={choices.onPerson} currency={choices.currency} onCurrency={isCanadian ? undefined : choices.onCurrency} /></div>
       {household.isSample && (
         <p role="status" className="mb-4 flex flex-wrap items-center gap-x-4 rounded-control border border-line bg-card px-4 py-1">
           <span>This is a sample with made-up holdings.</span>
           <button type="button" className={LINK} onClick={disableSampleMode}>Close the sample</button>
         </p>
       )}
-      {household.noRate.length > 0 && <p role="status" className="mb-3 text-warn">No exchange rate for {household.noRate.join(' or ')} right now, so totals that need it are not known.</p>}
+      {!isCanadian && household.noRate.length > 0 && <p role="status" className="mb-3 text-warn">No exchange rate for {household.noRate.join(' or ')} right now, so totals that need it are not known.</p>}
     </>
   );
 }

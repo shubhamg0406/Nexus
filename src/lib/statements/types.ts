@@ -61,6 +61,35 @@ export interface StatementDividends {
   isStartUnknown?: boolean;
 }
 
+/** One purchase or sale, or units that changed in a way the file only names. */
+export interface StatementTrade {
+  kind: 'buy' | 'sell' | 'drip' | 'move' | 'event';
+  /** Never saved, like the account's own key. */
+  accountKey: string;
+  accountKind?: AccountKind | null;
+  /** The trade date. */
+  day: string;
+  /** Missing when the file has none. */
+  settled?: string;
+  currency: StatementCurrency;
+  /** Above zero, except for a move out. */
+  units: number;
+  /** Before fees. Missing for what is not a purchase or sale. */
+  amount?: number;
+  fee?: number;
+  symbol?: string;
+  isin?: string;
+  name: string;
+  /** What the file calls it. */
+  note?: string;
+}
+
+export interface StatementTrades {
+  trades: StatementTrade[];
+  /** The days the file lists in full. */
+  periods: Array<{ accountKey: string; accountKind?: AccountKind | null; from: string; to: string }>;
+}
+
 export interface Statement {
   platform: string;
   /** Lower-case names the platform goes by in Nexus. */
@@ -70,7 +99,9 @@ export interface Statement {
   accounts: StatementAccount[];
   /** Missing when the file has no place for dividends. Empty when it has one and lists none. */
   dividends?: StatementDividends;
-  /** A list of payments only. It says nothing about what is held. */
+  /** Missing when the file has no place for purchases and sales. */
+  trades?: StatementTrades;
+  /** A list of activity only. It says nothing about what is held. */
   hasNoHoldings?: boolean;
   /** Plain sentences about anything that was not read. */
   warnings: string[];

@@ -6,9 +6,10 @@ import { convertAmount, getCurrentTotal } from './portfolioMetrics';
 import { buildHouseholdFinanceBaseline } from './householdFinance';
 import type { HouseholdFinanceState } from './householdFinance';
 import type { SourceRecord } from './sources';
+import type { TaxPool, Trade, TradePeriod } from './trades';
 
 /** Invented households for trying the screens: `npm run dev:mock`, then `?scene=home`, `new` (no saved days), `empty`, `old`, `long` (long names), `loss`, `big` (eight digits), or a number of holdings. */
-export interface Scene { assets: Asset[]; sources: SourceRecord[]; assetClasses?: AssetClassDef[]; dailyTotals?: DailyTotal[]; householdFinance?: HouseholdFinanceState; dividends?: Dividend[]; dividendPeriods?: DividendPeriod[] }
+export interface Scene { assets: Asset[]; sources: SourceRecord[]; assetClasses?: AssetClassDef[]; dailyTotals?: DailyTotal[]; householdFinance?: HouseholdFinanceState; dividends?: Dividend[]; dividendPeriods?: DividendPeriod[]; trades?: Trade[]; tradePeriods?: TradePeriod[]; taxPools?: TaxPool[] }
 
 const DAY = 86_400_000;
 const now = Date.now();
@@ -39,10 +40,10 @@ function home(): Scene {
     assets: [
       holding('US Total Market ETF', 'Alex', 'ETF', 'Interactive Brokers', 'USD', 310, 341.2, 241, { ticker: 'VTI', previousClose: 339.06, ...rrsp }),
       holding('US Total Market ETF', 'Sam', 'ETF', 'Interactive Brokers', 'USD', 118, 341.2, 262.4, { ticker: 'VTI', previousClose: 339.06, ...tfsa }),
-      holding('US Total Market ETF', 'Alex', 'ETF', 'Webull', 'USD', 64, 341.2, 288.1, { ticker: 'VTI', previousClose: 339.06 }),
+      holding('US Total Market ETF', 'Alex', 'ETF', 'Webull', 'USD', 64, 341.2, 288.1, { ticker: 'VTI', previousClose: 339.06, accountType: 'Non-registered' }),
       holding('Canadian Market ETF', 'Sam', 'ETF', 'Wealthsimple', 'CAD', 1450, 56.96, 38.4, { ticker: 'TSE:XIC', previousClose: 57.21, ...rrsp }),
       holding('Global Equity ETF', 'Alex', 'ETF', 'Wealthsimple', 'CAD', 1820, 41.18, 29.7, { ticker: 'TSE:XEQT', previousClose: 40.96, ...tfsa }),
-      holding('Example Software Inc', 'Alex', 'Stocks', 'Webull', 'USD', 210, 188.4, 96.2, { ticker: 'EXSW', previousClose: 193.1, comments: 'Bought in three parts.', purchaseDate: '2023-03-14' }),
+      holding('Example Software Inc', 'Alex', 'Stocks', 'Webull', 'USD', 210, 188.4, 96.2, { ticker: 'EXSW', previousClose: 193.1, comments: 'Bought in three parts.', purchaseDate: '2023-03-14', accountType: 'Non-registered' }),
       holding('Example Private Bank', 'Sam', 'Stocks', 'Zerodha', 'INR', 1400, 1764, 1210, { ticker: 'NSE:EXBANK', previousClose: 1741.5 }),
       holding('Nifty 50 ETF', 'Alex', 'ETF', 'Zerodha', 'INR', 9200, 287.34, 198, { ticker: 'NSE:NIFTYEX', previousClose: 286.11 }),
       holding('Flexi Cap Fund, Direct Growth', 'Alex', 'Mutual funds', 'Groww', 'INR', 21500, 96.04, 58.2, { ticker: 'AMFI:100001', priceProvider: 'amfi', previousClose: 95.72 }),
@@ -153,6 +154,25 @@ function withDividends(scene: Scene): Scene {
   return { ...scene, dividends, dividendPeriods: places.map(([place, owner]) => ({ platformId: place.split(':')[0], account: place.split(':')[1], owner, from: `${year - 1}-01-01`, to: today })) };
 }
 
+/** Invented purchases and sales of the two non-registered holdings of Alex: one is complete, one still has open points. */
+function withTrades(scene: Scene): Scene {
+  const today = dayOf(now, 'CAD');
+  const year = Number(today.slice(0, 4));
+  const trade = (key: string, kind: Trade['kind'], day: string, units: number, price: number, rate: number, extra: Partial<Trade> = {}): Trade => ({
+    id: `hand:${key}`, security: 'EXSW USD', name: 'Example Software Inc', owner: 'Alex', account: 'NON_REGISTERED', kind, day, units, currency: 'USD', amount: Math.round(units * price * 100) / 100, fee: 1, rate, ...extra,
+  });
+  const etf = { security: 'VTI USD', name: 'US Total Market ETF' };
+  return {
+    ...scene,
+    trades: [
+      trade('s1', 'buy', '2023-03-16', 120, 84.1, 1.3746), trade('s2', 'buy', '2023-11-08', 100, 101.35, 1.3781), trade('s3', 'sell', `${year - 1}-05-14`, 40, 166.2, 1.3967), trade('s4', 'buy', `${year - 1}-09-10`, 60, 118.4, 1.3859),
+      trade('s5', 'sell', `${year}-02-11`, 50, 91.2, 1.3702), trade('s6', 'buy', `${year}-02-24`, 20, 94.6, 1.3688),
+      trade('v1', 'buy', '2024-02-08', 50, 246.3, 1.3466, etf), trade('v2', 'buy', `${year - 1}-04-09`, 34, 256.1, 1.4201, etf), trade('v3', 'sell', `${year}-06-10`, 20, 301.4, 1.3655, etf),
+      trade('v4', 'buy', `${year - 1}-04-22`, 15, 254, 1.38, { ...etf, account: 'TFSA' }),
+    ].filter(({ day }) => day <= today).sort((left, right) => left.day.localeCompare(right.day)),
+  };
+}
+
 export function getScene(): Scene | null {
   const name = new URL(window.location.href).searchParams.get('scene');
   if (!name) return null;
@@ -162,5 +182,5 @@ export function getScene(): Scene | null {
   if (name === 'long') return withLongNames();
   if (name === 'loss') return withHistory(timesPrice(home(), 0.55, 1.02), -0.2);
   if (name === 'big') return withDividends(withHistory(timesPrice(home(), 10)));
-  return withDividends(withHistory(Number(name) > 0 ? many(Number(name)) : home()));
+  return withTrades(withDividends(withHistory(Number(name) > 0 ? many(Number(name)) : home())));
 }

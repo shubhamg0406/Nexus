@@ -74,7 +74,7 @@ export function mergePeriods(periods: DividendPeriod[]): DividendPeriod[] {
   const merged: DividendPeriod[] = [];
   for (const period of [...periods].sort((left, right) => accountOf(left).localeCompare(accountOf(right)) || left.from.localeCompare(right.from))) {
     const last = merged[merged.length - 1];
-    if (last && accountOf(last) === accountOf(period) && period.from <= addDays(last.to, 1)) merged[merged.length - 1] = { ...last, to: period.to > last.to ? period.to : last.to };
+    if (last && accountOf(last) === accountOf(period) && period.from <= addDays(last.to, 1)) merged[merged.length - 1] = { ...period, ...last, to: period.to > last.to ? period.to : last.to };
     else merged.push(period);
   }
   return merged;

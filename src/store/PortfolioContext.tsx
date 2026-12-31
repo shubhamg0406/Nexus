@@ -26,6 +26,8 @@ import { useDailyTotal } from './useDailyTotal';
 import type { DailyTotal } from '../lib/dailyTotals';
 import { dividendRoom } from '../lib/dividends';
 import type { Dividend, DividendPeriod } from '../lib/dividends';
+import { tradeRoom } from '../lib/trades';
+import type { TaxPool, Trade, TradePeriod } from '../lib/trades';
 import {
   buildPortfolioName,
   createDefaultPortfolio,
@@ -141,10 +143,15 @@ export interface PortfolioContextType {
   dailyTotals: DailyTotal[];
   dividends: Dividend[];
   dividendPeriods: DividendPeriod[];
+  /** For the average cost for tax. */
+  trades: Trade[];
+  tradePeriods: TradePeriod[];
+  taxPools: TaxPool[];
   /** What earlier updates did. */
   holdingsUpdates: HoldingsUpdateRecord[];
   /** Bytes left for more dividends. */
   dividendRoom: number;
+  tradeRoom: number;
   /** The holdings on screen are the private copy on this device. */
   isTestPortfolio: boolean;
   /** Copies the portfolio on this device, applies the update to the copy, and opens it. */
@@ -166,7 +173,7 @@ export interface PortfolioContextType {
   addAssetClass: (cls: Omit<AssetClassDef, 'id'>) => Promise<void>;
   updateAssetClass: (cls: AssetClassDef) => Promise<void>;
   removeAssetClass: (id: string) => Promise<void>;
-  /** `withHistory`: the saved daily totals and the dividends too. */
+  /** `withHistory`: the saved daily totals, the dividends and the trades too. */
   clearAllAssets: (withHistory?: boolean) => Promise<void>;
   clearAllAssetClasses: () => Promise<void>;
   inviteMember: (email: string, role?: PortfolioMember['role']) => Promise<void>;
@@ -221,6 +228,8 @@ const NO_RESTORE_POINTS: RestorePoint[] = [];
 const NO_DAYS: DailyTotal[] = [];
 const NO_DIVIDENDS: Dividend[] = [];
 const NO_PERIODS: DividendPeriod[] = [];
+const NO_TRADES: Trade[] = [];
+const NO_POOLS: TaxPool[] = [];
 const NO_UPDATES: HoldingsUpdateRecord[] = [];
 const NO_MEMBERS: never[] = [];
 
@@ -236,6 +245,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const isTestPortfolio = isTesting && testPortfolio !== null;
   const portfolio = isTestPortfolio ? testPortfolio : savedPortfolio;
   const roomForDividends = useMemo(() => dividendRoom(portfolio), [portfolio]);
+  const roomForTrades = useMemo(() => tradeRoom(portfolio), [portfolio]);
   const testPortfolioRef = React.useRef<PortfolioDocument | null>(null);
   const saveTestPortfolio = React.useCallback(async (next: PortfolioDocument | null) => {
     if (!user?.uid) return;
@@ -904,7 +914,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const clearAllAssets = async (withHistory = false) => {
     await mutatePortfolio((current) => ({
       ...current,
-      ...(withHistory ? { dailyTotals: [], dividends: [], dividendPeriods: [] } : {}),
+      ...(withHistory ? { dailyTotals: [], dividends: [], dividendPeriods: [], trades: [], tradePeriods: [], taxPools: [] } : {}),
       assets: [],
     }));
   };
@@ -1061,6 +1071,10 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       dividends: portfolio.dividends ?? NO_DIVIDENDS,
       dividendPeriods: portfolio.dividendPeriods ?? NO_PERIODS,
       dividendRoom: roomForDividends,
+      trades: portfolio.trades ?? NO_TRADES,
+      tradePeriods: portfolio.tradePeriods ?? NO_PERIODS,
+      taxPools: portfolio.taxPools ?? NO_POOLS,
+      tradeRoom: roomForTrades,
       holdingsUpdates: portfolio.holdingsUpdates ?? NO_UPDATES,
       isTestPortfolio,
       tryInTestPortfolio,
