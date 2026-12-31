@@ -2,6 +2,7 @@
 import { act, renderHook } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { MAX_SAVED_BYTES, savedSize } from '../lib/sources';
 import type { Asset } from './db';
 
 const cloud = vi.hoisted(() => ({
@@ -95,4 +96,31 @@ it('saves nothing for the test portfolio', async () => {
   expect(hook.result.current).toMatchObject({ isTestPortfolio: true, dailyTotals: [] });
   await wait(10_000);
   expect(days()).toEqual([]);
+});
+
+it('saves the change with the day, also over a day that an older version of Nexus saved without it', async () => {
+  vi.setSystemTime(new Date('2027-01-11T17:00:00Z'));
+  open();
+  await wait(5000);
+  const [first] = cloud.written;
+  expect(first).toMatchObject({ dailyTotals: [{ net: 15 }], changeBase: { day: '2027-01-11', undone: [], update: '', groups: [{ owner: 'Asha', worth: 15 }] } });
+  expect(first).not.toHaveProperty('changeMonths');
+  hook.unmount();
+
+  // The older version knows only the days. It saved one after the holdings had grown.
+  cloud.server = { ...cloud.server, assets: [{ ...row(3), currentPrice: 6 }], dailyTotals: [...first.dailyTotals, { ...first.dailyTotals[0], day: '2027-01-12', net: 18 }] };
+  vi.setSystemTime(new Date('2027-01-13T17:00:00Z'));
+  open();
+  await wait(5000);
+  expect(cloud.written).toHaveLength(2);
+  expect(cloud.written[1].changeMonths).toEqual([{ month: '2027-01', since: '2027-01-11', until: '2027-01-13', owners: [{ owner: 'Asha', money: [0, 0, 0], growth: [0, 0, 0], exchange: [0, 0, 0], unknown: { edited: [3, 2.15, 192.85] } }] }]);
+});
+
+it('keeps the day when there is no room for the change', async () => {
+  // Room for one day and little more.
+  cloud.server = { ...saved(3), name: 'n'.repeat(MAX_SAVED_BYTES - savedSize({ ...saved(3), name: '' }) - 250) };
+  open();
+  await wait(5000);
+  expect(cloud.written).toHaveLength(1);
+  expect(Object.keys(cloud.written[0]).sort()).toEqual(['dailyTotals', 'updatedAt']);
 });

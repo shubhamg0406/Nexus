@@ -3,6 +3,7 @@ import type { Asset, AssetClassDef } from '../store/db';
 import type { PortfolioBaseCurrency, PortfolioCurrency } from '../store/portfolioHelpers';
 import { CHECKLIST_STORAGE_KEY } from './checklistTypes';
 import { readDays } from './dailyTotals';
+import type { ChangeBase, MonthParts } from './changeParts';
 import type { DailyTotal } from './dailyTotals';
 import type { Dividend, DividendPeriod } from './dividends';
 import type { TaxPool, Trade, TradePeriod } from './trades';
@@ -31,6 +32,8 @@ export interface ExportedPortfolio {
   secondaryCurrency?: PortfolioCurrency;
   householdFinance?: HouseholdFinanceState;
   dailyTotals?: DailyTotal[];
+  changeMonths?: MonthParts[];
+  changeBase?: ChangeBase | null;
   dividends?: Dividend[];
   dividendPeriods?: DividendPeriod[];
   trades?: Trade[];
@@ -237,6 +240,8 @@ export interface ExportDataParams {
   portfolioName?: string;
   householdFinance?: HouseholdFinanceState;
   dailyTotals?: DailyTotal[];
+  changeMonths?: MonthParts[];
+  changeBase?: ChangeBase | null;
   dividends?: Dividend[];
   dividendPeriods?: DividendPeriod[];
   trades?: Trade[];
@@ -286,6 +291,8 @@ export function buildExportPayload(params: ExportDataParams): NexusExportData {
         secondaryCurrency: params.secondaryCurrency,
         householdFinance: params.householdFinance,
         dailyTotals: params.dailyTotals?.length ? params.dailyTotals : undefined,
+        changeMonths: params.changeMonths?.length ? params.changeMonths : undefined,
+        changeBase: params.changeBase ?? undefined,
         dividends: params.dividends?.length ? params.dividends : undefined,
         dividendPeriods: params.dividendPeriods?.length ? params.dividendPeriods : undefined,
         trades: params.trades?.length ? params.trades : undefined,

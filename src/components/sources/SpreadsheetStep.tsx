@@ -299,7 +299,7 @@ function SheetPreview({ fileName, tabs, people, isCsv, onBack, onCancel, onSaved
   fileName: string; tabs: SheetTab[]; people: Person[]; isCsv: boolean; onBack: () => void; onCancel: () => void; onSaved: (result: SheetResult) => void;
 }) {
   const {
-    assets, savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, dailyTotals, dividends = [], dividendPeriods = [], trades = [], tradePeriods = [], taxPools = [], rightNumbers = [], rates, sources, sharedIntegrationMembers,
+    assets, savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, dailyTotals, changeMonths, changeBase, dividends = [], dividendPeriods = [], trades = [], tradePeriods = [], taxPools = [], rightNumbers = [], rates, sources, sharedIntegrationMembers,
     applyHoldingsUpdate, tryInTestPortfolio, isTestPortfolio,
   } = usePortfolio();
   const [sheetAnswers, setSheetAnswers] = useState<SheetAnswers>({});
@@ -361,7 +361,7 @@ function SheetPreview({ fileName, tabs, people, isCsv, onBack, onCancel, onSaved
     }
   };
   const downloadBackup = () => {
-    downloadExportFile(buildExportPayload({ assets: savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, dailyTotals, dividends, dividendPeriods, trades, tradePeriods, taxPools, rightNumbers }));
+    downloadExportFile(buildExportPayload({ assets: savedAssets, assetClasses, baseCurrency, primaryCurrency, secondaryCurrency, householdFinance, dailyTotals, changeMonths, changeBase, dividends, dividendPeriods, trades, tradePeriods, taxPools, rightNumbers }));
     setBackup('done');
   };
 

@@ -50,7 +50,7 @@ export function useDailyTotal(options: {
           lastTry.current = { portfolioId: '', at: 0 };
           return;
         }
-        if (todaysRates) await saveDailyTotal(db, portfolioId, (saved) => totalOfToday([...now.withDevicePrices(saved), ...now.connectedAssets], currency, todaysRates));
+        if (todaysRates) await saveDailyTotal(db, portfolioId, currency, todaysRates, (saved) => [...now.withDevicePrices(saved), ...now.connectedAssets]);
       } catch {
         // Offline or refused. A later price check tries again.
       }

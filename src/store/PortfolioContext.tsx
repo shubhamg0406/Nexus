@@ -25,6 +25,7 @@ import { usePriceRefresh, type PriceSheetState } from './usePriceRefresh';
 import { useDailyTotal } from './useDailyTotal';
 import { markNumber } from '../lib/numberChecks';
 import type { RightNumber } from '../lib/numberChecks';
+import type { ChangeBase, MonthParts } from '../lib/changeParts';
 import type { DailyTotal } from '../lib/dailyTotals';
 import { dividendRoom } from '../lib/dividends';
 import type { Dividend, DividendPeriod } from '../lib/dividends';
@@ -151,6 +152,8 @@ export interface PortfolioContextType {
   taxPools: TaxPool[];
   /** Numbers somebody said are right, though they look wrong. */
   rightNumbers: RightNumber[];
+  changeMonths: MonthParts[];
+  changeBase: ChangeBase | null;
   sayNumberIsRight: (mark: RightNumber, isRight: boolean) => Promise<void>;
   /** What earlier updates did. */
   holdingsUpdates: HoldingsUpdateRecord[];
@@ -236,6 +239,7 @@ const NO_PERIODS: DividendPeriod[] = [];
 const NO_TRADES: Trade[] = [];
 const NO_POOLS: TaxPool[] = [];
 const NO_MARKS: RightNumber[] = [];
+const NO_MONTHS: MonthParts[] = [];
 const NO_UPDATES: HoldingsUpdateRecord[] = [];
 const NO_MEMBERS: never[] = [];
 
@@ -922,7 +926,7 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
   const clearAllAssets = async (withHistory = false) => {
     await mutatePortfolio((current) => ({
       ...current,
-      ...(withHistory ? { dailyTotals: [], dividends: [], dividendPeriods: [], trades: [], tradePeriods: [], taxPools: [], rightNumbers: [] } : {}),
+      ...(withHistory ? { dailyTotals: [], changeMonths: [], changeBase: null, dividends: [], dividendPeriods: [], trades: [], tradePeriods: [], taxPools: [], rightNumbers: [] } : {}),
       assets: [],
     }));
   };
@@ -1083,6 +1087,8 @@ export function PortfolioProvider({ children }: { children: React.ReactNode }) {
       tradePeriods: portfolio.tradePeriods ?? NO_PERIODS,
       taxPools: portfolio.taxPools ?? NO_POOLS,
       rightNumbers: portfolio.rightNumbers ?? NO_MARKS,
+      changeMonths: portfolio.changeMonths ?? NO_MONTHS,
+      changeBase: portfolio.changeBase ?? null,
       sayNumberIsRight,
       tradeRoom: roomForTrades,
       holdingsUpdates: portfolio.holdingsUpdates ?? NO_UPDATES,

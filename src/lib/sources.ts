@@ -1,3 +1,5 @@
+import { movesOf, readBase, undoInBase } from './changeParts';
+import type { Move } from './changeParts';
 import type { Asset } from '../store/db';
 import type { PortfolioDocument } from '../store/portfolioHelpers';
 import { applyDividends, describeDividends, hasDividendChange, reinvestedMoney, undoDividends } from './dividends';
@@ -39,6 +41,8 @@ export interface HoldingsUpdateRecord {
   summary: string;
   newMoney?: NewMoney;
   net?: Partial<Record<Asset['currency'], number>>;
+  /** Only until the next day is saved, which counts it. */
+  moved?: Move[];
 }
 
 /** What an update replaced, kept so it can be taken back later. */
@@ -246,6 +250,9 @@ export interface HoldingsUndo extends DividendUndo, TradeUndo {
   /** Only for a backup. */
   settings?: { before: RestoredSettings; after: RestoredSettings };
   addedDays?: string[];
+  /** The first days of the months the copy added, and when what it compares with was taken. */
+  addedMonths?: string[];
+  addedBase?: number;
 }
 
 /** What an update does, to holdings, to dividends and to trades. */
@@ -268,9 +275,13 @@ export function applyHoldingsUpdate(portfolio: PortfolioDocument, { changes, div
     }
   }
   const traded = trades && hasTradeChange(trades) ? applyTrades(paid?.portfolio ?? portfolio, trades, now) : null;
+  const earlier = portfolio.holdingsUpdates ?? [];
+  // A dividend from before Nexus knew this place is in the units it started with.
+  const since = Math.min(...earlier.filter((update) => update.platformId === SPREADSHEET_ID || update.platformId === source.platformId).map(({ at }) => at));
+  const moved = movesOf(undo.steps, (paid?.added ?? []).filter(({ day }) => Number.isFinite(since) && day > new Date(since).toISOString().slice(0, 10)));
   const record: HoldingsUpdateRecord = {
     id: crypto.randomUUID(), at: now, platformId: source.platformId, owner: source.owner, summary,
-    ...(newMoney ? { newMoney } : {}), ...(Object.keys(net).length > 0 ? { net } : {}),
+    ...(newMoney ? { newMoney } : {}), ...(Object.keys(net).length > 0 ? { net } : {}), ...(moved.length > 0 ? { moved } : {}),
   };
   const [first, ...others] = [source, ...otherSources].map((given) => {
     const { remindAt: _done, ...checked } = { ...given, updatedAt: now };
@@ -346,6 +357,8 @@ export function undoHoldingsUpdate(portfolio: PortfolioDocument, undo: HoldingsU
     const others = records.filter((record) => keyOf(record) !== keyOf(source));
     return previousSource ? [...others, previousSource] : others;
   }, portfolio.sources ?? []);
+  const base = readBase(portfolio.changeBase);
+  const addedDividends = (portfolio.dividends ?? []).filter(({ id }) => undo.addedDividends?.includes(id));
   return {
     portfolio: {
       ...portfolio,
@@ -353,6 +366,8 @@ export function undoHoldingsUpdate(portfolio: PortfolioDocument, undo: HoldingsU
       ...undoDividends(portfolio, undo),
       ...undoTrades(portfolio, undo),
       ...(undo.addedDays ? { dailyTotals: (portfolio.dailyTotals ?? []).filter(({ day }) => !undo.addedDays!.includes(day)) } : {}),
+      ...(undo.addedMonths ? { changeMonths: (portfolio.changeMonths ?? []).filter(({ since }) => !undo.addedMonths!.includes(since)) } : {}),
+      ...(base ? { changeBase: undo.addedBase === base.at ? null : undoInBase(base, portfolio.holdingsUpdates ?? [], undo.updateId, movesOf(undo.holdings.steps.map(({ before, after }) => ({ before: after, after: before })), addedDividends)) } : {}),
       assets,
       sources,
       holdingsUpdates: (portfolio.holdingsUpdates ?? []).filter((record) => record.id !== undo.updateId),
